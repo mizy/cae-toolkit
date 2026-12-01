@@ -77,8 +77,9 @@ def _try_collapse_edge(
 
 
 def collapse_independent_short_edges(points, faces, *, pinned_points, max_edge_length,
-                                     max_bad_faces=1000, max_star_faces=50000):
-    """Collapse disjoint valid one-ring patches without repeatedly scanning the full mesh."""
+                                     max_bad_faces=1000, max_star_faces=50000,
+                                     include_nondegenerate=False):
+    """Collapse disjoint link-condition patches, optionally including positive-area short edges."""
     points = np.asarray(points, dtype=np.float64)
     faces = np.asarray(faces, dtype=np.int64)
     pinned = np.asarray(pinned_points, dtype=bool)
@@ -89,8 +90,12 @@ def collapse_independent_short_edges(points, faces, *, pinned_points, max_edge_l
     identity = np.arange(len(faces), dtype=np.int64)
     tri = points[faces]
     areas = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * .5
-    bad = np.flatnonzero(areas <= triangle_area_error_bound(points, faces))
-    summary = {"status": "completed", "degenerate_faces_before": len(bad), "collapsed_edges": 0}
+    degenerate = np.flatnonzero(areas <= triangle_area_error_bound(points, faces))
+    bad = degenerate
+    if include_nondegenerate:
+        edge_lengths = np.linalg.norm(tri - np.roll(tri, -1, axis=1), axis=2)
+        bad = np.union1d(degenerate, np.flatnonzero(edge_lengths.min(axis=1) <= max_edge_length))
+    summary = {"status": "completed", "degenerate_faces_before": len(degenerate), "collapsed_edges": 0}
     if not len(bad):
         return points, faces, identity, [], summary
     if len(bad) > max_bad_faces:
@@ -160,7 +165,7 @@ def collapse_independent_short_edges(points, faces, *, pinned_points, max_edge_l
             break
     flips = 0
     bounded_flips = 0
-    for face_id in bad:
+    for face_id in degenerate:
         if removed[face_id] or any(int(vertex) in used_vertices for vertex in faces[face_id]):
             continue
         face = faces[face_id]

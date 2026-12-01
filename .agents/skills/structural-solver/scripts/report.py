@@ -70,6 +70,64 @@ def _bench_rows(benchmarks: list[dict]) -> str:
     return "\n".join(rows)
 
 
+def _refinement_html(study: dict | None, units: dict) -> str:
+    if not study or not study.get("levels"):
+        return ""
+
+    def percent(change):
+        return "—" if change is None else f"{change * 100:.4g}%"
+
+    probe_count = len(study["levels"][-1].get("stress_probes", []))
+    probe_headers = "".join(
+        f"<th>测量区 {i} 平均 von Mises / {units['stress']}</th><th>测量区 {i} 变化</th>"
+        for i in range(1, probe_count + 1)
+    )
+    rows = []
+    for level in study["levels"]:
+        probe_cells = "".join(
+            f"<td>{probe['mean_von_mises']:.6g}</td><td>{percent(probe['relative_mean_von_mises_change'])}</td>"
+            for probe in level.get("stress_probes", [])
+        )
+        rows.append(
+            f"<tr><td>{level['mesh_size']:.6g}</td><td>{level['elements']:,}</td>"
+            f"<td>{level['load_point_delta']:.6g}</td><td>{percent(level['relative_displacement_change'])}</td>"
+            f"<td>{level['max_von_mises']:.6g}</td><td>{percent(level['relative_peak_stress_change'])}</td>"
+            f"{probe_cells}<td>{level['mesh_seconds']:.3f}</td><td>{level['solve_seconds']:.3f}</td></tr>"
+        )
+    status = "位移达标" if study["passed"] else "达到细化次数上限，位移未达标"
+    color = "pass" if study["passed"] else "fail"
+    return f"""
+<section id="mesh-refinement">
+<h2>网格细化</h2>
+<p><span class="{color}">{status}</span> · 位移变化目标 &lt; {percent(study['tolerance'])} · 场数据来自最后一档网格</p>
+<div style="overflow-x:auto">
+<table>
+<tr><th>目标网格尺寸 / {units['length']}</th><th>单元数</th>
+<th>载荷点位移 / {units['length']}</th><th>相邻位移变化</th>
+<th>峰值 von Mises / {units['stress']}</th><th>相邻峰值变化</th>{probe_headers}<th>建网 / s</th><th>求解 / s</th></tr>
+{''.join(rows)} </table></div>
+<p class="meta">峰值应力变化单独列出。位移达标仅适用于这里的载荷点位移检查。</p>
+</section>"""
+
+
+def _stress_probes_html(probes: list[dict], units: dict) -> str:
+    if not probes:
+        return ""
+    rows = []
+    for index, probe in enumerate(probes, 1):
+        lower, upper = [", ".join(f"{value:g}" for value in corner) for corner in probe["bounds"]]
+        rows.append(f"<tr><td>{index}</td><td>({lower}) → ({upper})</td>"
+                    f"<td>{probe['mean_von_mises']:.6g}</td><td>{probe['mean_stress_tensor'][0]:.6g}</td></tr>")
+    return f"""
+<section id="stress-probes">
+<h2>应力测量区</h2>
+<table><tr><th>测量区</th><th>取样盒 / {units['length']}</th>
+<th>体积平均 von Mises / {units['stress']}</th><th>平均 σxx / {units['stress']}</th></tr>
+{''.join(rows)}</table>
+<p class="meta">在固定的实体范围内，从单元位移梯度估计体积平均应力。</p>
+</section>"""
+
+
 def _encode_float32(arr) -> str:
     import base64
     import numpy as np
@@ -500,6 +558,7 @@ def _viewer_section(viewer: dict) -> str:
         "scalar2_min": float(viewer["scalar2"].min()),
         "scalar2_max": float(viewer["scalar2"].max()),
         "scalar_unit": viewer.get("scalar_unit", ""),
+        "scalar2_unit": viewer.get("scalar2_unit", ""),
         "bbox_diag": float(viewer["bbox_diag"]),
         "center": [float(v) for v in viewer["center"]],
         "display_scale": float(viewer.get("display_scale", 1.0)),
@@ -546,6 +605,13 @@ def write_html(report: dict, images: dict[str, Path], out_path: Path, viewer: di
     res = r.get("results", {})
     unit = r.get("units", {})
     fields = res.get("field_summary", {})
+    material = r.get("material", {})
+    if "young_moduli_mpa" in material:
+        moduli = ", ".join(f"{value:g}" for value in material["young_moduli_mpa"])
+        axes = ", ".join(f"({', '.join(f'{value:.5g}' for value in axis)})" for axis in material["axes"])
+        material_text = f"正交各向异性 · E₁/E₂/E₃ = {moduli} MPa · 材料轴 {axes}"
+    else:
+        material_text = f"{material.get('name', '')} (E={material.get('E', '')} Pa, ν={material.get('nu', '')})"
     img_def = "".join(
         f'<h3>{title}</h3><img src="data:image/png;base64,{_b64(path)}" alt="{title}" '
         f'style="max-width:100%;border:1px solid #ddd;border-radius:6px"/>'
@@ -556,9 +622,21 @@ def write_html(report: dict, images: dict[str, Path], out_path: Path, viewer: di
         f"{lc['force_total'][2]:.4g}) {unit.get('force','N')}</td><td>{lc['nodes']} nodes</td></tr>"
         for lc in r.get("load_cases", {}).get("loads", [])
     )
+    bearing_rows = "".join(
+        f"<tr><td>{lc['face']}</td><td>半孔余弦径向承压</td>"
+        f"<td>{lc['pressure_scale_pa'] / 1e6:.5g} MPa</td>"
+        f"<td>{lc['relative_resultant_error']:.4%}</td>"
+        f"<td>({', '.join(f'{component:.4g}' for component in lc['moment_about_center_nm'])})</td></tr>"
+        for lc in r.get("load_cases", {}).get("loads", []) if lc.get("type") == "bearing"
+    )
+    bearing_html = (f"""<section id="bearing-loads"><h3>孔壁承压</h3>
+<table><tr><th>孔面</th><th>压力分布</th><th>峰值压力</th><th>合力相对差</th><th>相对孔中心力矩 / N·m</th></tr>
+{bearing_rows}</table></section>""" if bearing_rows else "")
     fix_rows = "".join(f"<tr><td>{f}</td></tr>" for f in r.get("load_cases", {}).get("fixes", []))
     gate_rows = _gate_rows(r.get("gates", {}))
     bench_rows = _bench_rows(r.get("validation", {}).get("benchmarks", []))
+    refinement_html = _refinement_html(r.get("validation", {}).get("convergence"), unit)
+    probes_html = _stress_probes_html(res.get("stress_probes", []), unit)
     outs = r.get("outputs", {})
     out_rows = "".join(
         f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in outs.items() if v
@@ -581,7 +659,7 @@ img{{margin:.4rem 0 1.2rem}}
 </style></head><body>
 <h1>{r.get('decision',{}).get('title','结构求解报告')}</h1>
 <p class="meta">生成时间 {r.get('generated_at','')} · 模型 {r.get('input',{}).get('geometry','')} ·
-材料 {r.get('material',{}).get('name','')} (E={r.get('material',{}).get('E','')}, ν={r.get('material',{}).get('nu','')}) ·
+材料 {material_text} ·
 单位 {unit.get('length','m')}/{unit.get('force','N')}/{unit.get('stress','Pa')} · 形变放大 {res.get('display_scale','')}×</p>
 <h2>结果总览</h2>
 <div class="cards">
@@ -591,6 +669,8 @@ img{{margin:.4rem 0 1.2rem}}
 <div class="card">最大 von Mises<b>{_fmt(fields.get('max_von_mises'), unit.get('stress','Pa'))}</b></div>
 <div class="card">应变能<b>{_fmt(fields.get('strain_energy'), unit.get('energy','J'))}</b></div>
 </div>
+{probes_html}
+{refinement_html}
 {viewer_html}
 <h2>形变与场数据(静态图)</h2>
 {img_def}
@@ -607,6 +687,7 @@ img{{margin:.4rem 0 1.2rem}}
 <h2>载荷与约束</h2>
 <table><tr><th>固定面</th></tr>{fix_rows}</table>
 <table><tr><th>载荷面</th><th>总力</th><th>施力节点数</th></tr>{load_rows}</table>
+{bearing_html}
 <h2>验证</h2>
 <h3>解析基准(实测 vs 解析解)</h3>
 <table><tr><th>基准</th><th>解析解</th><th>FEA 实测</th><th>相对误差</th><th>补充</th><th>判定</th></tr>{bench_rows}</table>

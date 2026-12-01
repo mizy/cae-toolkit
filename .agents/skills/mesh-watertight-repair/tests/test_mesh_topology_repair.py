@@ -57,6 +57,23 @@ def test_short_edge_collapse_requires_input_unit_length_limit():
             raise AssertionError("invalid edge length limit was accepted")
 
 
+def test_checked_short_edges_can_include_positive_area_faces():
+    points = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [.0001, 0., 0.]])
+    faces = np.array([[0, 2, 4], [4, 2, 1], [0, 4, 3], [4, 1, 3], [1, 2, 3], [2, 0, 3]])
+    options = {"pinned_points": np.zeros(len(points), dtype=bool), "max_edge_length": .001}
+    _, original, _, original_actions, _ = collapse_independent_short_edges(points, faces, **options)
+    assert np.array_equal(original, faces)
+    assert original_actions == []
+    _, collapsed, _, actions, audit = collapse_independent_short_edges(
+        points, faces, include_nondegenerate=True, **options,
+    )
+    assert audit["degenerate_faces_before"] == 0
+    assert audit["collapsed_edges"] == 1
+    assert actions[0]["collapsed_point_id"] == 4
+    assert len(collapsed) == 4
+    assert edge_topology(collapsed)[0]["non_manifold_vertices"] == 0
+
+
 def test_independent_local_collapses_preserve_source_anchors_and_topology():
     first, faces = octahedron_with_short_edge()
     first[1, 0] = np.nextafter(np.nextafter(first[0, 0], np.inf), np.inf)

@@ -67,9 +67,16 @@ pub async fn solve(
     );
     let width = (n as u32).div_ceil(128).min(65535);
     let height = (n as u32).div_ceil(width * 128);
+    let group_count = width * height;
+    let partials = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("PCG workgroup reductions"),
+        size: u64::from(group_count) * 4,
+        usage: storage,
+        mapped_at_creation: false,
+    });
     let params = upload(
         "size",
-        bytemuck::cast_slice(&[n as u32, width * 128, 0, 0]),
+        bytemuck::cast_slice(&[n as u32, width * 128, group_count, 0]),
         wgpu::BufferUsages::UNIFORM,
     );
     let read = device.create_buffer(&wgpu::BufferDescriptor {
@@ -84,7 +91,7 @@ pub async fn solve(
         source: wgpu::ShaderSource::Wgsl(include_str!("pcg.wgsl").into()),
     });
     // All entry points share an explicit bind layout, including unused bindings.
-    let entries: Vec<_> = (0..6)
+    let entries: Vec<_> = (0..7)
         .map(|i| wgpu::BindGroupLayoutEntry {
             binding: i,
             visibility: wgpu::ShaderStages::COMPUTE,
@@ -125,7 +132,7 @@ pub async fn solve(
     if let Some(error) = errors.pop().await {
         return Err(error.to_string());
     }
-    let entries: Vec<_> = [&rows, &cols, &vals, &vectors, &scalars, &params]
+    let entries: Vec<_> = [&rows, &cols, &vals, &vectors, &scalars, &params, &partials]
         .iter()
         .enumerate()
         .map(|(i, b)| wgpu::BindGroupEntry {
@@ -139,10 +146,11 @@ pub async fn solve(
         entries: &entries,
     });
     let mut x = vec![0.0; n];
+    let mut candidate = vec![0.0; n];
     let mut iterations = 0;
     let mut residual = 1.0;
+    let mut r = a.rhs.clone();
     while iterations < max && residual > tolerance {
-        let r = a.residual(&x);
         let scaled: Vec<f64> = r.iter().zip(&scale).map(|(r, s)| r * s).collect();
         let factor = norm(&scaled);
         if !factor.is_finite() || factor == 0.0 {
@@ -155,53 +163,78 @@ pub async fn solve(
         }
         queue.write_buffer(&vectors, 0, bytemuck::cast_slice(&state));
         queue.write_buffer(&scalars, 0, bytemuck::cast_slice(&[1f32, 0., 0., 1., 0.]));
-        let batch = (max - iterations).min(512);
-        let mut encoder = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_bind_group(0, &bind, &[]);
-            for _ in 0..batch {
-                for (i, pipeline) in pipelines.iter().enumerate() {
-                    pass.set_pipeline(pipeline);
-                    if i == 1 || i == 3 {
-                        pass.dispatch_workgroups(1, 1, 1);
-                    } else {
-                        pass.dispatch_workgroups(width, height, 1);
+        // Readbacks are checkpoints. The search direction stays resident
+        // while the f32 recurrence tracks the f64 residual of the correction.
+        let mut correction_iterations = 0;
+        let mut batch_size = 64;
+        loop {
+            let batch = (max - iterations).min(batch_size);
+            let mut encoder = device.create_command_encoder(&Default::default());
+            {
+                let mut pass = encoder.begin_compute_pass(&Default::default());
+                pass.set_bind_group(0, &bind, &[]);
+                for _ in 0..batch {
+                    for (i, pipeline) in pipelines.iter().enumerate() {
+                        pass.set_pipeline(pipeline);
+                        if i == 1 || i == 3 {
+                            pass.dispatch_workgroups(1, 1, 1);
+                        } else {
+                            pass.dispatch_workgroups(width, height, 1);
+                        }
                     }
                 }
             }
-        }
-        encoder.copy_buffer_to_buffer(&vectors, 0, &read, 0, (n * 4) as u64);
-        encoder.copy_buffer_to_buffer(&scalars, 0, &read, (n * 4) as u64, 20);
-        queue.submit(Some(encoder.finish()));
-        let slice = read.slice(..);
-        let (tx, rx) = futures_channel::oneshot::channel();
-        slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = tx.send(result);
-        });
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
-        rx.await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?;
-        let mapped = slice.get_mapped_range().map_err(|e| e.to_string())?;
-        let data: &[f32] = bytemuck::cast_slice(&mapped);
-        let valid = data[..n].iter().all(|v| v.is_finite())
-            && data[n + 3] >= 0.0
-            && data[n + 4].is_finite()
-            && data[n + 4] > 0.0;
-        if !valid {
-            return Err("GPU PCG breakdown; try CPU f64".into());
-        }
-        for i in 0..n {
-            x[i] += data[i] as f64 * factor * scale[i];
-        }
-        iterations += data[n + 4] as usize;
-        drop(mapped);
-        read.unmap();
-        residual = norm(&a.residual(&x)) / bnorm;
-        if !residual.is_finite() {
-            return Err("Nonfinite true residual".into());
+            encoder.copy_buffer_to_buffer(&vectors, 0, &read, 0, (n * 4) as u64);
+            encoder.copy_buffer_to_buffer(&scalars, 0, &read, (n * 4) as u64, 20);
+            queue.submit(Some(encoder.finish()));
+            let slice = read.slice(..);
+            let (tx, rx) = futures_channel::oneshot::channel();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            rx.await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())?;
+            let mapped = slice.get_mapped_range().map_err(|e| e.to_string())?;
+            let data: &[f32] = bytemuck::cast_slice(&mapped);
+            let count = data[n + 4] as usize;
+            let active = data[n + 3];
+            let recursive_norm = f64::from(data[n]).sqrt();
+            if !data[..n].iter().all(|v| v.is_finite())
+                || !recursive_norm.is_finite()
+                || !(active == 0.0 || active == 1.0)
+                || count <= correction_iterations
+                || count - correction_iterations > batch
+            {
+                return Err("GPU PCG breakdown; try CPU f64".into());
+            }
+            for i in 0..n {
+                candidate[i] = x[i] + f64::from(data[i]) * factor * scale[i];
+            }
+            iterations += count - correction_iterations;
+            correction_iterations = count;
+            drop(mapped);
+            read.unmap();
+            r = a.residual(&candidate);
+            residual = norm(&r) / bnorm;
+            if !residual.is_finite() {
+                return Err("Nonfinite true residual".into());
+            }
+            let true_scaled_norm = r
+                .iter()
+                .zip(&scale)
+                .fold(0.0_f64, |norm, (r, s)| norm.hypot(r * s));
+            if residual <= tolerance
+                || iterations >= max
+                || active == 0.0
+                || true_scaled_norm / factor > 2.0 * recursive_norm
+            {
+                std::mem::swap(&mut x, &mut candidate);
+                break;
+            }
+            batch_size = (batch_size * 2).min(512);
         }
     }
     Ok(Solution {

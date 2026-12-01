@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.linalg import spsolve
+
+from orthotropic import OrthotropicMaterial
 
 # --- materials (SI: Pa) -------------------------------------------------------
 @dataclass(frozen=True)
@@ -14,6 +16,13 @@ class Material:
     name: str
     E: float
     nu: float
+
+    def __post_init__(self):
+        if not np.isfinite(self.E) or self.E <= 0 or not -1 < self.nu < 0.5:
+            raise ValueError("material requires finite E > 0 and -1 < Poisson's ratio < 0.5")
+
+    def report(self) -> dict:
+        return {"name": self.name, "young_modulus_pa": self.E, "poisson_ratio": self.nu}
 
 
 MATERIALS: dict[str, Material] = {
@@ -40,6 +49,7 @@ GAUSS4_W = np.full(4, 0.25)
 TET4_DN = np.array(
     [[-1.0, -1.0, -1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 )
+VOIGT_TO_TENSOR = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2]])
 
 
 def elasticity_D(E: float, nu: float) -> np.ndarray:
@@ -52,115 +62,136 @@ def elasticity_D(E: float, nu: float) -> np.ndarray:
     return c * D
 
 
-def tet10_dN_ref(r: float, s: float, t: float) -> np.ndarray:
-    """(10,3) gradients of quadratic tet shape functions wrt reference coords.
+def material_elasticity(material: Material | OrthotropicMaterial) -> np.ndarray:
+    """Return global engineering Voigt stiffness in Pa for a solid material."""
+    if isinstance(material, OrthotropicMaterial):
+        return material.stiffness_pa
+    return elasticity_D(material.E, material.nu)
+
+
+def tet10_dN_ref(r, s, t) -> np.ndarray:
+    """Quadratic tet gradients of shape (..., 10, 3) at reference coordinates.
 
     Node order (gmsh/VTK): corners 0..3, edge midpoints 4..9 on edges
     (0-1, 1-2, 2-0, 0-3, 1-3, 2-3).
     """
+    r, s, t = np.broadcast_arrays(r, s, t)
     l0 = 1.0 - r - s - t
-    dN = np.zeros((10, 3))
+    dN = np.zeros((*l0.shape, 10, 3))
     # corner nodes: N_i = L_i * (2 L_i - 1)
-    dN[0] = (1.0 - 4.0 * l0) * np.array([1.0, 1.0, 1.0])  # dL0/dr,s,t = -1
-    dN[1] = (4.0 * r - 1.0, 0.0, 0.0)
-    dN[2] = (0.0, 4.0 * s - 1.0, 0.0)
-    dN[3] = (0.0, 0.0, 4.0 * t - 1.0)
+    dN[..., 0, :] = (1.0 - 4.0 * l0)[..., None]
+    dN[..., 1, 0] = 4.0 * r - 1.0
+    dN[..., 2, 1] = 4.0 * s - 1.0
+    dN[..., 3, 2] = 4.0 * t - 1.0
     # edge midpoints: N = 4 L_i L_j
-    dN[4] = (4.0 * (l0 - r), -4.0 * r, -4.0 * r)  # edge 0-1
-    dN[5] = (4.0 * s, 4.0 * r, 0.0)  # edge 1-2
-    dN[6] = (-4.0 * s, 4.0 * (l0 - s), -4.0 * s)  # edge 2-0
-    dN[7] = (-4.0 * t, -4.0 * t, 4.0 * (l0 - t))  # edge 0-3
-    dN[8] = (4.0 * t, 0.0, 4.0 * r)  # edge 1-3
-    dN[9] = (0.0, 4.0 * t, 4.0 * s)  # edge 2-3
+    dN[..., 4, 0] = 4.0 * (l0 - r)  # edge 0-1
+    dN[..., 4, 1] = dN[..., 4, 2] = -4.0 * r
+    dN[..., 5, 0], dN[..., 5, 1] = 4.0 * s, 4.0 * r  # edge 1-2
+    dN[..., 6, 1] = 4.0 * (l0 - s)  # edge 2-0
+    dN[..., 6, 0] = dN[..., 6, 2] = -4.0 * s
+    dN[..., 7, 2] = 4.0 * (l0 - t)  # edge 0-3
+    dN[..., 7, 0] = dN[..., 7, 1] = -4.0 * t
+    dN[..., 8, 0], dN[..., 8, 2] = 4.0 * t, 4.0 * r  # edge 1-3
+    dN[..., 9, 1], dN[..., 9, 2] = 4.0 * t, 4.0 * s  # edge 2-3
     return dN
 
 
-def _build_B(dNdx: np.ndarray) -> np.ndarray:
-    """(6, 3*nn) strain-displacement matrix from (nn,3) physical gradients."""
-    nn = dNdx.shape[0]
-    B = np.zeros((6, 3 * nn))
-    for i in range(nn):
-        n = dNdx[i]
-        B[0, 3 * i] = n[0]
-        B[1, 3 * i + 1] = n[1]
-        B[2, 3 * i + 2] = n[2]
-        B[3, 3 * i] = n[1]
-        B[3, 3 * i + 1] = n[0]
-        B[4, 3 * i + 1] = n[2]
-        B[4, 3 * i + 2] = n[1]
-        B[5, 3 * i] = n[2]
-        B[5, 3 * i + 2] = n[0]
+TET10_GAUSS_DN = tuple(tet10_dN_ref(*point) for point in GAUSS4_RST)
+TET10_CENTROID_DN = tet10_dN_ref(0.25, 0.25, 0.25)
+
+
+def strain_displacement_matrix(dNdx: np.ndarray) -> np.ndarray:
+    """Build strain-displacement matrices for one element or a batch."""
+    x, y, z = np.moveaxis(dNdx, -1, 0)
+    B = np.zeros((*dNdx.shape[:-2], 6, 3 * dNdx.shape[-2]))
+    B[..., 0, 0::3] = B[..., 3, 1::3] = B[..., 5, 2::3] = x
+    B[..., 1, 1::3] = B[..., 3, 0::3] = B[..., 4, 2::3] = y
+    B[..., 2, 2::3] = B[..., 4, 1::3] = B[..., 5, 0::3] = z
     return B
 
 
-def element_stiffness(nodes: np.ndarray, D: np.ndarray, order: int) -> np.ndarray:
-    """(3n,3n) element stiffness; nodes is (10,3) for order 2 or (4,3) for order 1."""
-    nn = nodes.shape[0]
-    if order == 2:
-        Ke = np.zeros((3 * nn, 3 * nn))
-        for (r, s, t), w in zip(GAUSS4_RST, GAUSS4_W):
-            dN = tet10_dN_ref(r, s, t)  # (10,3)
-            J = dN.T @ nodes  # J[i,j] = dx_j/dr_i
-            detJ = np.linalg.det(J)
-            if detJ <= 0:
-                raise RuntimeError(f"non-positive Jacobian {detJ:.3e} in order-2 element")
-            dNdx = dN @ np.linalg.inv(J).T  # physical gradients
-            B = _build_B(dNdx)
-            Ke += w * detJ * (B.T @ D @ B)
-        return Ke / 6.0
-    J = TET4_DN.T @ nodes
+def tetrahedron_jacobian(nodes: np.ndarray, reference_gradients: np.ndarray, order: int):
+    """Use the corner map for affine tetrahedra and the full map for curved T10s."""
+    affine = nodes[..., 1:4, :] - nodes[..., :1, :]
+    if order == 1:
+        return affine
+    a, b = (0, 1, 2, 0, 1, 2), (1, 2, 0, 3, 3, 3)
+    midpoints = .5 * (nodes[..., a, :] + nodes[..., b, :])
+    straight = np.all(nodes[..., 4:10, :] == midpoints, axis=(-2, -1))
+    if np.all(straight):
+        return affine
+    curved = reference_gradients.T @ (nodes - nodes[..., :1, :])
+    return np.where(straight[..., None, None], affine, curved)
+
+
+def physical_gradients(nodes: np.ndarray, reference_gradients: np.ndarray, order: int):
+    J = tetrahedron_jacobian(nodes, reference_gradients, order)
     detJ = np.linalg.det(J)
-    if detJ <= 0:
-        raise RuntimeError(f"non-positive Jacobian {detJ:.3e} in order-1 element")
-    dNdx = TET4_DN @ np.linalg.inv(J).T
-    B = _build_B(dNdx)
-    return detJ / 6.0 * (B.T @ D @ B)
+    if not np.all(np.isfinite(detJ) & (detJ > 0)):
+        raise RuntimeError(f"non-positive or non-finite Jacobian {np.min(detJ):.3e} in order-{order} element")
+    return reference_gradients @ np.swapaxes(np.linalg.inv(J), -1, -2), detJ
+
+
+def element_stiffness(nodes: np.ndarray, D: np.ndarray, order: int) -> np.ndarray:
+    """Element stiffness for coordinates shaped (..., nodes per element, 3)."""
+    ndof = 3 * nodes.shape[-2]
+    Ke = np.zeros((*nodes.shape[:-2], ndof, ndof))
+    if order == 2:
+        gradients, weights = TET10_GAUSS_DN, GAUSS4_W
+    else:
+        gradients, weights = (TET4_DN,), (1.0,)
+    for dN, weight in zip(gradients, weights):
+        dNdx, detJ = physical_gradients(nodes, dN, order)
+        B = strain_displacement_matrix(dNdx)
+        Ke += (weight * detJ)[..., None, None] * (np.swapaxes(B, -1, -2) @ D @ B)
+    return Ke / 6.0
 
 
 def assemble(nodes: np.ndarray, elements: np.ndarray, D: np.ndarray, order: int):
     """Global stiffness matrix (CSR) and per-element volumes."""
     ndof = 3 * len(nodes)
-    rows: list[int] = []
-    cols: list[int] = []
-    vals: list[float] = []
-    volumes = np.zeros(len(elements))
-    for e, conn in enumerate(elements):
-        nn = 10 if order == 2 else 4
-        xe = nodes[conn[:nn]]
-        Ke = element_stiffness(xe, D, order)
-        dofs = (3 * conn[:nn][:, None] + np.arange(3)[None, :]).ravel()
-        if order == 2:
-            r0 = s0 = t0 = 0.25
-            dN = tet10_dN_ref(r0, s0, t0)
-            J = dN.T @ xe
-            volumes[e] = np.linalg.det(J) / 6.0
-        else:
-            volumes[e] = np.linalg.det(TET4_DN.T @ xe) / 6.0
-        for a in range(3 * nn):
-            for b in range(3 * nn):
-                if Ke[a, b] != 0.0:
-                    rows.append(dofs[a]); cols.append(dofs[b]); vals.append(Ke[a, b])
-    K = coo_matrix((vals, (rows, cols)), shape=(ndof, ndof)).tocsr()
+    nn = 10 if order == 2 else 4
+    local_dofs = 3 * nn
+    index_type = np.int32 if ndof <= np.iinfo(np.int32).max else np.int64
+    connectivity = elements[:, :nn].astype(index_type, copy=False)
+    dofs = (3 * connectivity[..., None] + np.arange(3, dtype=index_type)).reshape(-1, local_dofs)
+    values = np.empty((len(elements), local_dofs, local_dofs))
+    volumes = np.empty(len(elements))
+    centroid_dN = TET10_CENTROID_DN if order == 2 else TET4_DN
+    # Bound temporary dense matrices while assembling all sparse entries once.
+    batch_size = 512
+    for start in range(0, len(elements), batch_size):
+        batch = slice(start, start + batch_size)
+        coordinates = nodes[connectivity[batch]]
+        values[batch] = element_stiffness(coordinates, D, order)
+        volumes[batch] = np.linalg.det(tetrahedron_jacobian(coordinates, centroid_dN, order)) / 6.0
+    rows = np.repeat(dofs, local_dofs, axis=1).ravel()
+    cols = np.tile(dofs, (1, local_dofs)).ravel()
+    K = coo_matrix((values.ravel(), (rows, cols)), shape=(ndof, ndof)).tocsr()
+    K.eliminate_zeros()
     return K, volumes
 
 
 def apply_dirichlet(K, b: np.ndarray, fixed: np.ndarray) -> tuple:
-    """Zero fixed DOFs (u=0) by row/col elimination."""
+    """Apply homogeneous constraints in CSR and retain unit fixed diagonals."""
     fixed = np.unique(fixed)
-    Kl = K.tolil()
-    Kl[fixed, :] = 0.0
-    Kl[:, fixed] = 0.0
-    Kl[fixed, fixed] = 1.0
+    constrained = K.tocsr(copy=True)
+    fixed_mask = np.zeros(constrained.shape[0], dtype=bool)
+    fixed_mask[fixed] = True
+    fixed_rows = np.repeat(fixed_mask, np.diff(constrained.indptr))
+    constrained.data[fixed_rows | fixed_mask[constrained.indices]] = 0
+    constrained.eliminate_zeros()
+    identity = csr_matrix((np.ones(len(fixed), dtype=constrained.dtype), (fixed, fixed)), shape=constrained.shape)
     b = b.copy()
-    b[fixed] = 0.0
-    return Kl.tocsr(), b
+    b[..., fixed] = 0.0
+    return constrained + identity, b
 
 
 def solve_linear(nodes, elements, D, order, load_vector, fixed_dofs, mat):
     """Full linear static solve. Returns result dict."""
     ndof = 3 * len(nodes)
     K, volumes = assemble(nodes, elements, D, order)
-    Kc, bc = apply_dirichlet(K, load_vector.copy(), fixed_dofs)
+    Kc, bc = apply_dirichlet(K, load_vector, fixed_dofs)
     u = spsolve(Kc, bc)
     # reaction forces at fixed DOFs (sign: force applied BY supports)
     r_full = K @ u - load_vector
@@ -188,16 +219,13 @@ def element_stress(nodes, elements, order, D, u, volumes) -> np.ndarray:
         sig = None
         if order == 2:
             sig = np.zeros(6)
-            for (r, s, t), w in zip(GAUSS4_RST, GAUSS4_W):
-                dN = tet10_dN_ref(r, s, t)
-                J = dN.T @ xe
-                dNdx = dN @ np.linalg.inv(J).T
-                B = _build_B(dNdx)
+            for dN, w in zip(TET10_GAUSS_DN, GAUSS4_W):
+                dNdx, _ = physical_gradients(xe, dN, order)
+                B = strain_displacement_matrix(dNdx)
                 sig += w * (D @ (B @ ue))
         else:
-            J = TET4_DN.T @ xe
-            dNdx = TET4_DN @ np.linalg.inv(J).T
-            B = _build_B(dNdx)
+            dNdx, _ = physical_gradients(xe, TET4_DN, order)
+            B = strain_displacement_matrix(dNdx)
             sig = D @ (B @ ue)
         acc[conn[:nn]] += vol * sig
         wacc[conn[:nn]] += vol

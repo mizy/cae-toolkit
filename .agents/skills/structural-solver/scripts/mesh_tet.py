@@ -12,10 +12,12 @@ from pathlib import Path
 
 import numpy as np
 
-import gmsh
-
 TET4_TYPE = 4
 TET10_TYPE = 11
+# Gmsh and solver/VTK T10 node orders differ on the last two edges.
+TET10_NODE_PERMUTATION = [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]
+_HEX_TETS = [[0, 1, 3, 7], [0, 1, 5, 7], [0, 2, 3, 7], [0, 2, 6, 7], [0, 4, 5, 7], [0, 4, 6, 7]]
+_TET_EDGES = [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]]
 
 
 @dataclass
@@ -25,6 +27,27 @@ class TetMesh:
     order: int
     units: str
     geometry: str = ""
+
+
+def tet10_from_hexes(points, cells, units, geometry):
+    """Split consistently indexed hexes and share midside nodes. Points are in meters."""
+    corners = cells.reshape(-1, 8)[:, _HEX_TETS].reshape(-1, 4)
+    coordinates = points[corners]
+    determinant = np.linalg.det(coordinates[:, 1:] - coordinates[:, :1])
+    if np.any(determinant == 0) or not np.isfinite(determinant).all():
+        raise ValueError("hexahedron splitting encountered an invalid tetrahedron")
+    flip = determinant < 0
+    corners[flip] = corners[flip][:, [0, 2, 1, 3]]
+    return elevate_tet_mesh(points, corners, units, geometry), float(np.abs(determinant).sum() / 6)
+
+
+def elevate_tet_mesh(points, corners, units, geometry):
+    """Add shared edge midpoint nodes to straight tetrahedra in meter coordinates."""
+    edges = np.sort(corners[:, _TET_EDGES].reshape(-1, 2), axis=1)
+    unique, inverse = np.unique(edges, axis=0, return_inverse=True)
+    midsides = points[unique].mean(axis=1)
+    elements = np.column_stack((corners, inverse.reshape(-1, 6) + len(points)))
+    return TetMesh(np.vstack((points, midsides)), elements, 2, units, geometry)
 
 
 def build_box(gmsh, dims: tuple[float, float, float]) -> list:
@@ -132,27 +155,24 @@ def build_tet_mesh(geometry: str, mesh_size: float, order: int, units: str) -> T
 
     geometry: "box:Lx,Ly,Lz" or "hinge" (dimensions in `units`).
     """
+    name, _, params = geometry.partition(":")
+    if name == "hinge":
+        return build_hinge_manual(mesh_size=mesh_size, order=order, units=units)
+    if name != "box":
+        raise ValueError(f"unknown geometry: {name!r} (box:Lx,Ly,Lz | hinge)")
+    dims = tuple(float(v) for v in params.split(","))
+    if len(dims) != 3 or min(dims) <= 0:
+        raise ValueError(f"bad box spec: {geometry!r}, need Lx,Ly,Lz > 0")
+    scale = {"m": 1.0, "mm": 1e-3}.get(units)
+    if scale is None:
+        raise ValueError(f"unsupported units: {units!r}")
+
+    import gmsh
+
     gmsh.initialize()
     try:
         gmsh.option.setNumber("General.Terminal", 0)
-        name, _, params = geometry.partition(":")
-        if name == "box":
-            dims = tuple(float(v) for v in params.split(","))
-            if len(dims) != 3 or min(dims) <= 0:
-                raise ValueError(f"bad box spec: {geometry!r}, need Lx,Ly,Lz > 0")
-            scale = 1.0 if units == "m" else 1e-3 if units == "mm" else None
-            if scale is None:
-                raise ValueError(f"unsupported units: {units!r}")
-            bodies = build_box(gmsh, tuple(v * scale for v in dims))
-        elif name == "hinge":
-            return build_hinge_manual(mesh_size=mesh_size, order=order, units=units)
-        else:
-            raise ValueError(f"unknown geometry: {name!r} (box:Lx,Ly,Lz | hinge)")
-        gmsh.model.occ.synchronize()
-        # scale user units to SI meters
-        scale = 1.0 if units == "m" else 1e-3 if units == "mm" else None
-        if scale is None:
-            raise ValueError(f"unsupported units: {units!r}")
+        build_box(gmsh, tuple(v * scale for v in dims))
         gmsh.model.occ.synchronize()
         gmsh.option.setNumber("Mesh.MeshSizeFactor", 1.0)
         for dim, tag in gmsh.model.getEntities(0):
@@ -172,12 +192,14 @@ def build_tet_mesh(geometry: str, mesh_size: float, order: int, units: str) -> T
 
 
 def read_msh22(path: Path) -> tuple[np.ndarray, np.ndarray, int]:
-    """Parse gmsh MSH 2.2: collect TET4 (type 4) and TET10 (type 11) elements."""
+    """Parse an ASCII Gmsh MSH 2.2 mesh with one tetrahedral element order."""
     nodes: list[tuple[int, float, float, float]] = []
     tets4: list[list[int]] = []
     tets10: list[list[int]] = []
     with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
+    if len(lines) < 3 or lines[0].strip() != "$MeshFormat" or lines[1].split()[:2] != ["2.2", "0"]:
+        raise ValueError(f"{path}: expected an ASCII Gmsh MSH 2.2 mesh")
     i = 0
     while i < len(lines):
         line = lines[i].strip()
@@ -205,6 +227,10 @@ def read_msh22(path: Path) -> tuple[np.ndarray, np.ndarray, int]:
     for j, (pid, x, y, z) in enumerate(nodes):
         node_array[j] = (x, y, z)
         id_map[pid] = j
+    if len(id_map) != len(nodes) or not np.isfinite(node_array).all():
+        raise ValueError(f"{path}: mesh nodes must have unique IDs and finite coordinates")
+    if tets10 and tets4:
+        raise ValueError(f"{path}: mixed T4 and T10 volume elements are unsupported")
     if tets10:
         order, raw = 2, tets10
     elif tets4:
@@ -212,13 +238,26 @@ def read_msh22(path: Path) -> tuple[np.ndarray, np.ndarray, int]:
     else:
         raise RuntimeError(f"no tetrahedra found in {path}")
     elements = np.zeros((len(raw), 10), dtype=np.int64)
+    node_count = 10 if order == 2 else 4
     for j, conn in enumerate(raw):
-        elements[j, : len(conn)] = [id_map[p] for p in conn]
+        if len(conn) != node_count or len(set(conn)) != node_count or any(p not in id_map for p in conn):
+            raise ValueError(f"{path}: invalid tetrahedron connectivity")
+        elements[j, :node_count] = [id_map[p] for p in conn]
     if order == 2:
-        # gmsh orders tet10 edge midpoints (0-1,1-2,2-0,0-3,2-3,1-3);
-        # solver/VTK convention is (0-1,1-2,2-0,0-3,1-3,2-3) -> swap last two.
-        elements[:, [8, 9]] = elements[:, [9, 8]]
+        elements = elements[:, TET10_NODE_PERMUTATION]
     return node_array, elements, order
+
+
+def load_volume_mesh(path: Path, units: str) -> TetMesh:
+    """Read a tetrahedral MSH and convert its used nodes to SI coordinates."""
+    length_factor = {"m": 1., "mm": 1000.}.get(units)
+    if length_factor is None:
+        raise ValueError(f"unsupported units {units!r}")
+    nodes, elements, order = read_msh22(path)
+    width = 10 if order == 2 else 4
+    used, remapped = np.unique(elements[:, :width], return_inverse=True)
+    elements[:, :width] = remapped.reshape(-1, width)
+    return TetMesh(nodes[used] / length_factor, elements, order, units, str(path))
 
 
 def write_msh22(nodes: np.ndarray, elements: np.ndarray, order: int, path) -> None:
@@ -232,9 +271,7 @@ def write_msh22(nodes: np.ndarray, elements: np.ndarray, order: int, path) -> No
         lines.append(f"{i} {p[0]:.17g} {p[1]:.17g} {p[2]:.17g}")
     lines += ["$EndNodes", "$Elements", str(len(elements))]
     for i, e in enumerate(elements, 1):
-        ee = e.copy()
-        if order == 2:
-            ee[[8, 9]] = ee[[9, 8]]
+        ee = e[TET10_NODE_PERMUTATION] if order == 2 else e[:4]
         ntag = 2
         lines.append(f"{i} {11 if order == 2 else 4} {ntag} 1 1 " + " ".join(str(int(j) + 1) for j in ee))
     lines += ["$EndElements"]

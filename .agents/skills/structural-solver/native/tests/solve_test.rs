@@ -131,6 +131,37 @@ fn patch_test_t10_energy_exact() {
 }
 
 #[test]
+fn axial_shortening_recovers_linear_displacement_and_platen_reactions() {
+    let length = 0.1;
+    let width = 0.01;
+    let shortening = 0.0001;
+    let modulus = 210e9;
+    let mesh = rule_grid(4, 2, 2, length, width, width);
+    let bottom = face_nodes(&mesh.nodes, "x_min").unwrap();
+    let top = face_nodes(&mesh.nodes, "x_max").unwrap();
+    let mut fixed: HashSet<_> = bottom.iter().flat_map(|&i| (0..3).map(move |j| 3 * i + j)).collect();
+    let motion: Vec<_> = top.iter().map(|&i| (3 * i, -shortening)).collect();
+    fixed.extend(motion.iter().map(|&(i, _)| i));
+    let mut load = vec![0.0; 3 * mesh.nodes.len()];
+    load[3 * top[0]] = -3.0;
+    let result = fem::solve_with_prescribed(
+        &mesh, &fem::elasticity_d(modulus, 0.0), &fixed, &load, &motion, "cpu",
+    );
+    let expected = modulus * width * width * shortening / length;
+    for (point, u) in mesh.nodes.iter().zip(result.u.chunks_exact(3)) {
+        assert!((u[0] + shortening * point[0] / length).abs() < 1e-12);
+        assert!(u[1].abs() < 1e-12 && u[2].abs() < 1e-12);
+    }
+    let upper: f64 = result.prescribed_reactions.iter()
+        .filter(|(i, _)| motion.iter().any(|(j, _)| i == j))
+        .map(|(_, force)| force).sum();
+    assert!((upper - (-expected + 3.0)).abs() < 1e-9 * expected);
+    assert!((result.reaction_sum[0] - 3.0).abs() < 1e-9 * expected);
+    assert!((result.strain_energy / (0.5 * expected * shortening) - 1.0).abs() < 1e-9);
+    assert!(result.relative_free_residual < 1e-8);
+}
+
+#[test]
 fn tension_bar_t10() {
     let mesh = rule_grid(20, 2, 2, 0.1, 0.01, 0.01);
     let res = solve_case(&mesh, "x_min", "x_max", [1000.0, 0.0, 0.0]);
@@ -171,4 +202,32 @@ fn rule_grid_volume_ok() {
     }
     println!("nodes={} elems={} vol={vol} expect=1e-5", mesh.nodes.len(), mesh.elements.len());
     assert!((vol - 1e-5).abs() / 1e-5 < 0.01, "vol={vol}");
+}
+
+#[test]
+fn t4_preserves_free_components_on_partially_constrained_nodes() {
+    let mesh = TetMesh {
+        nodes: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        elements: vec![[0, 1, 2, 3, 0, 0, 0, 0, 0, 0]],
+        order: 1,
+    };
+    let fixed = HashSet::from([0, 1, 2, 4, 5, 8]);
+    let expected = [0.0, 0.0, 0.0, 0.001, 0.0, 0.0, 0.002, -0.003, 0.0, 0.004, 0.005, 0.006];
+    let (stiffness, _) = fem::element_stiffness_pub(&mesh.nodes, 2.4e9, 0.36, 1);
+    let forces: Vec<f64> = stiffness[..12].iter()
+        .map(|row| row.iter().zip(expected).map(|(k, u)| k * u).sum())
+        .collect();
+    let mut rhs = forces.clone();
+    let mut expected_reaction = [0.0; 3];
+    for &dof in &fixed {
+        rhs[dof] = 0.0;
+        expected_reaction[dof % 3] += forces[dof];
+    }
+    let result = fem::solve_linear(&mesh, 2.4e9, 0.36, &fixed, &rhs, "cpu");
+    for (actual, target) in result.u.iter().zip(expected) {
+        assert!((actual - target).abs() < 1e-12);
+    }
+    for (actual, target) in result.reaction_sum.iter().zip(expected_reaction) {
+        assert!((actual - target).abs() < 1e-6);
+    }
 }

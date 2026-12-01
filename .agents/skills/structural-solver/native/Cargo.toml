@@ -11,3 +11,6 @@ serde_json = "1.0.151"
 
 structural-core = { path = "../core" }
 pollster = "0.3"
+
+[build-dependencies]
+cc = "1"

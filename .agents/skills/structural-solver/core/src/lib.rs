@@ -9,6 +9,21 @@ pub struct LinearSystem {
     pub col_idx: Vec<u32>,
     pub values: Vec<f64>,
     pub rhs: Vec<f64>,
+    #[serde(default)]
+    pub reuse_reference: bool,
+    #[serde(
+        default,
+        deserialize_with = "optional_reference",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reference: Option<Vec<f64>>,
+}
+
+fn optional_reference<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<f64>>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 #[derive(Serialize)]
@@ -129,14 +144,13 @@ fn solve_cpu(
     max: usize,
 ) -> Result<Solution, String> {
     let n = a.rhs.len();
-    let mut x = vec![0.0; n];
     let bnorm = norm(&a.rhs);
     if !bnorm.is_finite() {
         return Err("Force magnitude exceeds supported range".into());
     }
     if bnorm == 0.0 {
         return Ok(Solution {
-            solution: x,
+            solution: vec![0.0; n],
             iterations: 0,
             relative_residual: 0.0,
             converged: true,
@@ -144,6 +158,26 @@ fn solve_cpu(
             fallback_reason: None,
         });
     }
+    // The input reference and any reported residual can be stale. Check the
+    // candidate against these exact equations and this CPU tolerance.
+    if let Some(reference) = a
+        .reference
+        .as_ref()
+        .filter(|u| a.reuse_reference && u.len() == n && u.iter().all(|v| v.is_finite()))
+    {
+        let residual = norm(&a.residual(reference)) / bnorm;
+        if residual <= tolerance {
+            return Ok(Solution {
+                solution: reference.clone(),
+                iterations: 0,
+                relative_residual: residual,
+                converged: true,
+                backend: "rust-cpu-reference-f64".into(),
+                fallback_reason: None,
+            });
+        }
+    }
+    let mut x = vec![0.0; n];
     let mut r = a.rhs.clone();
     let mut p: Vec<f64> = r.iter().zip(diagonal).map(|(r, d)| r / d).collect();
     let mut rz: f64 = r.iter().zip(&p).map(|(r, p)| r * p).sum();

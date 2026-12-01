@@ -1,6 +1,11 @@
 """Analytical benchmarks: tension bar and cantilever beam."""
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
 import numpy as np
 
+import benchmark_print
 from solve import run_solve
 
 
@@ -46,3 +51,23 @@ def test_reaction_balance_gate():
     gates = r["gates"]
     assert gates["反力平衡 |ΣR+F|/|F|"]["passed"]
     assert gates["能量一致性 |SE-0.5u·f|/(0.5u·f)"]["passed"]
+
+
+def test_native_benchmark_keeps_decimal_labels_in_distinct_output_stems(tmp_path, monkeypatch):
+    def run(args, **kwargs):
+        conditions = json.loads(Path(args[2]).read_text())
+        prefix = Path(args[3])
+        np.asarray([conditions["value"]], dtype="<f8").tofile(prefix.with_suffix(".u.bin"))
+        prefix.with_suffix(".summary.json").write_text(json.dumps({
+            "time_total_s": 0., "time_assembly_s": 0., "time_lu_s": 0., "time_stress_s": 0.,
+            "reaction_balance": 0., "mean_von_mises_pa": 0., "max_von_mises_pa": 0.,
+        }))
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(benchmark_print.subprocess, "run", run)
+    for value in (.25, .5):
+        benchmark_print.measure_native(f"ratio-{value}", "native", "cpu", "mesh.msh", tmp_path,
+                                       {"value": value}, 1)
+    for value in (.25, .5):
+        output = np.fromfile(tmp_path / f"ratio-{value}-result.u.bin", dtype="<f8")
+        assert output.tolist() == [value]

@@ -29,6 +29,19 @@ label:has(#scale){white-space:nowrap}#scale{width:44px}input[type=number]{width:
 .conclusions,.summary{background:white;border:1px solid var(--line);border-radius:10px}.conclusions{padding:15px 20px}.conclusions ul{margin:0;padding-left:18px}.conclusions li+li{margin-top:5px}.conclusions li::marker{color:var(--accent)}
 .summary{width:100%;border-spacing:0;padding:6px 12px;font-size:13px}.summary th,.summary td{padding:5px 2px;border-bottom:1px solid var(--line)}.summary th{text-align:left;font-weight:500}.summary td{text-align:right;font-variant-numeric:tabular-nums}.summary tr:last-child>*{border:0}
 .panel:fullscreen{border:0;border-radius:0;margin:0}.panel:fullscreen .stage{min-height:0}.rail{overflow:auto}
+.analysis-grid--path{display:grid;grid-template-columns:minmax(0,1fr);gap:15px;margin-top:17px}
+.analysis-grid--path .panel{margin:0}
+.path-card{min-width:0;padding:17px 16px;background:#fff;border:1px solid #c9d4d0;border-radius:15px}
+.path-card h2{font-size:16px;margin:0 0 2px}.path-card .meta{margin:0 0 10px}
+.path-card .path-controls{display:grid;gap:7px}.path-card select{width:auto;flex:0 1 73%}
+.path-card canvas{display:block;width:100%;height:245px;min-width:0;margin:5px 0;cursor:crosshair}
+.curve-legend{display:flex;gap:6px 14px;flex-wrap:wrap;margin:0 0 12px;padding:0;list-style:none;font-size:12px;color:#425752}
+.curve-legend li{display:flex;align-items:center;gap:6px}.curve-legend i{width:16px;border-top:2px solid #12695d}
+.curve-legend .reference-swatch{border-color:#af5f32;border-top-style:dashed}
+.path-detail{margin:10px 0 7px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:4px 9px;padding-top:9px;font-size:12px}
+.path-detail dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
+.path-stop{color:#9e3827!important}
+@media(min-width:1230px){.analysis-grid--path{grid-template-columns:minmax(0,1fr) minmax(300px,27%);align-items:stretch}.analysis-grid--path .panel{grid-template-columns:220px minmax(0,1fr)}}
 @media(max-width:760px){.report{padding:14px 10px}.panel{display:flex;flex-direction:column}.viewport{order:-1}.stage{height:43vh;min-height:280px}.rail{border:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:4px 18px}.rail h2:first-child{grid-area:1/1}.rail>.controls:first-of-type{grid-area:2/1}.rail h2:nth-of-type(2){grid-area:1/2}.rail>.tools{grid-area:2/2}.filters{grid-column:1/-1}.controls{margin-bottom:6px}.findings{grid-template-columns:1fr}.panel:fullscreen{overflow:auto}.panel:fullscreen .viewport{flex:1}.views button{font-size:11px}}
 </style>
 </head>
@@ -37,6 +50,7 @@ label:has(#scale){white-space:nowrap}#scale{width:44px}input[type=number]{width:
 <h1>@@TITLE@@</h1>
 <p class="meta">场数据 · @@SOURCE@@ · <span id="mesh-info"></span></p>
 @@NOTE@@
+<div class="analysis-grid" id="analysis-grid">
 <section class="panel" aria-label="交互三维受力结果">
 <aside class="rail"><h2>视图设置</h2><div class="controls">
 <label>着色 <select id="field"></select></label>
@@ -78,6 +92,22 @@ label:has(#scale){white-space:nowrap}#scale{width:44px}input[type=number]{width:
 </div>
 <p class="status" id="probe" aria-live="polite">点击模型读取表面场值。</p></div>
 </section>
+<section id="load-path" class="path-card" aria-labelledby="path-title" hidden>
+<h2 id="path-title">位移—反力曲线</h2>
+<p id="path-status" class="meta"></p>
+<div class="path-controls"><label>分量 <select id="path-drive"></select></label></div>
+<canvas id="path-plot" role="img" aria-label="加载位移和对应反力的曲线"></canvas>
+<ul class="curve-legend"><li><i></i>计算曲线</li><li id="path-reference-key" hidden><i class="reference-swatch"></i><span id="path-reference-label"></span></li></ul>
+<div class="path-controls"><label>加载步 <select id="path-step"></select></label></div>
+<dl class="path-detail" id="path-detail" aria-live="polite">
+<dt>指定位移</dt><dd id="path-displacement"></dd>
+<dt>反力</dt><dd id="path-reaction"></dd>
+<dt>相对平衡残差</dt><dd id="path-residual"></dd>
+<dt>应变能</dt><dd id="path-energy"></dd>
+</dl>
+<p class="meta" id="path-field-scope"></p>
+</section>
+</div>
 <p class="help" id="instructions">拖动旋转，滚轮缩放，右键拖动平移。形变倍率只改变外形，0× 显示原形。颜色和拾取值使用原始场单位。</p>
 <div class="findings"><section class="conclusions" aria-labelledby="conclusion-title">
 <h2 id="conclusion-title">分析结论</h2>
@@ -86,6 +116,7 @@ label:has(#scale){white-space:nowrap}#scale{width:44px}input[type=number]{width:
 @@SUMMARY@@</div>
 </main>
 <script type="application/json" id="result-data">@@DATA@@</script>
+<script>@@PATH_SCRIPT@@</script>
 <script>@@VTK@@</script>
 <script>@@VIEWER@@</script>
 <!-- Bundled vtk.js third-party notices

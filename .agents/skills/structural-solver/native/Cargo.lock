@@ -1644,6 +1644,7 @@ dependencies = [
 name = "structural_solver_native"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "faer",
  "pollster",
  "rayon",

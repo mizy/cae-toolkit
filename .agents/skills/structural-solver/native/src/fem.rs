@@ -1,15 +1,11 @@
-//! Linear elastic FEM: T10/T4 element stiffness, assembly, faer sparse LU solve,
+//! Linear elastic FEM: T10/T4 element stiffness, sparse solve,
 //! stress recovery. Mirrors the Python reference solver exactly (same quadrature,
 //! same node ordering) so results agree to floating point precision.
 
-use faer::dyn_stack::MemStack;
-use faer::prelude::*;
-use faer::linalg::lu::partial_pivoting::factor::PartialPivLuParams;
-use faer::sparse::linalg::lu::{factorize_symbolic_lu, LuSymbolicParams, NumericLu};
-use faer::sparse::{SparseColMat, Triplet};
-use faer::{Auto, Spec};
 use rayon::prelude::*;
+use std::io::{self, Write};
 
+use crate::direct::solve_csr_with_refinement;
 use crate::mesh::TetMesh;
 
 const SQRT5: f64 = 2.23606797749979_f64;
@@ -26,6 +22,7 @@ const TET4_DN: [[f64; 3]; 4] = [
     [0.0, 1.0, 0.0],
     [0.0, 0.0, 1.0],
 ];
+const TET_EDGES: [(usize, usize); 6] = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)];
 
 /// (10,3) gradients of quadratic tet shape functions at (r,s,t).
 /// Node order: corners 0..3, edge midpoints 4..9 on edges
@@ -48,7 +45,7 @@ fn tet10_dn_ref(r: f64, s: f64, t: f64) -> [[f64; 3]; 10] {
 }
 
 /// Isotropic elasticity matrix (Voigt: exx, eyy, ezz, gxy, gyz, gzx).
-fn elasticity_d(e: f64, nu: f64) -> [[f64; 6]; 6] {
+pub fn elasticity_d(e: f64, nu: f64) -> [[f64; 6]; 6] {
     let c = e / ((1.0 + nu) * (1.0 - 2.0 * nu));
     let mut d = [[0.0; 6]; 6];
     for i in 0..3 {
@@ -95,17 +92,11 @@ fn element_stiffness(xe: &[[f64; 3]], d: &[[f64; 6]; 6], order: u8) -> (Vec<[f64
     let _nn = if order == 2 { 10 } else { 4 };
     let mut ke = vec![[0.0; 30]; 30];
     let mut vol = 0.0;
+    let geometry = ElementGeometry::new(xe);
     if order == 2 {
         for (gp, w) in GAUSS4_RST.iter().zip([0.25; 4]) {
             let dn = tet10_dn_ref(gp[0], gp[1], gp[2]);
-            let mut j = [[0.0; 3]; 3];
-            for k in 0..10 {
-                for i in 0..3 {
-                    for m in 0..3 {
-                        j[i][m] += dn[k][i] * xe[k][m];
-                    }
-                }
-            }
+            let j = geometry.jacobian(&dn);
             let detj = det3(&j);
             if detj <= 0.0 {
                 panic!("non-positive Jacobian {detj:.3e}");
@@ -147,14 +138,7 @@ fn element_stiffness(xe: &[[f64; 3]], d: &[[f64; 6]; 6], order: u8) -> (Vec<[f64
             }
         }
     } else {
-        let mut j = [[0.0; 3]; 3];
-        for k in 0..4 {
-            for i in 0..3 {
-                for m in 0..3 {
-                    j[i][m] += TET4_DN[k][i] * xe[k][m];
-                }
-            }
-        }
+        let j = geometry.corners;
         let detj = det3(&j);
         if detj <= 0.0 {
             panic!("non-positive Jacobian {detj:.3e}");
@@ -219,10 +203,319 @@ pub struct SolveResult {
     pub volumes: Vec<f64>,
     pub strain_energy: f64,
     pub reaction_sum: [f64; 3],
+    pub prescribed_reactions: Vec<(usize, f64)>,
+    pub relative_free_residual: f64,
     pub backend: String,
+    pub algorithm: &'static str,
+    pub gpu_convergence: Option<(usize, f64)>,
+    pub equilibrium_refinement: Option<EquilibriumRefinement>,
     pub time_assembly_s: f64,
     pub time_lu_s: f64,
     pub time_stress_s: f64,
+}
+
+pub struct EquilibriumRefinement {
+    pub steps: usize,
+    pub initial_relative_free_residual: f64,
+    pub final_relative_free_residual: f64,
+}
+
+type BlockRow = Vec<(usize, [[f64; 3]; 3])>;
+
+struct InternalForces {
+    values: Vec<f64>,
+    doubled_energy: f64,
+}
+
+fn quadratic_differences(nodes: &[[f64; 3]; 10]) -> ([[f64; 3]; 3], [[f64; 3]; 6]) {
+    let corners = std::array::from_fn(|i| std::array::from_fn(|j| nodes[i + 1][j] - nodes[0][j]));
+    let warps = std::array::from_fn(|i| {
+        let (a, b) = TET_EDGES[i];
+        std::array::from_fn(|j| (nodes[i + 4][j] - nodes[a][j]) - 0.5 * (nodes[b][j] - nodes[a][j]))
+    });
+    (corners, warps)
+}
+
+fn quadratic_gradient(
+    corners: &[[f64; 3]; 3],
+    warps: &[[f64; 3]; 6],
+    dn: &[[f64; 3]; 10],
+) -> [[f64; 3]; 3] {
+    let mut gradient = *corners;
+    for a in 0..3 {
+        for b in 0..3 {
+            for (edge, offset) in warps.iter().enumerate() {
+                gradient[a][b] += dn[edge + 4][a] * offset[b];
+            }
+        }
+    }
+    gradient
+}
+
+struct ElementGeometry {
+    corners: [[f64; 3]; 3],
+    warps: Option<[[f64; 3]; 6]>,
+}
+
+impl ElementGeometry {
+    fn new(nodes: &[[f64; 3]]) -> Self {
+        let corners = std::array::from_fn(|i| std::array::from_fn(|j| nodes[i + 1][j] - nodes[0][j]));
+        // Affine meshes store the midside nodes as rounded averages. Using
+        // only the corners avoids reintroducing that rounding into the map.
+        let straight = nodes.len() == 4 || TET_EDGES.iter().enumerate().all(|(edge, &(a, b))| {
+            (0..3).all(|j| nodes[4 + edge][j] == 0.5 * (nodes[a][j] + nodes[b][j]))
+        });
+        let warps = if straight {
+            None
+        } else {
+            Some(quadratic_differences(nodes.try_into().unwrap()).1)
+        };
+        Self { corners, warps }
+    }
+
+    fn jacobian(&self, dn: &[[f64; 3]; 10]) -> [[f64; 3]; 3] {
+        self.warps.as_ref().map_or(self.corners, |warps| quadratic_gradient(&self.corners, warps, dn))
+    }
+}
+
+fn quadrature_forces(mesh: &TetMesh, d: &[[f64; 6]; 6], u: &[f64]) -> Option<InternalForces> {
+    let elements = mesh.elements.par_iter().map(|conn| {
+        let geometry = ElementGeometry::new(&conn.map(|i| mesh.nodes[i]));
+        let (moves, move_warps) = quadratic_differences(&conn.map(|i| [u[3 * i], u[3 * i + 1], u[3 * i + 2]]));
+        let mut force = [[0.0; 3]; 10];
+        let mut energy = 0.0;
+        for gp in GAUSS4_RST {
+            let dn = tet10_dn_ref(gp[0], gp[1], gp[2]);
+            let j = geometry.jacobian(&dn);
+            let det = det3(&j);
+            if !det.is_finite() || det <= 0.0 {
+                return None;
+            }
+            let inv = inv3(&j);
+            let du = quadratic_gradient(&moves, &move_warps, &dn);
+            let grad: [[f64; 3]; 3] = std::array::from_fn(|i| std::array::from_fn(|j| {
+                (0..3).map(|k| inv[i][k] * du[k][j]).sum()
+            }));
+            let strain = [grad[0][0], grad[1][1], grad[2][2], grad[0][1] + grad[1][0],
+                          grad[1][2] + grad[2][1], grad[0][2] + grad[2][0]];
+            let stress: [f64; 6] = std::array::from_fn(|q| d[q].iter().zip(strain).map(|(c, e)| c * e).sum());
+            let tensor = [[stress[0], stress[3], stress[5]], [stress[3], stress[1], stress[4]],
+                          [stress[5], stress[4], stress[2]]];
+            let weight = det / 24.0;
+            energy += weight * strain.iter().zip(stress).map(|(a, b)| a * b).sum::<f64>();
+            for node in 1..10 {
+                let gradient: [f64; 3] = std::array::from_fn(|m| {
+                    dn[node].iter().zip(inv[m]).map(|(a, b)| a * b).sum()
+                });
+                for (axis, row) in tensor.iter().enumerate() {
+                    force[node][axis] += weight * row.iter().zip(gradient).map(|(a, b)| a * b).sum::<f64>();
+                }
+            }
+        }
+        // Partition of unity gives the first nodal force as the negative of the rest.
+        force[0] = std::array::from_fn(|axis| -force[1..].iter().map(|f| f[axis]).sum::<f64>());
+        Some((force, energy))
+    }).collect::<Vec<_>>();
+    let mut values = vec![0.0; u.len()];
+    let mut doubled_energy = 0.0;
+    for (conn, element) in mesh.elements.iter().zip(elements) {
+        let (force, energy) = element?;
+        for (node, vector) in conn.iter().zip(force) {
+            for i in 0..3 {
+                values[3 * node + i] += vector[i];
+            }
+        }
+        doubled_energy += energy;
+    }
+    (doubled_energy.is_finite() && values.iter().all(|x| x.is_finite()))
+        .then_some(InternalForces { values, doubled_energy })
+}
+
+fn assembled_forces(stiffness: &[BlockRow], u: &[f64]) -> InternalForces {
+    let mut values = vec![0.0; u.len()];
+    for (row, result) in stiffness.iter().zip(values.chunks_exact_mut(3)) {
+        for (column, block) in row {
+            for i in 0..3 {
+                for j in 0..3 {
+                    result[i] += block[i][j] * u[3 * column + j];
+                }
+            }
+        }
+    }
+    let doubled_energy = u.iter().zip(&values).map(|(a, b)| a * b).sum();
+    InternalForces { values, doubled_energy }
+}
+
+fn equilibrium_errors(internal: &[f64], loads: &[f64], fixed: &[bool], scale: f64) -> (f64, f64) {
+    let mut free_squared = 0.0;
+    let mut balance = [0.0; 3];
+    for (i, ((force, load), constrained)) in internal.iter().zip(loads).zip(fixed).enumerate() {
+        if *constrained {
+            balance[i % 3] += force;
+        } else {
+            balance[i % 3] += load;
+            free_squared += (force - load).powi(2);
+        }
+    }
+    (free_squared.sqrt() / scale, balance.iter().map(|x| x * x).sum::<f64>().sqrt() / scale)
+}
+
+#[cfg(test)]
+mod equilibrium_tests {
+    use super::*;
+
+    #[test]
+    fn quadratic_internal_forces_are_translation_invariant_for_a_curved_element() {
+        let coordinates = [
+            [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0],
+            [0.5, 0.0, 0.03125], [0.5, 0.5, 0.0], [0.0, 0.5, 0.0],
+            [0.0, 0.0, 0.5], [0.5, 0.0, 0.5], [0.0, 0.5, 0.5],
+        ];
+        let mesh = TetMesh {
+            nodes: coordinates.to_vec(),
+            elements: vec![std::array::from_fn(|i| i)],
+            order: 2,
+        };
+        let d = elasticity_d(4.0, 0.3);
+        let u: Vec<_> = coordinates.iter().flat_map(|p| [p[0] * 0.125, -p[1] * 0.25, p[2] * 0.125]).collect();
+        let direct = quadrature_forces(&mesh, &d, &u).unwrap();
+        let (k, _) = element_stiffness(&coordinates, &d, 2);
+        for (row, actual) in k.iter().zip(&direct.values) {
+            let expected: f64 = row.iter().zip(&u).map(|(a, b)| a * b).sum();
+            assert!((actual - expected).abs() < 1e-12);
+        }
+        let translated = TetMesh {
+            nodes: coordinates.into_iter().map(|p| p.map(|v| v + 134_217_728.0)).collect(),
+            ..mesh
+        };
+        let translated_u: Vec<_> = u.iter().map(|v| v + 134_217_728.0).collect();
+        let shifted = quadrature_forces(&translated, &d, &translated_u).unwrap();
+        assert_eq!(direct.values, shifted.values);
+        assert_eq!(direct.doubled_energy, shifted.doubled_energy);
+    }
+}
+
+fn assemble_block_rows(mesh: &TetMesh, d: &[[f64; 6]; 6], nn: usize) -> (Vec<BlockRow>, Vec<f64>) {
+    let (element_matrices, volumes): (Vec<_>, Vec<_>) = mesh.elements.par_iter().map(|conn| {
+        let coordinates: Vec<[f64; 3]> = conn[..nn].iter().map(|&node| mesh.nodes[node]).collect();
+        element_stiffness(&coordinates, d, mesh.order)
+    }).unzip();
+    let mut incident = vec![Vec::new(); mesh.nodes.len()];
+    for (element, conn) in mesh.elements.iter().enumerate() {
+        for (local_node, &node) in conn[..nn].iter().enumerate() {
+            incident[node].push((element, local_node));
+        }
+    }
+
+    // Each worker accumulates an independent row of 3×3 nodal blocks.
+    let rows = incident.into_par_iter().map(|neighbors| {
+        let mut columns: Vec<usize> = neighbors.iter()
+            .flat_map(|&(element, _)| mesh.elements[element][..nn].iter().copied())
+            .collect();
+        columns.sort_unstable();
+        columns.dedup();
+        let mut row: BlockRow = columns.into_iter().map(|col| (col, [[0.0; 3]; 3])).collect();
+        for (element, local_row) in neighbors {
+            let stiffness = &element_matrices[element];
+            let dof = 3 * local_row;
+            for (local_col, &col) in mesh.elements[element][..nn].iter().enumerate() {
+                let slot = row.binary_search_by_key(&col, |entry| entry.0).unwrap();
+                let block = &mut row[slot].1;
+                let column_dof = 3 * local_col;
+                for i in 0..3 {
+                    for j in 0..3 {
+                        block[i][j] += stiffness[dof + i][column_dof + j];
+                    }
+                }
+            }
+        }
+        row
+    }).collect();
+    (rows, volumes)
+}
+
+/// Write the original elastic operator as CSR with little-endian indices and values.
+pub fn write_stiffness_csr(mesh: &TetMesh, d: &[[f64; 6]; 6], mut out: impl Write) -> io::Result<()> {
+    let (rows, _) = assemble_block_rows(mesh, d, if mesh.order == 2 { 10 } else { 4 });
+    let size = 3 * rows.len();
+    let mut offsets = Vec::with_capacity(size + 1);
+    let mut used = 0usize;
+    offsets.push(0usize);
+    for row in &rows {
+        for component in 0..3 {
+            used += row.iter().flat_map(|(_, block)| block[component]).filter(|value| *value != 0.).count();
+            offsets.push(used);
+        }
+    }
+    if size > i32::MAX as usize || used > i32::MAX as usize {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "elastic CSR exceeds 32-bit indexing"));
+    }
+    out.write_all(&(size as u64).to_le_bytes())?;
+    out.write_all(&(used as u64).to_le_bytes())?;
+    for offset in offsets {
+        out.write_all(&(offset as i32).to_le_bytes())?;
+    }
+    for row in &rows {
+        for i in 0..3 {
+            for (node, block) in row {
+                for (j, value) in block[i].iter().enumerate() {
+                    if *value != 0. {
+                        out.write_all(&((3 * node + j) as i32).to_le_bytes())?;
+                    }
+                }
+            }
+        }
+    }
+    for row in &rows {
+        for i in 0..3 {
+            for (_, block) in row {
+                for value in block[i] {
+                    if value != 0. {
+                        out.write_all(&value.to_le_bytes())?;
+                    }
+                }
+            }
+        }
+    }
+    out.flush()
+}
+
+fn constrained_csr(
+    rows: &[BlockRow],
+    fixed: &[bool],
+    prescribed: &[f64],
+    rhs: &mut [f64],
+) -> (Vec<usize>, Vec<usize>, Vec<f64>) {
+    let mut row_ptr = Vec::with_capacity(fixed.len() + 1);
+    let mut col_idx = Vec::new();
+    let mut values = Vec::new();
+    row_ptr.push(0);
+    for (node, row) in rows.iter().enumerate() {
+        for i in 0..3 {
+            let dof = 3 * node + i;
+            if fixed[dof] {
+                col_idx.push(dof);
+                values.push(1.0);
+                rhs[dof] = prescribed.get(dof).copied().unwrap_or(0.0);
+            } else {
+                for (col, block) in row {
+                    for (j, &value) in block[i].iter().enumerate() {
+                        let column_dof = 3 * col + j;
+                        if fixed[column_dof] {
+                            if let Some(&motion) = prescribed.get(column_dof) {
+                                rhs[dof] -= value * motion;
+                            }
+                        } else if value != 0.0 {
+                            col_idx.push(column_dof);
+                            values.push(value);
+                        }
+                    }
+                }
+            }
+            row_ptr.push(values.len());
+        }
+    }
+    (row_ptr, col_idx, values)
 }
 
 pub fn solve_linear(
@@ -233,124 +526,162 @@ pub fn solve_linear(
     load_vector: &[f64],
     backend: &str,
 ) -> SolveResult {
+    solve_with_elasticity(mesh, &elasticity_d(e, nu), fixed_dofs, load_vector, backend)
+}
+
+pub fn solve_with_elasticity(
+    mesh: &TetMesh,
+    d: &[[f64; 6]; 6],
+    fixed_dofs: &std::collections::HashSet<usize>,
+    load_vector: &[f64],
+    backend: &str,
+) -> SolveResult {
+    solve_with_prescribed(mesh, d, fixed_dofs, load_vector, &[], backend)
+}
+
+/// Solve with optional nonzero displacement values, in meters, at the constrained DOFs.
+pub fn solve_with_prescribed(
+    mesh: &TetMesh,
+    d: &[[f64; 6]; 6],
+    fixed_dofs: &std::collections::HashSet<usize>,
+    load_vector: &[f64],
+    prescribed: &[(usize, f64)],
+    backend: &str,
+) -> SolveResult {
     let n = mesh.nodes.len();
     let ndof = 3 * n;
-    let d = elasticity_d(e, nu);
     let t0 = std::time::Instant::now();
 
-    // parallel element stiffness -> triplets
     let nn = if mesh.order == 2 { 10 } else { 4 };
-    let rows: Vec<[usize; 10]> = mesh.elements.clone();
-    let cell_trips: Vec<Vec<(usize, usize, f64)>> = rows
-        .par_iter()
-        .map(|conn| {
-            let xe: Vec<[f64; 3]> = conn[..nn].iter().map(|&i| mesh.nodes[i]).collect();
-            let (ke, _) = element_stiffness(&xe, &d, mesh.order);
-            let dofs: Vec<usize> = conn[..nn]
-                .iter()
-                .flat_map(|&i| [3 * i, 3 * i + 1, 3 * i + 2])
-                .collect();
-            let mut trips = Vec::with_capacity(3 * nn * 3 * nn);
-            for a in 0..3 * nn {
-                for b in 0..3 * nn {
-                    let v = ke[a][b];
-                    if v != 0.0 {
-                        trips.push((dofs[a], dofs[b], v));
-                    }
-                }
-            }
-            trips
-        })
-        .collect();
-    let mut trips: Vec<(usize, usize, f64)> = cell_trips.into_iter().flatten().collect();
-    // sort + merge duplicates (row-major); keep full K for reactions/energy
-    trips.sort_unstable_by_key(|a| (a.0, a.1));
-    let mut merged: Vec<(usize, usize, f64)> = Vec::with_capacity(trips.len());
-    for (r, c, v) in trips {
-        if let Some(last) = merged.last_mut()
-            && last.0 == r && last.1 == c {
-                last.2 += v;
-                continue;
-            }
-        merged.push((r, c, v));
+    let (stiffness, volumes) = assemble_block_rows(mesh, d, nn);
+    let mut fixed = vec![false; ndof];
+    for &dof in fixed_dofs {
+        fixed[dof] = true;
     }
-    // modified matrix for the solve: zero fixed rows/cols, identity on diagonal
-    let mut trips_mod: Vec<(usize, usize, f64)> = merged
-        .iter()
-        .filter(|(r, c, _)| !fixed_dofs.contains(r) && !fixed_dofs.contains(c))
-        .cloned()
-        .collect();
-    for &fd in fixed_dofs.iter() {
-        trips_mod.push((fd, fd, 1.0));
+    let mut rhs = load_vector.to_vec();
+    let mut boundary_m = Vec::new();
+    if !prescribed.is_empty() {
+        boundary_m.resize(ndof, 0.0);
+        for &(i, displacement) in prescribed {
+            assert!(fixed_dofs.contains(&i) && displacement.is_finite());
+            boundary_m[i] = displacement;
+        }
     }
-    trips_mod.sort_unstable_by_key(|a| (a.0, a.1));
+    let (row_ptr, col_idx, values) = constrained_csr(&stiffness, &fixed, &boundary_m, &mut rhs);
     let time_assembly_s = t0.elapsed().as_secs_f64();
 
     // solve
     let t1 = std::time::Instant::now();
-    let u: Vec<f64> = if backend == "gpu" {
-        let mut row_ptr = vec![0u32; ndof+1];
-        for &(r, _, _) in &trips_mod { row_ptr[r+1] += 1; }
-        for i in 0..ndof { row_ptr[i+1] += row_ptr[i]; }
-        let mut rhs = load_vector.to_vec();
-        for &fd in fixed_dofs { rhs[fd] = 0.0; }
-        let system = structural_core::LinearSystem { row_ptr, col_idx: trips_mod.iter().map(|t|t.1 as u32).collect(), values: trips_mod.iter().map(|t|t.2).collect(), rhs };
+    let scale = rhs.iter().zip(&fixed)
+        .filter(|(_, constrained)| !**constrained)
+        .map(|(value, _)| value * value)
+        .sum::<f64>().sqrt();
+    let mut internal = None;
+    let mut equilibrium_refinement = None;
+    let (u, algorithm, gpu_convergence) = if backend == "gpu" {
+        let gpu_index = |index| u32::try_from(index).expect("GPU CSR index exceeds u32");
+        let system = structural_core::LinearSystem {
+            row_ptr: row_ptr.into_iter().map(gpu_index).collect(),
+            col_idx: col_idx.into_iter().map(gpu_index).collect(),
+            values,
+            rhs,
+            reuse_reference: false,
+            reference: None,
+        };
         let result = pollster::block_on(structural_core::solve(&system,"gpu",1e-5,6000)).expect("GPU solve failed");
-        assert!(result.converged,"GPU did not converge");
-        result.solution
+        assert!(
+            result.converged,
+            "GPU did not converge after {} iterations (relative residual {:.3e})",
+            result.iterations,
+            result.relative_residual
+        );
+        let convergence = (result.iterations, result.relative_residual);
+        (result.solution, "wgpu PCG", Some(convergence))
     } else {
-    let faer_trips: Vec<Triplet<usize, usize, f64>> = trips_mod
-        .iter()
-        .map(|(r, c, v)| Triplet::new(*r, *c, *v))
-        .collect();
-    let mat = SparseColMat::try_new_from_triplets(ndof, ndof, &faer_trips)
-        .map_err(|e| format!("faer triplet error {e:?}"))
-        .expect("matrix build failed");
-    let symbolic = factorize_symbolic_lu(mat.symbolic(), LuSymbolicParams::default())
-        .expect("symbolic LU failed");
-    let mut numeric = NumericLu::<usize, f64>::new();
-    let mut mem = vec![std::mem::MaybeUninit::<u8>::uninit(); 256 * 1024 * 1024];
-    let mut stack = MemStack::new(&mut mem);
-    let lu = symbolic
-        .factorize_numeric_lu(&mut numeric, mat.as_ref(), faer::Par::Seq, stack,
-                              Spec::<PartialPivLuParams, f64>::new(<PartialPivLuParams as Auto<f64>>::auto()))
-        .expect("numeric LU failed");
-    let mut rhs = Mat::<f64>::zeros(ndof, 1);
-    for i in 0..ndof {
-        rhs[(i, 0)] = if fixed_dofs.contains(&i) { 0.0 } else { load_vector[i] };
-    }
-    lu.solve_in_place_with_conj(faer::Conj::No, rhs.as_mut(), faer::Par::Seq, stack);
-    (0..ndof).map(|i| rhs[(i, 0)]).collect()
+        let (displacement, algorithm) = solve_csr_with_refinement(
+            row_ptr, col_idx, values, &rhs, |u, solve| {
+                let assembled = assembled_forces(&stiffness, u);
+                let (free, balance) = if scale > 0.0 && scale.is_finite() {
+                    equilibrium_errors(&assembled.values, load_vector, &fixed, scale)
+                } else {
+                    (0.0, 0.0)
+                };
+                internal = Some(assembled);
+                if mesh.order != 2 || free.max(balance) <= 1e-7 {
+                    return;
+                }
+                let Some(mut current) = quadrature_forces(mesh, d, u) else { return };
+                let mut errors = equilibrium_errors(&current.values, load_vector, &fixed, scale);
+                let initial_relative_free_residual = errors.0;
+                let mut steps = 0;
+                for _ in 0..2 {
+                    let residual: Vec<f64> = load_vector.iter().zip(&current.values).zip(&fixed)
+                        .map(|((load, force), constrained)| if *constrained { 0.0 } else { load - force })
+                        .collect();
+                    let correction = solve(&residual);
+                    let trial: Vec<f64> = u.iter().zip(correction).map(|(value, change)| value + change).collect();
+                    let Some(candidate) = quadrature_forces(mesh, d, &trial) else { break };
+                    let trial_errors = equilibrium_errors(&candidate.values, load_vector, &fixed, scale);
+                    let work = (0..ndof).map(|i| {
+                        let force = if fixed[i] { candidate.values[i] } else { load_vector[i] };
+                        force * trial[i]
+                    }).sum::<f64>();
+                    if !trial_errors.0.is_finite() || !trial_errors.1.is_finite()
+                        || trial_errors.0 > 1e-5
+                        || trial_errors.0.max(trial_errors.1) >= errors.0.max(errors.1)
+                        || trial_errors.1 > balance.max(1e-7)
+                        || !work.is_finite() || work <= 0.0
+                        || (candidate.doubled_energy / work - 1.0).abs() > 1e-6
+                    {
+                        break;
+                    }
+                    steps += 1;
+                    current = candidate;
+                    errors = trial_errors;
+                    u.copy_from_slice(&trial);
+                    if errors.0.max(errors.1) <= 1e-7 {
+                        break;
+                    }
+                }
+                if steps > 0 {
+                    equilibrium_refinement = Some(EquilibriumRefinement {
+                        steps, initial_relative_free_residual, final_relative_free_residual: errors.0,
+                    });
+                    internal = Some(current);
+                }
+            },
+        ).expect("direct solve failed");
+        (displacement, algorithm, None)
     };
     let time_lu_s = t1.elapsed().as_secs_f64();
 
-    // reactions at fixed dofs from the full K: r = K u - b
+    // Recover reactions and energy with the operator that supplied the equilibrium solve.
     let t2 = std::time::Instant::now();
-    let mut reaction_sum = [0.0f64; 3];
-    {
-        let mut ku = vec![0.0f64; ndof];
-        for (r, c, v) in &merged {
-            ku[*r] += v * u[*c];
-        }
-        for &fd in fixed_dofs.iter() {
-            let r = ku[fd] - load_vector[fd];
-            reaction_sum[fd % 3] += r;
+    let internal = internal.unwrap_or_else(|| assembled_forces(&stiffness, &u));
+    let mut reaction_sum = [0.0; 3];
+    let mut prescribed_reactions = Vec::new();
+    for (dof, constrained) in fixed.iter().enumerate() {
+        if *constrained {
+            let reaction = internal.values[dof] - load_vector[dof];
+            reaction_sum[dof % 3] += reaction;
+            if !prescribed.is_empty() {
+                prescribed_reactions.push((dof, reaction));
+            }
         }
     }
+    let relative_free_residual = equilibrium_errors(&internal.values, load_vector, &fixed,
+                                                     if scale > 0.0 { scale } else { 1.0 }).0;
 
     // node-averaged stress (volume weighted, all 10 nodes) + volumes
     let mut acc = vec![[0.0f64; 6]; n];
     let mut wacc = vec![0.0f64; n];
-    let mut volumes = Vec::with_capacity(rows.len());
-    for conn in &rows {
+    for (conn, &vol) in mesh.elements.iter().zip(&volumes) {
         let xe: Vec<[f64; 3]> = conn[..nn].iter().map(|&i| mesh.nodes[i]).collect();
-        let (_, vol) = element_stiffness(&xe, &d, mesh.order);
-        volumes.push(vol);
         let ue: Vec<f64> = conn[..nn]
             .iter()
             .flat_map(|&i| [u[3 * i], u[3 * i + 1], u[3 * i + 2]])
             .collect();
-        let sig = element_stress(&xe, &d, mesh.order, &ue);
+        let sig = element_stress(&xe, d, mesh.order, &ue);
         for k in 0..nn {
             let i = conn[k];
             for q in 0..6 {
@@ -367,20 +698,20 @@ pub fn solve_linear(
             }
         }
     }
-    // strain energy: 0.5 * u^T K u  (K diagonal fixed rows contribute 0 since u=0 there)
-    let mut energy = 0.0;
-    for (r, c, v) in &merged {
-        energy += v * u[*r] * u[*c];
-    }
     let time_stress_s = t2.elapsed().as_secs_f64();
 
     SolveResult {
         u,
         sigma,
         volumes,
-        strain_energy: 0.5 * energy,
+        strain_energy: 0.5 * internal.doubled_energy,
         reaction_sum,
+        prescribed_reactions,
+        relative_free_residual,
         backend: backend.into(),
+        algorithm,
+        gpu_convergence,
+        equilibrium_refinement,
         time_assembly_s,
         time_lu_s,
         time_stress_s,
@@ -391,18 +722,12 @@ pub fn solve_linear(
 fn element_stress(xe: &[[f64; 3]], d: &[[f64; 6]; 6], order: u8, ue: &[f64]) -> [[f64; 6]; 10] {
     let _nn = if order == 2 { 10 } else { 4 };
     let mut sig = [[0.0; 6]; 10];
+    let geometry = ElementGeometry::new(xe);
     if order == 2 {
         let mut s = [0.0; 6];
         for (gp, w) in GAUSS4_RST.iter().zip([0.25; 4]) {
             let dn = tet10_dn_ref(gp[0], gp[1], gp[2]);
-            let mut j = [[0.0; 3]; 3];
-            for k in 0..10 {
-                for i in 0..3 {
-                    for m in 0..3 {
-                        j[i][m] += dn[k][i] * xe[k][m];
-                    }
-                }
-            }
+            let j = geometry.jacobian(&dn);
             let inv = inv3(&j);
             let mut dndx = [[0.0; 3]; 10];
             for k in 0..10 {
@@ -425,14 +750,7 @@ fn element_stress(xe: &[[f64; 3]], d: &[[f64; 6]; 6], order: u8, ue: &[f64]) -> 
             sig[k] = s;
         }
     } else {
-        let mut j = [[0.0; 3]; 3];
-        for k in 0..4 {
-            for i in 0..3 {
-                for m in 0..3 {
-                    j[i][m] += TET4_DN[k][i] * xe[k][m];
-                }
-            }
-        }
+        let j = geometry.corners;
         let inv = inv3(&j);
         let mut dndx = [[0.0; 3]; 4];
         for k in 0..4 {

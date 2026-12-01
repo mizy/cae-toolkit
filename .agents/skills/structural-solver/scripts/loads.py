@@ -1,6 +1,94 @@
-"""Consistent solid body loads and cylindrical boundary tractions (SI units)."""
+"""Consistent solid body loads and boundary tractions (SI units)."""
+from functools import lru_cache
+
 import numpy as np
 from assembly import GAUSS4_RST, GAUSS4_W, TET4_DN, tet10_dN_ref
+
+
+@lru_cache
+def _triangle_quadrature(width, order):
+    """Tensor Gauss rule mapped onto the unit triangle with T3/T6 shapes."""
+    abscissa, weights = np.polynomial.legendre.leggauss(order)
+    quadrature = list(zip((abscissa + 1) / 2, weights / 2))
+    dl = np.array([[-1, -1], [1, 0], [0, 1]])
+    edge_a, edge_b = [0, 1, 2], [1, 2, 0]
+    samples = []
+    for a, wa in quadrature:
+        for b, wb in quadrature:
+            s = (1 - a) * b
+            l = np.array([1 - a - s, a, s])
+            shape, gradient = l, dl
+            if width == 6:
+                shape = np.r_[l * (2 * l - 1), 4 * l[edge_a] * l[edge_b]]
+                gradient = np.vstack(((4 * l - 1)[:, None] * dl,
+                                      4 * (l[edge_a, None] * dl[edge_b] + l[edge_b, None] * dl[edge_a])))
+            samples.append((shape, gradient, wa * wb * (1 - a)))
+    return samples
+
+
+def add_surface_force(rhs, nodes, faces, force):
+    """Distribute a total force as a uniform vector traction over T3/T6 faces."""
+    points = nodes[faces]
+    if faces.shape[1] == 3:
+        jacobian = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1)
+        weights = np.broadcast_to(jacobian[:, None] / 6, faces.shape)
+    else:
+        weights = np.zeros(faces.shape)
+        for shape, gradient, weight in _triangle_quadrature(6, 4):
+            tangents = gradient.T @ points
+            jacobian = np.linalg.norm(np.cross(tangents[:, 0], tangents[:, 1]), axis=1)
+            weights += jacobian[:, None] * weight * shape
+    areas = weights.sum(axis=1)
+    if not np.isfinite(areas).all() or np.any(areas <= 0):
+        raise ValueError("load face contains degenerate boundary triangles")
+    area = float(areas.sum())
+    nodal = weights[:, :, None] * (force / area)
+    np.add.at(rhs.reshape(-1, 3), faces.ravel(), nodal.reshape(-1, 3))
+    return area
+
+
+def add_cad_bearing_force(rhs, nodes, faces, force, bore):
+    """Integrate radial cosine pressure over a verified STEP bore's T3/T6 facets."""
+    center = np.asarray(bore["center_m"])
+    axis = np.asarray(bore["axis"])
+    magnitude = np.linalg.norm(force)
+    if not np.isfinite(magnitude) or magnitude <= 0:
+        raise ValueError("bearing needs a nonzero finite force")
+    if abs(force @ axis) > 1e-8 * magnitude:
+        raise ValueError("bearing force must be perpendicular to the STEP bore axis")
+    direction = force / magnitude
+    points = nodes[faces]
+    nodal = np.zeros_like(points)
+    area = 0.0
+    for shape, gradient, weight in _triangle_quadrature(faces.shape[1], 8):
+        tangents = gradient.T @ points
+        jacobian = np.linalg.norm(np.cross(tangents[:, 0], tangents[:, 1]), axis=1)
+        relative = shape @ points - center
+        radial = relative - np.outer(relative @ axis, axis)
+        radius = np.linalg.norm(radial, axis=1)
+        if np.any(jacobian <= 0) or np.any(radius <= 0) or not np.isfinite(jacobian).all():
+            raise ValueError("bearing face contains an invalid boundary element")
+        radial /= radius[:, None]
+        weighted_area = jacobian * weight
+        area += float(weighted_area.sum())
+        cosine = np.maximum(radial @ direction, 0)
+        traction = radial * (weighted_area * cosine)[:, None]
+        nodal += shape[None, :, None] * traction[:, None, :]
+    resultant = nodal.sum(axis=(0, 1))
+    projected_area = float(resultant @ direction)
+    if projected_area <= 0:
+        raise ValueError("no compressive bearing region found on the bore")
+    pressure = magnitude / projected_area
+    achieved = resultant * pressure
+    error = float(np.linalg.norm(achieved - force) / magnitude)
+    if error > 0.01:
+        raise ValueError("bearing resultant differs from requested direction; refine the bore mesh")
+    nodal *= pressure
+    np.add.at(rhs.reshape(-1, 3), faces.ravel(), nodal.reshape(-1, 3))
+    moment = np.cross(points - center, nodal).sum(axis=(0, 1))
+    return {"type": "bearing", "area_m2": area, "pressure_scale_pa": float(pressure),
+            "resultant_force_n": achieved.tolist(), "relative_resultant_error": error,
+            "moment_about_center_nm": moment.tolist(), "center_m": bore["center_m"]}
 
 
 def gravity_load(nodes, elements, order, density, gravity):

@@ -15,9 +15,14 @@ body{font:16px/1.6 system-ui,sans-serif;background:#f4f7fa;color:#182c40;margin:
 <p>当前提供实体单元分析。薄壁壳模型与自动抽中面尚未开放。</p>
 </section>
 <section><h2>条件</h2>
-<div class="row"><label>材料<select id="material"><option value="steel">钢</option><option value="aluminum">铝</option><option value="titanium">钛</option><option value="cast_iron">铸铁</option></select></label><label>固定面<select id="fix"><option>x_min</option><option>x_max</option><option>y_min</option><option>y_max</option><option>z_min</option><option>z_max</option></select></label><label>受力面<select id="face"><option>x_max</option><option>x_min</option><option>y_min</option><option>y_max</option><option>z_min</option><option>z_max</option></select></label></div>
+<div class="row"><label>材料<select id="material"><option value="steel">钢</option><option value="aluminum">铝</option><option value="titanium">钛</option><option value="cast_iron">铸铁</option><option value="custom">自定义有效材料</option><option value="orthotropic">正交各向异性</option></select></label><label>固定面<select id="fix"><option>x_min</option><option>x_max</option><option>y_min</option><option>y_max</option><option>z_min</option><option>z_max</option></select></label><label>受力面<select id="face"><option>x_max</option><option>x_min</option><option>y_min</option><option>y_max</option><option>z_min</option><option>z_max</option></select></label></div>
+<div class="row" id="custom-material" hidden>
+<label>有效杨氏模量 / MPa<input id="young-modulus" type="number" min="0" step="any" required disabled></label>
+<label>泊松比<input id="poisson-ratio" type="number" min="-1" max="0.5" step="any" required disabled></label>
+</div>
+<label id="orthotropic-material" hidden>材料参数 JSON<input id="orthotropic-file" type="file" accept=".json,application/json" required disabled></label>
 <div class="row"><label>Fx / N<input id="fx" type="number" value="1000" step="any" required></label><label>Fy / N<input id="fy" type="number" value="0" step="any" required></label><label>Fz / N<input id="fz" type="number" value="0" step="any" required></label></div>
-<p>力按选中面的节点均分；此分布不等同于均匀压力。材料按小应变、各向同性线弹性处理。</p>
+<p>力按选中面的节点均分。材料按小应变线弹性处理。</p>
 <label><input id="self-weight" type="checkbox"> 包含自重</label>
 <div class="row"><label>密度 / kg·m⁻³<input id="density" type="number" value="7850" min="1" step="any"></label><label>重力 Z / m·s⁻²<input id="gravity-z" type="number" value="-9.80665" step="any"></label></div>
 <button type="submit" id="solve">自动准备并求解</button><button type="button" id="download" disabled>下载结果</button>

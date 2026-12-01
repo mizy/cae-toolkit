@@ -281,7 +281,8 @@
       displayed = Float32Array.from(pts, (value, i) => value + amount * displacement[i]);
       poly.getPoints().setData(displayed, 3);
       poly.modified();
-      byId("view-label").textContent = `${active.caption || (clip.value ? "表面剖切" : "外表面")} · ${fmt(amount)}×`;
+      const increment = model.loadPath ? ` · 末步位移倍数 ${fmt(model.loadPath.finalScale)}` : "";
+      byId("view-label").textContent = `${active.caption || (clip.value ? "表面剖切" : "外表面")} · ${fmt(amount)}×${increment}`;
       updateMarkers();
       updateContourGeometry();
       renderer.resetCameraClippingRange();
@@ -296,7 +297,7 @@
       render();
     }
     function dataView(data) {
-      const selected = field?.label || "von Mises 等效应力";
+      const selected = field?.label || model.defaultField || "von Mises 等效应力";
       active = data;
       pts = data.positionArray ||= decode(data.points, Float32Array);
       displacement = data.displacementArray ||= decode(data.displacement, Float32Array);
