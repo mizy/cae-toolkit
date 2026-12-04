@@ -1,4 +1,4 @@
 interface:
   display_name: "Vehicle Cd Predictor"
-  short_description: "Estimate vehicle Cd from side depth and normals."
+  short_description: "Estimate vehicle Cd from five-view geometry or reference similarity."
   default_prompt: "Use $predict-vehicle-cd to estimate a vehicle drag coefficient from a 3D mesh."

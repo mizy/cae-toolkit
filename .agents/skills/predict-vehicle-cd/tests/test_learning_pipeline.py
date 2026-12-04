@@ -99,6 +99,24 @@ def test_dataset_rejects_changed_view_cache(prepared, tmp_path):
         load_dataset(copied)
 
 
+def test_preparation_defaults_to_cd_only(tmp_path):
+    manifest_path = write_fixture(tmp_path / "source", target_names=("cd",))
+    manifest = json.loads(manifest_path.read_text())
+    del manifest["target_names"]
+    manifest["cases"] = manifest["cases"][:1]
+    manifest_path.write_text(json.dumps(manifest))
+
+    dataset = load_dataset(
+        prepare(
+            manifest_path,
+            tmp_path / "prepared",
+            {"ordinary_size": 32, "bottom_size": 64, "window_l": 1.3},
+        )
+    )
+    assert dataset["target_names"] == ["cd"]
+    assert dataset["cases"][0]["targets"] == [manifest["cases"][0]["cd"]]
+
+
 def test_prepare_blocks_renamed_geometry_clone_across_splits(tmp_path):
     source_root = tmp_path / "source"
     manifest_path = write_fixture(source_root)

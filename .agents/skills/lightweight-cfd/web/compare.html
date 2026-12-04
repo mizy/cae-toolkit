@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><title>工况比较 · 轻量 CFD</title></head>
+<body><main class="comparison-page">
+<header><div><div class="kicker">WebGPU / 工况比较</div><h1>比较两个工况</h1><p id="comparison-description">在相同物理时刻比较受力、截面静压差和进出口流量。默认对照只改变方柱绕展向轴的角度。</p></div><nav><a href="steady.html?example=pair">比较稳态结果</a> · <a href="./">返回求解器</a></nav></header>
+<form id="comparison"><details id="compare-inputs" class="case-editor" open><summary>选择工况文件</summary><div class="fields">
+<article><h2>工况 A</h2><label>载入工况 JSON <input type="file" id="case-a" accept=".json,application/json"></label><p id="label-a">默认方柱 · 0°</p></article>
+<article><h2>工况 B</h2><label>载入工况 JSON <input type="file" id="case-b" accept=".json,application/json"></label><p id="label-b">同一方柱 · 旋转 15°</p></article></div></details>
+<div class="toolbar"><label>结束时间 (s)<input id="end" type="number" min="0" step="any" value="0.6" required></label>
+<label>末段统计时长 (s)<input id="window" type="number" min="0" step="any" value="0.12" required></label>
+<label><input id="measure-sections" type="checkbox">测量截面分流</label>
+<button id="compare" type="submit" disabled>计算并比较</button><button id="cancel" type="button" disabled>停止</button>
+<button id="download" type="button" disabled>保存比较记录</button></div></form>
+<p role="status" id="progress"></p>
+<p id="pressure-comparison" class="split-change" hidden></p>
+<p id="raster-comparison" class="raster" hidden></p>
+<section id="section-results" class="section-profile" hidden></section>
+<p id="splitter-reference" class="raster" hidden></p>
+<section class="chart" id="comparison-output" hidden><h2>工况差异</h2><table class="comparison-table"><thead><tr><th>比较量</th><th>A</th><th>B</th><th>B − A</th></tr></thead><tbody id="measurements"></tbody></table>
+<p>末段波动取该时间窗内的瞬时阻力极差。栅格面积或体积偏差衡量几何离散；流场与受力误差还需要网格加密或独立参考。</p></section>
+</main><script type="module" src="compare.js"></script></body></html>

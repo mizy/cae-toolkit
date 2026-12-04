@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>轻量 CFD 基准测试</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body><main><h1>轻量 CFD 基准测试</h1><p>方柱对照在第 241 步将入口目标从 1 改为 1.25 m/s；三维 STL 测试保持 1 m/s，记录 96 步和 480 步耗时。验收最大散度 0.08 s⁻¹；计时包括 GPU 初始化、模型展开、求解和指标读回。关闭其他 GPU 任务可减少计时波动。</p>
+<button id="run">方柱五轮对照</button> <button id="volume-bench">三维 STL 五轮对照</button> <a href="./">返回风洞</a><p id="status" role="status"></p><pre id="results" style="white-space:pre-wrap"></pre></main><script type="module" src="benchmark.js"></script></body></html>

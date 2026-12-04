@@ -141,7 +141,8 @@ isolated experiment attributing every change to the 26 added records.
 Four fresh geometry CLI smokes passed, one per declared profile. The Model 3
 reference query returned Cd=0.221239 against its training label 0.23. Its output
 contains `unsupported_targets:["cl"]` and no Cl coefficient. Example queries and
-outputs are under `examples/<profile>/`. For example:
+outputs are under `examples/<profile>/`. The current command returns a single Cd
+for each profile. For example:
 
 ```bash
 .venv/bin/python -m vehicle_cd_learning.predict \

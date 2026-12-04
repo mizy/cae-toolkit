@@ -49,6 +49,36 @@ def test_default_and_explicit_32_preserve_legacy_state():
         CoefficientModel(9, view_feature_size=0)
 
 
+def test_pooled_cd_training_reaches_projection_and_fusion_layers():
+    torch.manual_seed(7)
+    model = CoefficientModel(
+        3,
+        variant="five",
+        target_count=1,
+        size="small",
+        encoder="pyramid_detail_attention",
+        fusion="attention",
+    ).eval()
+    views = {name: torch.rand(2, 2, 32, 32) for name in VIEWS}
+    parameters = torch.randn(2, 3)
+    with torch.no_grad():
+        pooled = {
+            name: (
+                model.bottom_encoder if name == "bottom" else model.image_encoder
+            ).pooled_features(views[name])
+            for name in VIEWS
+        }
+        expected = model(views, parameters)
+    actual = model.head(model.encode_pooled(pooled, parameters))
+    torch.testing.assert_close(actual, expected)
+    actual.square().mean().backward()
+    assert model.image_encoder.project[1].weight.grad.abs().sum() > 0
+    assert model.bottom_encoder.project[1].weight.grad.abs().sum() > 0
+    assert model.parameter_encoder[0].weight.grad.abs().sum() > 0
+    assert model.view_attention.score[-1].weight.grad.abs().sum() > 0
+    assert model.image_encoder.blocks[0][0].weight.grad is None
+
+
 def test_width_training_pairs_trunk_preserves_mask_and_checkpoint(tmp_path):
     torch.set_num_threads(2)
     source = CoefficientModel(

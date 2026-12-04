@@ -1,0 +1,39 @@
+{
+  "physics": "vof",
+  "grid": [
+    24,
+    12,
+    16
+  ],
+  "size_m": [
+    1.2,
+    0.6,
+    0.8
+  ],
+  "dt_s": 0.025,
+  "water_density": 1000.0,
+  "air_density": 1.2,
+  "water_viscosity_pa_s": 0,
+  "air_viscosity_pa_s": 0,
+  "gravity_y": 0.0,
+  "water_box_m": [
+    [
+      0.204,
+      0.104,
+      0.105
+    ],
+    [
+      0.506,
+      0.405,
+      0.409
+    ]
+  ],
+  "obstacle_m": null,
+  "periodic_xz": true,
+  "initial_velocity": [
+    0.4,
+    0,
+    0
+  ],
+  "max_div_dt": 1e-05
+}

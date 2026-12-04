@@ -1,0 +1,531 @@
+{
+  "revision": "fnv1a64-e67d08c2160681e6",
+  "device_native": "Metal \u00b7 Apple M2 Pro",
+  "browser": "Chrome WebGPU, Apple M2 Pro",
+  "analytic_and_direct_fp64": {
+    "duct_16": {
+      "time_s": 0.07999999821186066,
+      "mean_m_s": 0.0001753232500050217,
+      "exact_mean_m_s": 0.00017394447442407456,
+      "profile_relative_l2": 0.02051516658833903,
+      "relative_flow_error": 0.007926527045554188,
+      "method": "pressure-invariant-channel",
+      "matched_discrete_profile_relative_l2": 8.179169699847602e-08,
+      "continuum_profile_within_two_percent": false,
+      "refined_discrete_continuum_l2": {
+        "2": 0.005961990067162084,
+        "4": 0.0015279840405055328
+      }
+    },
+    "duct_160": {
+      "time_s": 0.7999999523162842,
+      "mean_m_s": 0.0016133985482156277,
+      "exact_mean_m_s": 0.0016085076358385174,
+      "profile_relative_l2": 0.004591862442602892,
+      "relative_flow_error": 0.0030406522593600105,
+      "method": "pressure-invariant-channel",
+      "matched_discrete_profile_relative_l2": 1.7760249795485592e-06,
+      "continuum_profile_within_two_percent": true,
+      "refined_discrete_continuum_l2": {
+        "2": 0.0011586389452074271,
+        "4": 0.00029032879628913247
+      }
+    },
+    "duct_800": {
+      "time_s": 4.0,
+      "mean_m_s": 0.006870047654956579,
+      "exact_mean_m_s": 0.006859051692336443,
+      "profile_relative_l2": 0.0015752893726484602,
+      "relative_flow_error": 0.0016031316154712094,
+      "method": "pressure-invariant-channel",
+      "matched_discrete_profile_relative_l2": 3.2425681863840283e-06,
+      "continuum_profile_within_two_percent": true,
+      "refined_discrete_continuum_l2": {
+        "2": 0.0003950473314250716,
+        "4": 9.881812885220693e-05
+      }
+    },
+    "duct_4000": {
+      "time_s": 20.0,
+      "mean_m_s": 0.021415406838059425,
+      "exact_mean_m_s": 0.02138998292318927,
+      "profile_relative_l2": 0.000809961501534952,
+      "relative_flow_error": 0.0011885897694006164,
+      "method": "pressure-invariant-channel",
+      "matched_discrete_profile_relative_l2": 2.851977234736686e-05,
+      "continuum_profile_within_two_percent": true,
+      "refined_discrete_continuum_l2": {
+        "2": 0.00019705880978382597,
+        "4": 4.9292218758562854e-05
+      }
+    },
+    "duct_16000": {
+      "time_s": 80.0,
+      "mean_m_s": 0.029824212193489075,
+      "exact_mean_m_s": 0.029787361407152924,
+      "profile_relative_l2": 0.000843908252589165,
+      "relative_flow_error": 0.0012371282515577509,
+      "method": "pressure-invariant-channel",
+      "matched_discrete_profile_relative_l2": 2.5739191777641483e-06,
+      "continuum_profile_within_two_percent": true,
+      "refined_discrete_continuum_l2": {
+        "2": 0.0002113954313052396,
+        "4": 5.287562203847552e-05
+      }
+    },
+    "splitter": {
+      "solver_revision": "fnv1a64-e67d08c2160681e6",
+      "steps": 160,
+      "inlet_flow_m3_s": 0.00041179812524173853,
+      "reference_inlet_flow_m3_s": 0.0004117971527799827,
+      "outlet_flow_m3_s": 0.00041179872128817296,
+      "reference_outlet_flow_m3_s": 0.00041179715277998115,
+      "face_rms_m_s": [
+        1.0134772866985753e-07,
+        5.482767854006708e-08,
+        0.0
+      ],
+      "pressure_rms_pa": 5.903365603611357e-08,
+      "final_drag_error_n_per_m": 8.077627046410019e-09,
+      "boundary_dp_pa": 0.18000000715255737,
+      "cell_section_dp_pa": 0.17994065582752228,
+      "max_abs_div_s_inv": 7.097478532548515e-05,
+      "transport_number": 0.253103643655777
+    },
+    "offset": {
+      "solver_revision": "fnv1a64-e67d08c2160681e6",
+      "steps": 160,
+      "inlet_flow_m3_s": 0.0004307963230282888,
+      "reference_inlet_flow_m3_s": 0.00043079567152584414,
+      "outlet_flow_m3_s": 0.00043079721709794044,
+      "reference_outlet_flow_m3_s": 0.0004307956715258411,
+      "face_rms_m_s": [
+        2.945232484642638e-07,
+        1.2023570410296152e-07,
+        0.0
+      ],
+      "pressure_rms_pa": 1.780465531693741e-07,
+      "final_drag_error_n_per_m": 8.948655885743229e-09,
+      "boundary_dp_pa": 0.18000000715255737,
+      "cell_section_dp_pa": 0.17992618680000305,
+      "max_abs_div_s_inv": 0.00023735192902055223,
+      "transport_number": 0.26722845435142517
+    },
+    "reverse": {
+      "solver_revision": "fnv1a64-e67d08c2160681e6",
+      "steps": 160,
+      "inlet_flow_m3_s": -0.0004117988330468794,
+      "reference_inlet_flow_m3_s": -0.0004117971527799828,
+      "outlet_flow_m3_s": -0.0004117981624946407,
+      "reference_outlet_flow_m3_s": -0.00041179715277998115,
+      "face_rms_m_s": [
+        1.0237592300750158e-07,
+        5.5029320676418044e-08,
+        0.0
+      ],
+      "pressure_rms_pa": 5.663350213334607e-08,
+      "final_drag_error_n_per_m": 3.2900566215854354e-08,
+      "boundary_dp_pa": -0.18000000715255737,
+      "cell_section_dp_pa": -0.17994064092636108,
+      "max_abs_div_s_inv": 7.224735034064987e-05,
+      "transport_number": 0.253103643655777
+    },
+    "heat_reverse": {
+      "solver_revision": "fnv1a64-e67d08c2160681e6",
+      "steps": 96,
+      "inlet_flow_m3_s": -0.00035811244640993056,
+      "reference_inlet_flow_m3_s": -0.0003581069351881017,
+      "outlet_flow_m3_s": -0.0003581102484887036,
+      "reference_outlet_flow_m3_s": -0.0003581069351880997,
+      "face_rms_m_s": [
+        2.6998617643662367e-07,
+        1.3637638704102694e-07,
+        0.0
+      ],
+      "pressure_rms_pa": 1.6007434229088054e-07,
+      "final_drag_error_n_per_m": 1.2309934947773993e-07,
+      "boundary_dp_pa": -0.18000000715255737,
+      "cell_section_dp_pa": -0.17987486720085144,
+      "max_abs_div_s_inv": 0.00019379659057698975,
+      "transport_number": 0.2460058033466339,
+      "thermal_errors": {
+        "temperature_max_k": -3.8656378364976263e-07,
+        "solid_to_fluid_w_per_m": 0.00018645526688487735,
+        "advection_net_out_w_per_m": 9.649779640952261e-05,
+        "balance_error_w_per_m": 0.004051208500431613
+      }
+    },
+    "buoyant_reverse": {
+      "solver_revision": "fnv1a64-e67d08c2160681e6",
+      "steps": 96,
+      "inlet_flow_m3_s": -0.0004248229691798319,
+      "reference_inlet_flow_m3_s": -0.000424822747093446,
+      "outlet_flow_m3_s": -0.00042482278291532116,
+      "reference_outlet_flow_m3_s": -0.00042482274709344407,
+      "face_rms_m_s": [
+        3.171447000551052e-07,
+        8.886785548784639e-08,
+        0.0
+      ],
+      "pressure_rms_pa": 5.810440748081481e-07,
+      "final_drag_error_n_per_m": -2.2753609968395594e-09,
+      "boundary_dp_pa": -0.18000000715255737,
+      "cell_section_dp_pa": -0.18013644218444824,
+      "max_abs_div_s_inv": 5.644933606827079e-05,
+      "transport_number": 0.2991993725299835,
+      "thermal_errors": {
+        "temperature_max_k": -3.8656378364976263e-07,
+        "solid_to_fluid_w_per_m": 4.248520735927741e-05,
+        "advection_net_out_w_per_m": -0.00067376906756067,
+        "balance_error_w_per_m": 0.0018463134665580583
+      }
+    },
+    "finite_stl": {
+      "solver_revision": "fnv1a64-e67d08c2160681e6",
+      "steps": 96,
+      "inlet_flow_m3_s": 0.0013629249923767517,
+      "reference_inlet_flow_m3_s": 0.001362920109144621,
+      "outlet_flow_m3_s": 0.0013629194789472332,
+      "reference_outlet_flow_m3_s": 0.001362920109144621,
+      "face_rms_m_s": [
+        1.534899294280602e-07,
+        1.1795802430621495e-07,
+        8.612179846356513e-08
+      ],
+      "pressure_rms_pa": 6.425241818734884e-06,
+      "final_drag_error_n_per_m": -4.486620551070325e-07,
+      "boundary_dp_pa": 0.18000000715255737,
+      "cell_section_dp_pa": 0.17825481295585632,
+      "max_abs_div_s_inv": 0.0005387424387119009,
+      "transport_number": 0.14427430927753448
+    }
+  },
+  "grid_and_timestep_refinement": {
+    "center": {
+      "1": {
+        "peak_transport_number": 0.2567099634951273,
+        "nx": 96,
+        "ny": 40,
+        "nz": 1,
+        "dt_s": 0.004999999888241291,
+        "time_s": 3.999999910593033,
+        "mean_drag_n_per_m": 0.06259374082650429,
+        "mean_drag_n": 0.005007499154194013,
+        "inlet_flow_m3_s": 0.00043858617284648016,
+        "outlet_flow_m3_s": 0.00043858617284647826,
+        "pressure_drop_pa": 0.17998816296186118,
+        "lower_forward_fraction": 0.5
+      },
+      "2": {
+        "peak_transport_number": 0.45449142507260204,
+        "nx": 192,
+        "ny": 80,
+        "nz": 1,
+        "dt_s": 0.0024999999441206455,
+        "time_s": 3.999999910593033,
+        "mean_drag_n_per_m": 0.06265111404093239,
+        "mean_drag_n": 0.005012089011245669,
+        "inlet_flow_m3_s": 0.0004136177602962898,
+        "outlet_flow_m3_s": 0.0004136177602962809,
+        "pressure_drop_pa": 0.17999566337725711,
+        "lower_forward_fraction": 0.5
+      },
+      "4": {
+        "peak_transport_number": 0.8544095506417734,
+        "nx": 384,
+        "ny": 160,
+        "nz": 1,
+        "dt_s": 0.0012499999720603228,
+        "time_s": 3.999999910593033,
+        "mean_drag_n_per_m": 0.06268308203681848,
+        "mean_drag_n": 0.005014646450859393,
+        "inlet_flow_m3_s": 0.0004067825861451176,
+        "outlet_flow_m3_s": 0.00040678258614511086,
+        "pressure_drop_pa": 0.1799983330592324,
+        "lower_forward_fraction": 0.5000000000000001
+      }
+    },
+    "offset": {
+      "1": {
+        "peak_transport_number": 0.2785190540000065,
+        "nx": 96,
+        "ny": 40,
+        "nz": 1,
+        "dt_s": 0.004999999888241291,
+        "time_s": 3.999999910593033,
+        "mean_drag_n_per_m": 0.06259187118955326,
+        "mean_drag_n": 0.005007349583241273,
+        "inlet_flow_m3_s": 0.0004826119665122388,
+        "outlet_flow_m3_s": 0.0004826119665122359,
+        "pressure_drop_pa": 0.17998664398041256,
+        "lower_forward_fraction": 0.7533968199079399
+      },
+      "2": {
+        "peak_transport_number": 0.4778531497999618,
+        "nx": 192,
+        "ny": 80,
+        "nz": 1,
+        "dt_s": 0.0024999999441206455,
+        "time_s": 3.999999910593033,
+        "mean_drag_n_per_m": 0.06264934627214974,
+        "mean_drag_n": 0.005011947589746218,
+        "inlet_flow_m3_s": 0.00045786616844811155,
+        "outlet_flow_m3_s": 0.00045786616844810277,
+        "pressure_drop_pa": 0.17999493289342614,
+        "lower_forward_fraction": 0.7621183409314225
+      },
+      "4": {
+        "peak_transport_number": 0.8778332120921309,
+        "nx": 384,
+        "ny": 160,
+        "nz": 1,
+        "dt_s": 0.0012499999720603228,
+        "time_s": 3.999999910593033,
+        "mean_drag_n_per_m": 0.06268156801322584,
+        "mean_drag_n": 0.00501452532897469,
+        "inlet_flow_m3_s": 0.0004510239721129413,
+        "outlet_flow_m3_s": 0.0004510239721129301,
+        "pressure_drop_pa": 0.1799979916236933,
+        "lower_forward_fraction": 0.7644576048462182
+      }
+    }
+  },
+  "browser_geometry_comparison": {
+    "timings": [
+      {
+        "round": 0,
+        "enabled": true,
+        "report_ms": 348.80000001192093,
+        "measure_a_ms": 1.300000011920929,
+        "measure_b_ms": 1.2000000178813934
+      },
+      {
+        "round": 0,
+        "enabled": false,
+        "report_ms": 501.09999999403954
+      },
+      {
+        "round": 1,
+        "enabled": false,
+        "report_ms": 496.19999998807907
+      },
+      {
+        "round": 1,
+        "enabled": true,
+        "report_ms": 410.80000001192093,
+        "measure_a_ms": 1.9000000059604645,
+        "measure_b_ms": 1.199999988079071
+      },
+      {
+        "round": 2,
+        "enabled": true,
+        "report_ms": 395.09999999403954,
+        "measure_a_ms": 1.0999999940395355,
+        "measure_b_ms": 1
+      },
+      {
+        "round": 2,
+        "enabled": false,
+        "report_ms": 491
+      },
+      {
+        "round": 3,
+        "enabled": false,
+        "report_ms": 474.30000001192093
+      },
+      {
+        "round": 3,
+        "enabled": true,
+        "report_ms": 536.1999999880791,
+        "measure_a_ms": 2.399999976158142,
+        "measure_b_ms": 2.5999999940395355
+      },
+      {
+        "round": 4,
+        "enabled": true,
+        "report_ms": 408,
+        "measure_a_ms": 1.0999999940395355,
+        "measure_b_ms": 1.699999988079071
+      },
+      {
+        "round": 4,
+        "enabled": false,
+        "report_ms": 437
+      },
+      {
+        "round": 5,
+        "enabled": false,
+        "report_ms": 504.59999999403954
+      },
+      {
+        "round": 5,
+        "enabled": true,
+        "report_ms": 485,
+        "measure_a_ms": 3.199999988079071,
+        "measure_b_ms": 1
+      }
+    ],
+    "raster": {
+      "changed_solid_cells": 1088,
+      "input_geometry_differs": true,
+      "physical_cell_count": 30720,
+      "same_physical_lattice": true
+    },
+    "designs": [
+      {
+        "device": "BrowserWebGpu \u00b7 GPU",
+        "revision": "fnv1a64-e67d08c2160681e6",
+        "dp_pa": 0.17998814582824707,
+        "section": [
+          {
+            "id": 1,
+            "face_count": 40,
+            "area_m2": 0.003999999821186068,
+            "forward_flow_m3_s": 0.0002192929303962169,
+            "reverse_flow_m3_s": 0,
+            "net_flow_m3_s": 0.0002192929303962169,
+            "net_mass_flow_kg_s": 0.0002192929303962169,
+            "forward_fraction": 0.49999999150613267
+          },
+          {
+            "id": 2,
+            "face_count": 40,
+            "area_m2": 0.003999999821186068,
+            "forward_flow_m3_s": 0.0002192929378467973,
+            "reverse_flow_m3_s": 0,
+            "net_flow_m3_s": 0.0002192929378467973,
+            "net_mass_flow_kg_s": 0.0002192929378467973,
+            "forward_fraction": 0.5000000084938674
+          }
+        ],
+        "inlet_flow_m3_s": 0.00043858587741851807,
+        "outlet_flow_m3_s": 0.00043858602643013004,
+        "boundary_dp_pa": 0.18,
+        "transport_number": 0.2567099332809448,
+        "max_flow_drift_m3_s": 6.7707148698401e-11
+      },
+      {
+        "device": "BrowserWebGpu \u00b7 GPU",
+        "revision": "fnv1a64-e67d08c2160681e6",
+        "dp_pa": 0.1799866408109665,
+        "section": [
+          {
+            "id": 1,
+            "face_count": 48,
+            "area_m2": 0.004799999785423281,
+            "forward_flow_m3_s": 0.0003635980443538106,
+            "reverse_flow_m3_s": 0,
+            "net_flow_m3_s": 0.0003635980443538106,
+            "net_mass_flow_kg_s": 0.0003635980443538106,
+            "forward_fraction": 0.7533967605213567
+          },
+          {
+            "id": 2,
+            "face_count": 32,
+            "area_m2": 0.003199999856948854,
+            "forward_flow_m3_s": 0.0001190135932409645,
+            "reverse_flow_m3_s": 0,
+            "net_flow_m3_s": 0.0001190135932409645,
+            "net_mass_flow_kg_s": 0.0001190135932409645,
+            "forward_fraction": 0.24660323947864324
+          }
+        ],
+        "inlet_flow_m3_s": 0.0004826116189360619,
+        "outlet_flow_m3_s": 0.0004826116189360619,
+        "boundary_dp_pa": 0.18,
+        "transport_number": 0.27851900458335876,
+        "max_flow_drift_m3_s": 5.140900406113216e-11
+      }
+    ]
+  },
+  "browser_comparison_cpu": {
+    "a": {
+      "peak_transport_number": 0.2567099634951273,
+      "nx": 96,
+      "ny": 40,
+      "nz": 1,
+      "dt_s": 0.004999999888241291,
+      "time_s": 3.999999910593033,
+      "mean_drag_n_per_m": 0.06259374082650429,
+      "mean_drag_n": 0.005007499154194013,
+      "inlet_flow_m3_s": 0.00043858617284648016,
+      "outlet_flow_m3_s": 0.00043858617284647826,
+      "pressure_drop_pa": 0.17998816296186118,
+      "elapsed_s": 0.6759520829946268
+    },
+    "b": {
+      "peak_transport_number": 0.2785190540000065,
+      "nx": 96,
+      "ny": 40,
+      "nz": 1,
+      "dt_s": 0.004999999888241291,
+      "time_s": 3.999999910593033,
+      "mean_drag_n_per_m": 0.06259187118955326,
+      "mean_drag_n": 0.005007349583241273,
+      "inlet_flow_m3_s": 0.0004826119665122388,
+      "outlet_flow_m3_s": 0.0004826119665122359,
+      "pressure_drop_pa": 0.17998664398041256,
+      "elapsed_s": 0.6721052080101799
+    },
+    "delta_mean_drag_n_per_m": -1.8696369510351474e-06
+  },
+  "native_replay_of_browser_outlet_delta_m3_s": -1.0787210317705909e-11,
+  "coupled_native_web": {
+    "heat_fields": {
+      "revision": "fnv1a64-e67d08c2160681e6",
+      "step": 128,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 0.0005882563886707331,
+      "net_outward_flow_m3_s": -1.3820826389454596e-10,
+      "integrated_divergence_minus_boundary_abs_m3_s": 1.2149215246872594e-24,
+      "max_component_delta": {
+        "pressure_pa": 1.4901161193847656e-07,
+        "kinematic_pressure_m2_s2": 1.4901161193847656e-07,
+        "velocity_m_s": 2.2351741790771484e-08,
+        "divergence_s_inv": 4.335382982390001e-06,
+        "solid_mask": 0,
+        "temperature_k": 3.0517578125e-05,
+        "u_xface_m_s": 2.2351741790771484e-08,
+        "v_yface_m_s": 1.6298145055770874e-08,
+        "w_zface_m_s": 1.2456439435482025e-08
+      },
+      "ui_download_observed_ms": 83.32591700000012,
+      "export_call_wall_ms": [
+        4.4000000059604645,
+        3.7000000178813934,
+        3.5,
+        3.7999999821186066,
+        3.5,
+        3.5,
+        3.7000000178813934
+      ],
+      "file_bytes": 1711578
+    },
+    "sections": {
+      "stations": 97,
+      "openings": 97,
+      "max_flux_difference_m3_s": 4.0978190892632105e-11,
+      "max_forward_fraction_difference": 0
+    },
+    "particles": {
+      "seeds": 22,
+      "frames": 17,
+      "counts": [
+        21,
+        1,
+        0,
+        0
+      ],
+      "max_position_component_m": 1.9999999989472883e-09,
+      "max_velocity_component_m_s": 1.0000000001675335e-08,
+      "max_peak_re_difference": 3.000000000155656e-09
+    },
+    "compact_loading": {
+      "relative_pressure_l2": 5.177879374037565e-05,
+      "peak_hz": 156.25000349245974,
+      "browser_ac_rms_pa": 6.854558227146523e-10,
+      "native_ac_rms_pa": 6.854600967956596e-10
+    }
+  },
+  "rollback_probe": "Error: \"step 8 was the last accepted step: pressure-driven transport limit exceeded at step 13: CFL plus diffusion = 1.0463544; reduce time_step_s\""
+}

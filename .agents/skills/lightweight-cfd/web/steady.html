@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><title>稳态求解 · 轻量 CFD</title>
+</head><body><main class="steady-page">
+<header><div><h1>稳态求解</h1><p id="description">在固定边界条件下，从工况初值推进，观察场量与工程量何时同时满足停止条件。</p></div><a href="./">返回求解器</a></header>
+<form id="form">
+<div class="toolbar">
+<label>示例<select id="sample"><option value="splitter">定压差分流风道</option><option value="pair">分流体移位 A/B</option><option value="slow">缓慢启动的平行板通道</option><option value="heat">热固体冷却</option><option value="walls">恒温壁冷却</option><option value="pcm">封装材料熔化</option><option value="wake">方柱绕流</option></select></label>
+<label>观察时窗 (s)<input id="window" type="number" step="any" min="0" value="0.5" required></label>
+<label>相对变化上限 (%)<input id="relative" type="number" step="any" min="0" max="100" value="0.5" required></label>
+<label>最多步数<input id="budget" type="number" step="1" min="1" max="4294967295" value="4000" required></label>
+<button id="solve" type="submit" disabled>求至稳态</button><button type="button" id="cancel" disabled>停止并保留结果</button></div>
+<details class="case-editor"><summary>工况与绝对容差</summary><div class="inputs">
+<label>工况 A 或稳态运行记录<input id="file" type="file" accept=".json,application/json"></label>
+<label><input type="checkbox" id="capture-seed">完成后保留平面定压差流场样本</label>
+<label>比较工况 B（可选）<input id="file-b" type="file" accept=".json,application/json"></label>
+<label>连续通过的完整时窗<input id="confirm" type="number" min="1" step="1" value="3" required></label>
+<label>速度或热状态变化降至历史峰值的 (%)<input id="decay" type="number" min="0" max="100" step="any" value="2" required></label>
+<label>速度绝对容差 (m/s)<input id="uabs" type="number" min="0" step="any" value="0.00001" required></label>
+<label>压力绝对容差 (Pa)<input id="pabs" type="number" min="0" step="any" value="0.00001" required></label>
+<label>净流量绝对容差 (m³/s)<input id="qabs" type="number" min="0" step="any" value="0.0000001" required></label>
+<label>总阻力绝对容差 (N)<input id="fabs" type="number" min="0" step="any" value="0.000001" required></label>
+<label>热状态绝对容差 (K)<input id="tabs" type="number" min="0" step="any" value="0.01" required></label></div></details>
+</form>
+<p id="status" role="status" aria-live="polite">正在加载求解器</p>
+<section id="output" hidden><article id="comparison" hidden><h2>稳态工况比较</h2><p id="decision"></p><table class="comparison-table"><thead><tr><th>工况</th><th>停止状态</th><th>物理时间 (s)</th><th>出口流量 (L/s)</th><th>截面压差 (Pa)</th></tr></thead><tbody id="designs"></tbody></table></article>
+<label id="inspect-label" hidden>查看停止依据 <select id="inspect-case"><option value="0">工况 A</option><option value="1">工况 B</option></select></label>
+<div class="metrics"><div>物理时间<strong id="time"></strong></div><div>出口净流量<strong id="flow"></strong></div><div>截面静压差<strong id="drop"></strong></div><div>连续通过时窗<strong id="streak"></strong></div></div>
+<p id="thermal-result" hidden></p>
+
+<article class="chart"><h2>时窗内变化 <small>相对于允许上限</small></h2>
+<canvas id="variation" aria-label="各完整时窗中，场量与工程量的最大变化占允许上限的倍数"></canvas>
+<p class="raster">曲线低于 1 表示该窗通过变化和衰减检查。持续漂移另行判定。</p></article>
+<article><h2>最近观察窗 <small id="interval"></small></h2>
+<table class="comparison-table"><thead><tr><th>监测量</th><th>窗内最大变化</th><th>允许变化</th><th>衰减上限</th><th>结果</th></tr></thead><tbody id="checks"></tbody></table>
+<p class="raster">每个已接受步与窗初值比较。速度覆盖所有求解面，压力覆盖所有流体单元。热状态取相对比焓除以比热，能识别等温相变。</p>
+<h2>持续漂移检查</h2><p id="trend-status"></p><table class="comparison-table" id="trend-table" hidden><thead><tr><th>观测量</th><th>走势</th><th>五窗累计上界</th><th>估计剩余变化</th><th>允许变化</th><th>结果</th></tr></thead><tbody id="trends"></tbody></table>
+<p class="raster">累加五窗的全场变化以检查缓慢的局部漂移，同时检查五个窗末读数的同向变化。衰减时按单指数估计剩余变化量。稳态判定的适用范围取决于观察时长、容差与工况。</p>
+</article><div class="case-actions"><button id="save" disabled>保存可复算记录</button><button id="save-b" hidden>保存 B 运行记录</button><button id="seed-a" hidden>保存速度样本</button><button id="seed-b" hidden>保存 B 速度样本</button><a href="warm.html">用样本估算初场</a></div></section>
+</main><script type="module" src="steady.js"></script></body></html>

@@ -1,0 +1,1412 @@
+{
+  "freezing": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 240,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "quiescent-conduction"
+      }
+    ],
+    "velocity_max_m_s": 0,
+    "native_wall_ms": 173.915042,
+    "browser_replay_wall_ms": 158.29529100000002,
+    "browser_thermal": [
+      302.5282287597656,
+      305,
+      305,
+      -160,
+      1.4445218567311902e-13,
+      0,
+      -160,
+      0,
+      -20.017066955566406,
+      -139.98294067382812,
+      0.809833824634552,
+      -99.9885482788086
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": 0,
+      "balance_error_w_per_m": 0,
+      "boundary_conduction_in_w_per_m": 1.4445218567311902e-13,
+      "latent_storage_rate_w_per_m": -99.98855590820312,
+      "liquid_fraction_mean": 0.809833824634552,
+      "outlet_bulk_temperature_k": 305,
+      "solid_source_w_per_m": -160,
+      "solid_storage_rate_w_per_m": -139.98294067382812,
+      "solid_to_fluid_w_per_m": -20.017066955566406,
+      "storage_rate_w_per_m": -160,
+      "temperature_max_k": 305,
+      "temperature_min_k": 302.5282287597656
+    },
+    "browser_drag": 0,
+    "native_drag": 0,
+    "browser_pressure_drop": 0,
+    "native_pressure_drop": 0
+  },
+  "melting": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 240,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "quiescent-conduction"
+      }
+    ],
+    "velocity_max_m_s": 0,
+    "native_wall_ms": 695.587583,
+    "browser_replay_wall_ms": 165.27979200000004,
+    "browser_thermal": [
+      299,
+      301.4717712402344,
+      299,
+      160,
+      -1.4445218567311902e-13,
+      0,
+      160,
+      0,
+      20.017070770263672,
+      139.98292541503906,
+      0.19016613066196442,
+      99.98768615722656
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": 0,
+      "balance_error_w_per_m": 0,
+      "boundary_conduction_in_w_per_m": -1.4445218567311902e-13,
+      "latent_storage_rate_w_per_m": 99.98774719238281,
+      "liquid_fraction_mean": 0.19016613066196442,
+      "outlet_bulk_temperature_k": 299,
+      "solid_source_w_per_m": 160,
+      "solid_storage_rate_w_per_m": 139.98292541503906,
+      "solid_to_fluid_w_per_m": 20.017070770263672,
+      "storage_rate_w_per_m": 160,
+      "temperature_max_k": 301.4717712402344,
+      "temperature_min_k": 299
+    },
+    "browser_drag": 0,
+    "native_drag": 0,
+    "browser_pressure_drop": 0,
+    "native_pressure_drop": 0
+  },
+  "mixed-mirrored": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 240,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "raster-green-spectral"
+      }
+    ],
+    "velocity_max_m_s": 0.43452703952789307,
+    "fluid_theta_centroid_y_m": 0.24308101043866365,
+    "native_wall_ms": 200.236167,
+    "browser_replay_wall_ms": 193.03654199999994,
+    "browser_thermal": [
+      300,
+      310.9826354980469,
+      300.3311767578125,
+      0,
+      52.99589157104492,
+      -766.9564208984375,
+      819.952392578125,
+      6.103515625e-05,
+      68.83946228027344,
+      -68.83946228027344
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": -766.9564208984375,
+      "balance_error_w_per_m": 0,
+      "boundary_conduction_in_w_per_m": 52.995887756347656,
+      "boussinesq_domain_density_change_bound": 0.032947905361652374,
+      "outlet_bulk_temperature_k": 300.3311767578125,
+      "solid_source_w_per_m": 0,
+      "solid_storage_rate_w_per_m": -68.83946228027344,
+      "solid_to_fluid_w_per_m": 68.83946228027344,
+      "storage_rate_w_per_m": 819.9523315429688,
+      "temperature_max_k": 310.9826354980469,
+      "temperature_min_k": 300
+    },
+    "browser_drag": 0.008643495850265026,
+    "native_drag": 0.008643526583909988,
+    "browser_pressure_drop": 0.022835155948996544,
+    "native_pressure_drop": 0.02283424139022827
+  },
+  "mixed": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 240,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "raster-green-spectral"
+      }
+    ],
+    "velocity_max_m_s": 0.43452706933021545,
+    "fluid_theta_centroid_y_m": 0.15691898697758896,
+    "native_wall_ms": 202.507291,
+    "browser_replay_wall_ms": 191.41566699999998,
+    "browser_thermal": [
+      300,
+      310.9826354980469,
+      300.3311767578125,
+      0,
+      52.99589538574219,
+      -766.9564208984375,
+      819.9523315429688,
+      0,
+      68.83946228027344,
+      -68.83946228027344
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": -766.9564208984375,
+      "balance_error_w_per_m": -6.103515625e-05,
+      "boundary_conduction_in_w_per_m": 52.99589538574219,
+      "boussinesq_domain_density_change_bound": 0.032947905361652374,
+      "outlet_bulk_temperature_k": 300.3311767578125,
+      "solid_source_w_per_m": 0,
+      "solid_storage_rate_w_per_m": -68.83946228027344,
+      "solid_to_fluid_w_per_m": 68.83946228027344,
+      "storage_rate_w_per_m": 819.9522705078125,
+      "temperature_max_k": 310.9826354980469,
+      "temperature_min_k": 300
+    },
+    "browser_drag": 0.008643487468361855,
+    "native_drag": 0.00864352472126484,
+    "browser_pressure_drop": 0.022835182026028633,
+    "native_pressure_drop": 0.02283625304698944
+  },
+  "natural": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 240,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "learned-square-lift"
+      }
+    ],
+    "velocity_max_m_s": 0.030393540859222412,
+    "fluid_theta_centroid_y_m": 0.21289486254516105,
+    "native_wall_ms": 160.963167,
+    "browser_replay_wall_ms": 186.75295799999992,
+    "browser_thermal": [
+      300,
+      311.2512512207031,
+      300,
+      0,
+      -1.0051575145553215e-06,
+      0,
+      0,
+      1.0051575145553215e-06,
+      87.67277526855469,
+      -87.67278289794922
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": 0,
+      "balance_error_w_per_m": -6.624237357755192e-06,
+      "boundary_conduction_in_w_per_m": -1.0051574008684838e-06,
+      "boussinesq_domain_density_change_bound": 0.03375375270843506,
+      "outlet_bulk_temperature_k": 300,
+      "solid_source_w_per_m": 0,
+      "solid_storage_rate_w_per_m": -87.67278289794922,
+      "solid_to_fluid_w_per_m": 87.67277526855469,
+      "storage_rate_w_per_m": -7.62939453125e-06,
+      "temperature_max_k": 311.2512512207031,
+      "temperature_min_k": 300
+    },
+    "browser_drag": 2.489594407961704e-06,
+    "native_drag": 2.4900891730794683e-06,
+    "browser_pressure_drop": 6.207486876519397e-06,
+    "native_pressure_drop": 6.256370397750288e-06
+  },
+  "plain": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 128,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "raster-green-spectral"
+      },
+      {
+        "step": 97,
+        "path": "numerical-iterative"
+      }
+    ],
+    "velocity_max_m_s": 1.2851899862289429,
+    "native_wall_ms": 94.68925000000002,
+    "browser_replay_wall_ms": 154.200291,
+    "browser_drag": 0.06272049248218536,
+    "native_drag": 0.06272049248218536,
+    "browser_pressure_drop": 0.17306950688362122,
+    "native_pressure_drop": 0.17306950688362122
+  },
+  "restart": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 150,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "quiescent-conduction"
+      },
+      {
+        "step": 61,
+        "path": "learned-square-lift"
+      }
+    ],
+    "velocity_max_m_s": 0.09446296095848083,
+    "fluid_theta_centroid_y_m": 0.2099908629534805,
+    "native_wall_ms": 83.585584,
+    "browser_replay_wall_ms": 92.17870800000003,
+    "browser_thermal": [
+      300,
+      312.2912902832031,
+      300,
+      0,
+      -7.420522529777429e-11,
+      0,
+      0,
+      7.420522529777429e-11,
+      124.27613830566406,
+      -124.27615356445312
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": 0,
+      "balance_error_w_per_m": 7.420521835888039e-11,
+      "boundary_conduction_in_w_per_m": -7.420521835888039e-11,
+      "outlet_bulk_temperature_k": 300,
+      "solid_source_w_per_m": 0,
+      "solid_storage_rate_w_per_m": -124.2761459350586,
+      "solid_to_fluid_w_per_m": 124.2761459350586,
+      "storage_rate_w_per_m": 0,
+      "temperature_max_k": 312.2912902832031,
+      "temperature_min_k": 300
+    },
+    "browser_drag": -0.003764488734304905,
+    "native_drag": -0.003764489432796836,
+    "browser_pressure_drop": -0.01009412296116352,
+    "native_pressure_drop": -0.010094238445162773
+  },
+  "stationary": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 240,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "quiescent-conduction"
+      }
+    ],
+    "velocity_max_m_s": 0,
+    "fluid_theta_centroid_y_m": 0.21000004331710428,
+    "native_wall_ms": 106.797667,
+    "browser_replay_wall_ms": 158.444708,
+    "browser_thermal": [
+      300,
+      311.2576904296875,
+      300,
+      0,
+      -9.66457491813344e-07,
+      0,
+      3.814697265625e-06,
+      4.7811545300646685e-06,
+      86.4237060546875,
+      -86.4237060546875
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": 0,
+      "balance_error_w_per_m": 9.664577191870194e-07,
+      "boundary_conduction_in_w_per_m": -9.664577191870194e-07,
+      "outlet_bulk_temperature_k": 300,
+      "solid_source_w_per_m": 0,
+      "solid_storage_rate_w_per_m": -86.42371368408203,
+      "solid_to_fluid_w_per_m": 86.4237060546875,
+      "storage_rate_w_per_m": 0,
+      "temperature_max_k": 311.2576904296875,
+      "temperature_min_k": 300
+    },
+    "browser_drag": 0,
+    "native_drag": 0,
+    "browser_pressure_drop": 0,
+    "native_pressure_drop": 0
+  },
+  "thermal": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 128,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "learned-square-lift"
+      },
+      {
+        "step": 97,
+        "path": "numerical-iterative"
+      }
+    ],
+    "velocity_max_m_s": 1.2590163946151733,
+    "native_wall_ms": 131.2155,
+    "browser_replay_wall_ms": 162.80279199999995,
+    "browser_thermal": [
+      293.1499938964844,
+      340.00048828125,
+      293.1499938964844,
+      2560,
+      -7.545762214192014e-24,
+      6.441373220469654e-17,
+      2560,
+      6.441373220469654e-17,
+      619.753662109375,
+      1940.246337890625
+    ],
+    "native_thermal": {
+      "advection_net_out_w_per_m": 6.441373220469654e-17,
+      "balance_error_w_per_m": 6.441373220469654e-17,
+      "boundary_conduction_in_w_per_m": -7.54576300305292e-24,
+      "outlet_bulk_temperature_k": 293.1499938964844,
+      "solid_source_w_per_m": 2560,
+      "solid_storage_rate_w_per_m": 1940.246337890625,
+      "solid_to_fluid_w_per_m": 619.7536010742188,
+      "storage_rate_w_per_m": 2560,
+      "temperature_max_k": 340.00048828125,
+      "temperature_min_k": 293.1499938964844
+    },
+    "browser_drag": 0.06495437026023865,
+    "native_drag": 0.06495463848114014,
+    "browser_pressure_drop": 0.1716327965259552,
+    "native_pressure_drop": 0.17164137959480286
+  },
+  "volume-melting": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 240,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "quiescent-conduction"
+      }
+    ],
+    "velocity_max_m_s": 0,
+    "native_wall_ms": 179.56012500000003,
+    "browser_replay_wall_ms": 171.61533399999996,
+    "browser_thermal": [
+      299,
+      301.4522705078125,
+      299,
+      170,
+      -2.1272983374842624e-12,
+      0,
+      169.99998474121094,
+      -1.52587890625e-05,
+      29.79906463623047,
+      140.200927734375,
+      0.15987521409988403,
+      99.98480987548828
+    ],
+    "native_thermal": {
+      "advection_net_out_w": 0,
+      "advection_net_out_w_per_m": 0,
+      "balance_error_w": 0,
+      "balance_error_w_per_m": 0,
+      "boundary_conduction_in_w": -1.7018386319483514e-13,
+      "boundary_conduction_in_w_per_m": -2.1272983374842624e-12,
+      "latent_storage_rate_w": 7.99878461125229,
+      "latent_storage_rate_w_per_m": 99.98480987548828,
+      "liquid_fraction_mean": 0.15987521409988403,
+      "outlet_bulk_temperature_k": 299,
+      "solid_source_w": 13.599999696016312,
+      "solid_source_w_per_m": 170,
+      "solid_storage_rate_w": 11.216073968051205,
+      "solid_storage_rate_w_per_m": 140.200927734375,
+      "solid_to_fluid_w": 2.3839251176135576,
+      "solid_to_fluid_w_per_m": 29.79906463623047,
+      "storage_rate_w": 13.599999696016312,
+      "storage_rate_w_per_m": 170,
+      "temperature_max_k": 301.4522705078125,
+      "temperature_min_k": 299
+    },
+    "browser_drag": 0,
+    "native_drag": 0,
+    "browser_pressure_drop": 0,
+    "native_pressure_drop": 0
+  },
+  "volume-thermal": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 128,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "numerical-iterative"
+      }
+    ],
+    "velocity_max_m_s": 1.191031575202942,
+    "native_wall_ms": 302.60754099999997,
+    "browser_replay_wall_ms": 284.42679099999987,
+    "browser_thermal": [
+      293.1499938964844,
+      338.6071472167969,
+      293.1499938964844,
+      2720,
+      -1.280552858735475e-22,
+      3.0022601700714635e-14,
+      2720,
+      3.0022601700714635e-14,
+      956.2932739257812,
+      1763.706787109375
+    ],
+    "native_thermal": {
+      "advection_net_out_w": 2.4018086244736496e-15,
+      "advection_net_out_w_per_m": 3.002260847697821e-14,
+      "balance_error_w": 2.4018086244736496e-15,
+      "balance_error_w_per_m": 3.002260847697821e-14,
+      "boundary_conduction_in_w": -1.0244423650645042e-23,
+      "boundary_conduction_in_w_per_m": -1.28055298495322e-22,
+      "outlet_bulk_temperature_k": 293.1499938964844,
+      "solid_source_w": 217.599995136261,
+      "solid_source_w_per_m": 2720,
+      "solid_storage_rate_w": 141.0965398149965,
+      "solid_storage_rate_w_per_m": 1763.706787109375,
+      "solid_to_fluid_w": 76.50345532126448,
+      "solid_to_fluid_w_per_m": 956.293212890625,
+      "storage_rate_w": 217.599995136261,
+      "storage_rate_w_per_m": 2720,
+      "temperature_max_k": 338.6071472167969,
+      "temperature_min_k": 293.1499938964844
+    },
+    "browser_drag": 0.06635387241840363,
+    "native_drag": 0.06635387986898422,
+    "browser_pressure_drop": 0.17876702547073364,
+    "native_pressure_drop": 0.1787673830986023
+  },
+  "volume": {
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 128,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "numerical-iterative"
+      }
+    ],
+    "velocity_max_m_s": 1.191031575202942,
+    "native_wall_ms": 201.37829200000002,
+    "browser_replay_wall_ms": 202.00350000000003,
+    "browser_drag": 0.06635387241840363,
+    "native_drag": 0.06635387986898422,
+    "browser_pressure_drop": 0.17876702547073364,
+    "native_pressure_drop": 0.1787673830986023
+  },
+  "wasm_sha256": "606b25c6023f1685e350afc7335309b75519aa27bf40590ea5f5bcba20eee2fe",
+  "case_comparison": {
+    "format": "lightweight-cfd-comparison-v1",
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "end_time_s": 0.6,
+    "window_s": 0.12,
+    "initial_condition": "rest",
+    "ramp_steps": 60,
+    "max_batch": 16,
+    "a": {
+      "final_thermal": {
+        "temperature_min_k": 299,
+        "temperature_max_k": 302.5171813964844,
+        "outlet_bulk_temperature_k": 299,
+        "solid_source_w_per_m": 160,
+        "boundary_conduction_in_w_per_m": -1.4445218567311902e-13,
+        "advection_net_out_w_per_m": 0,
+        "storage_rate_w_per_m": 160,
+        "balance_error_w_per_m": 0,
+        "solid_to_fluid_w_per_m": 31.975191116333008,
+        "solid_storage_rate_w_per_m": 128.02481079101562
+      },
+      "case": {
+        "version": 1,
+        "cell_size_m": 0.01,
+        "time_step_s": 0.0025,
+        "geometry": {
+          "type": "block",
+          "x_min_m": 0.22,
+          "x_max_m": 0.3,
+          "y_min_m": 0.17,
+          "y_max_m": 0.25
+        },
+        "thermal": {
+          "initial_temperature_k": 299,
+          "inlet_temperature_k": 299,
+          "fluid_cp_j_kg_k": 1000,
+          "fluid_conductivity_w_m_k": 0.5,
+          "solid_density_kg_m3": 2,
+          "solid_cp_j_kg_k": 2000,
+          "solid_conductivity_w_m_k": 4,
+          "solid_heat_source_w_m3": 25000,
+          "lower_wall_temperature_k": null,
+          "upper_wall_temperature_k": null
+        },
+        "density_kg_m3": 1,
+        "kinematic_viscosity_m2_s": 0.0008,
+        "inlet_speed_m_s": 0,
+        "wall": "slip",
+        "inlet": "uniform",
+        "span": "plane",
+        "outlet_pressure_pa": 0,
+        "pressure": "learned"
+      },
+      "steps": 240,
+      "time_s": 0.6,
+      "drag_n_per_m": 0,
+      "mean_drag_n_per_m": 0,
+      "drag_range_n_per_m": 0,
+      "pressure_drop_pa": 0,
+      "inlet_flow_m2_s": 0,
+      "outlet_flow_m2_s": 0,
+      "flow_imbalance_m2_s": 0,
+      "max_divergence_s_inv": 0,
+      "tolerance_s_inv": 0.07999999821186066,
+      "pressure_path": "quiescent-conduction",
+      "raster": {
+        "solid_cells": 64,
+        "fluid_cells": 3776,
+        "cell_count_basis": "one_xy_plane",
+        "area_m2": 0.006400000905990577,
+        "raster_area_m2": 0.006399999713897708,
+        "area_error_fraction": -1.8626448439196753e-07
+      },
+      "setup_ms": 16.19999998807907,
+      "elapsed_ms": 41.30000001192093,
+      "device": "BrowserWebGpu · GPU"
+    },
+    "b": {
+      "final_thermal": {
+        "temperature_min_k": 299,
+        "temperature_max_k": 301.4717712402344,
+        "outlet_bulk_temperature_k": 299,
+        "solid_source_w_per_m": 160,
+        "boundary_conduction_in_w_per_m": -1.4445218567311902e-13,
+        "advection_net_out_w_per_m": 0,
+        "storage_rate_w_per_m": 160,
+        "balance_error_w_per_m": 0,
+        "solid_to_fluid_w_per_m": 20.017070770263672,
+        "solid_storage_rate_w_per_m": 139.98292541503906,
+        "liquid_fraction_mean": 0.19016613066196442,
+        "latent_storage_rate_w_per_m": 99.98768615722656
+      },
+      "case": {
+        "version": 1,
+        "cell_size_m": 0.01,
+        "time_step_s": 0.0025,
+        "geometry": {
+          "type": "block",
+          "x_min_m": 0.22,
+          "x_max_m": 0.3,
+          "y_min_m": 0.17,
+          "y_max_m": 0.25
+        },
+        "thermal": {
+          "melting": {
+            "solidus_k": 301,
+            "liquidus_k": 303,
+            "latent_heat_j_kg": 10000
+          },
+          "initial_temperature_k": 299,
+          "inlet_temperature_k": 299,
+          "fluid_cp_j_kg_k": 1000,
+          "fluid_conductivity_w_m_k": 0.5,
+          "solid_density_kg_m3": 2,
+          "solid_cp_j_kg_k": 2000,
+          "solid_conductivity_w_m_k": 4,
+          "solid_heat_source_w_m3": 25000,
+          "lower_wall_temperature_k": null,
+          "upper_wall_temperature_k": null
+        },
+        "density_kg_m3": 1,
+        "kinematic_viscosity_m2_s": 0.0008,
+        "inlet_speed_m_s": 0,
+        "wall": "slip",
+        "inlet": "uniform",
+        "span": "plane",
+        "outlet_pressure_pa": 0,
+        "pressure": "learned"
+      },
+      "steps": 240,
+      "time_s": 0.6,
+      "drag_n_per_m": 0,
+      "mean_drag_n_per_m": 0,
+      "drag_range_n_per_m": 0,
+      "pressure_drop_pa": 0,
+      "inlet_flow_m2_s": 0,
+      "outlet_flow_m2_s": 0,
+      "flow_imbalance_m2_s": 0,
+      "max_divergence_s_inv": 0,
+      "tolerance_s_inv": 0.07999999821186066,
+      "pressure_path": "quiescent-conduction",
+      "raster": {
+        "solid_cells": 64,
+        "fluid_cells": 3776,
+        "cell_count_basis": "one_xy_plane",
+        "area_m2": 0.006400000905990577,
+        "raster_area_m2": 0.006399999713897708,
+        "area_error_fraction": -1.8626448439196753e-07
+      },
+      "setup_ms": 7,
+      "elapsed_ms": 29.400000005960464,
+      "device": "BrowserWebGpu · GPU"
+    }
+  },
+  "cpu_base": {
+    "a": {
+      "nx": 96,
+      "ny": 40,
+      "dt_s": 0.0025,
+      "time_s": 0.6,
+      "mean_drag_n_per_m": 0.0,
+      "pressure_drop_pa": 0.0,
+      "thermal": {
+        "temperature_min_k": 299.0,
+        "temperature_max_k": 302.5171850811879,
+        "outlet_bulk_temperature_k": 299.0,
+        "solid_source_w_per_m": 159.9999928474427,
+        "boundary_conduction_in_w_per_m": -1.4445222209877863e-13,
+        "advection_net_out_w_per_m": 0.0,
+        "storage_rate_w_per_m": 159.99999284744237,
+        "balance_error_w_per_m": -1.9660829106606945e-13,
+        "solid_to_fluid_w_per_m": 31.975188944328956,
+        "solid_storage_rate_w_per_m": 128.02480390311354
+      },
+      "elapsed_s": 0.35019550001015887
+    },
+    "b": {
+      "nx": 96,
+      "ny": 40,
+      "dt_s": 0.0025,
+      "time_s": 0.6,
+      "mean_drag_n_per_m": 0.0,
+      "pressure_drop_pa": 0.0,
+      "thermal": {
+        "liquid_fraction_mean": 0.1901661091151065,
+        "latent_storage_rate_w_per_m": 99.98780173780467,
+        "temperature_min_k": 299.0,
+        "temperature_max_k": 301.47178251712637,
+        "outlet_bulk_temperature_k": 299.0,
+        "solid_source_w_per_m": 159.9999928474427,
+        "boundary_conduction_in_w_per_m": -1.4445222199044536e-13,
+        "advection_net_out_w_per_m": 0.0,
+        "storage_rate_w_per_m": 159.99999284744231,
+        "balance_error_w_per_m": -2.5345171003521077e-13,
+        "solid_to_fluid_w_per_m": 20.01707041451683,
+        "solid_storage_rate_w_per_m": 139.98292243292568
+      },
+      "elapsed_s": 0.34841520799091086
+    },
+    "delta_mean_drag_n_per_m": 0.0,
+    "delta_temperature_max_k": -1.0454025640615328,
+    "delta_solid_to_fluid_w_per_m": -11.958118529812126
+  },
+  "cpu_refined": {
+    "a": {
+      "nx": 192,
+      "ny": 80,
+      "dt_s": 0.00125,
+      "time_s": 0.6,
+      "mean_drag_n_per_m": 0.0,
+      "pressure_drop_pa": 0.0,
+      "thermal": {
+        "temperature_min_k": 299.0,
+        "temperature_max_k": 302.5144538436007,
+        "outlet_bulk_temperature_k": 299.0,
+        "solid_source_w_per_m": 159.9999928474427,
+        "boundary_conduction_in_w_per_m": -1.5928721391673256e-16,
+        "advection_net_out_w_per_m": 0.0,
+        "storage_rate_w_per_m": 159.99999284744266,
+        "balance_error_w_per_m": -5.668413164689128e-14,
+        "solid_to_fluid_w_per_m": 32.71277051422748,
+        "solid_storage_rate_w_per_m": 127.28722233321501
+      },
+      "elapsed_s": 2.1012879999761935
+    },
+    "b": {
+      "nx": 192,
+      "ny": 80,
+      "dt_s": 0.00125,
+      "time_s": 0.6,
+      "mean_drag_n_per_m": 0.0,
+      "pressure_drop_pa": 0.0,
+      "thermal": {
+        "liquid_fraction_mean": 0.18726245087866647,
+        "latent_storage_rate_w_per_m": 99.90014281651453,
+        "temperature_min_k": 299.0,
+        "temperature_max_k": 301.47267553911973,
+        "outlet_bulk_temperature_k": 299.0,
+        "solid_source_w_per_m": 159.9999928474427,
+        "boundary_conduction_in_w_per_m": -1.5928721391673249e-16,
+        "advection_net_out_w_per_m": 0.0,
+        "storage_rate_w_per_m": 159.99999284744317,
+        "balance_error_w_per_m": 4.549066381003809e-13,
+        "solid_to_fluid_w_per_m": 20.13979290432114,
+        "solid_storage_rate_w_per_m": 139.8601999431221
+      },
+      "elapsed_s": 2.114597125008004
+    },
+    "delta_mean_drag_n_per_m": 0.0,
+    "delta_temperature_max_k": -1.0417783044809426,
+    "delta_solid_to_fluid_w_per_m": -12.572977609906339
+  },
+  "stl_reference": [
+    {
+      "thermal": {
+        "liquid_fraction_mean": 0.15987517994921524,
+        "latent_storage_rate_w_per_m": 99.98475823400597,
+        "temperature_min_k": 299.0,
+        "temperature_max_k": 301.45228128374504,
+        "outlet_bulk_temperature_k": 299.0,
+        "solid_source_w_per_m": 170.0,
+        "boundary_conduction_in_w_per_m": -2.1272975891006307e-12,
+        "advection_net_out_w_per_m": 0.0,
+        "storage_rate_w_per_m": 169.99999999999795,
+        "balance_error_w_per_m": 8.093451011154215e-14,
+        "solid_to_fluid_w_per_m": 29.79906659166196,
+        "solid_storage_rate_w_per_m": 140.20093340833813
+      },
+      "step": 240,
+      "time_s": 0.6,
+      "grid": [
+        96,
+        40,
+        8
+      ],
+      "solid_cells": 544,
+      "body_raster_volume_m3": 0.0005440000000000001,
+      "drag_n_per_m": 0.0,
+      "pressure_min_pa": 0.0,
+      "pressure_max_pa": 0.0,
+      "velocity_max_m_s": 0.0,
+      "pressure_drop_pa": 0.0,
+      "inlet_flow_m2_s": 0.0,
+      "outlet_flow_m2_s": 0.0,
+      "max_spanwise_velocity_m_s": 0.0,
+      "max_divergence_s_inv": 0.0
+    }
+  ],
+  "stl_native": {
+    "active_depth": 8,
+    "batches": [
+      {
+        "count": 8,
+        "repeats": 30
+      }
+    ],
+    "case": {
+      "cell_size_m": 0.009999999776482582,
+      "density_kg_m3": 1.0,
+      "geometry": {
+        "solid_runs": [
+          [
+            5300,
+            14
+          ],
+          [
+            5396,
+            14
+          ],
+          [
+            5492,
+            14
+          ],
+          [
+            5588,
+            14
+          ],
+          [
+            5684,
+            14
+          ],
+          [
+            5780,
+            14
+          ],
+          [
+            5876,
+            14
+          ],
+          [
+            5972,
+            14
+          ],
+          [
+            6068,
+            14
+          ],
+          [
+            6164,
+            14
+          ],
+          [
+            9141,
+            12
+          ],
+          [
+            9237,
+            12
+          ],
+          [
+            9333,
+            12
+          ],
+          [
+            9429,
+            12
+          ],
+          [
+            9525,
+            12
+          ],
+          [
+            9621,
+            12
+          ],
+          [
+            9717,
+            12
+          ],
+          [
+            9813,
+            12
+          ],
+          [
+            9909,
+            12
+          ],
+          [
+            10005,
+            12
+          ],
+          [
+            13077,
+            12
+          ],
+          [
+            13173,
+            12
+          ],
+          [
+            13269,
+            12
+          ],
+          [
+            13365,
+            12
+          ],
+          [
+            13461,
+            12
+          ],
+          [
+            13557,
+            12
+          ],
+          [
+            13653,
+            12
+          ],
+          [
+            13749,
+            12
+          ],
+          [
+            16918,
+            10
+          ],
+          [
+            17014,
+            10
+          ],
+          [
+            17110,
+            10
+          ],
+          [
+            17206,
+            10
+          ],
+          [
+            17302,
+            10
+          ],
+          [
+            17398,
+            10
+          ],
+          [
+            17494,
+            10
+          ],
+          [
+            17590,
+            10
+          ],
+          [
+            20854,
+            10
+          ],
+          [
+            20950,
+            10
+          ],
+          [
+            21046,
+            10
+          ],
+          [
+            21142,
+            10
+          ],
+          [
+            21238,
+            10
+          ],
+          [
+            21334,
+            10
+          ],
+          [
+            24695,
+            8
+          ],
+          [
+            24791,
+            8
+          ],
+          [
+            24887,
+            8
+          ],
+          [
+            24983,
+            8
+          ],
+          [
+            25079,
+            8
+          ],
+          [
+            25175,
+            8
+          ]
+        ],
+        "type": "voxel_body"
+      },
+      "inlet": "uniform",
+      "inlet_speed_m_s": 0.0,
+      "kinematic_viscosity_m2_s": 0.0007999999797903001,
+      "outlet_pressure_pa": 0.0,
+      "pressure": "learned",
+      "source_mesh": {
+        "bounds_m": [
+          [
+            0.20000000949949023,
+            0.1500000071246177,
+            0.014000000664964318
+          ],
+          [
+            0.34000001614913344,
+            0.2500000118743628,
+            0.06600000313483179
+          ]
+        ],
+        "cell_size_m": 0.009999999776482582,
+        "mesh_volume_m3": 0.0004680000666864248,
+        "original_bounds_m": [
+          [
+            0.20000000949949023,
+            0.1500000071246177,
+            0.014000000664964318
+          ],
+          [
+            0.34000001614913344,
+            0.2500000118743628,
+            0.06600000313483179
+          ]
+        ],
+        "raster_fnv1a64": "fnv1a64-0ace34178d451335",
+        "scale_to_m": 0.0010000000474974513,
+        "source_fnv1a64": "fnv1a64-1390c0395ab12edb",
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "triangle_count": 12
+      },
+      "span": "full",
+      "thermal": {
+        "fluid_conductivity_w_m_k": 0.5,
+        "fluid_cp_j_kg_k": 1000.0,
+        "initial_temperature_k": 299.0,
+        "inlet_temperature_k": 299.0,
+        "lower_wall_temperature_k": null,
+        "melting": {
+          "latent_heat_j_kg": 10000.0,
+          "liquidus_k": 303.0,
+          "solidus_k": 301.0
+        },
+        "solid_conductivity_w_m_k": 4.0,
+        "solid_cp_j_kg_k": 2000.0,
+        "solid_density_kg_m3": 2.0,
+        "solid_heat_source_w_m3": 25000.0,
+        "upper_wall_temperature_k": null
+      },
+      "time_step_s": 0.0024999999441206455,
+      "version": 1,
+      "wall": "slip"
+    },
+    "changes": [],
+    "device": "Metal · Apple M2 Pro",
+    "domain_size_m": [
+      0.9599999785423279,
+      0.3999999761581421,
+      0.07999999821186066
+    ],
+    "dt_s": 0.0024999999441206455,
+    "final": {
+      "drag_n": 0.0,
+      "drag_n_per_m": 0.0,
+      "fine_sweeps": 0.0,
+      "inlet_speed_m_s": 0.0,
+      "max_divergence_per_s": 0.0,
+      "pressure_max_pa": 0.0,
+      "pressure_min_pa": 0.0,
+      "time_s": 0.5999999642372131,
+      "velocity_max_m_s": 0.0
+    },
+    "final_flow": {
+      "inlet_flow_m2_s": 0.0,
+      "inlet_flow_m3_s": 0.0,
+      "outlet_flow_m2_s": 0.0,
+      "outlet_flow_m3_s": 0.0,
+      "pressure_drop_pa": 0.0
+    },
+    "final_thermal": {
+      "advection_net_out_w": 0.0,
+      "advection_net_out_w_per_m": 0.0,
+      "balance_error_w": 0.0,
+      "balance_error_w_per_m": 0.0,
+      "boundary_conduction_in_w": -1.7018386319483514e-13,
+      "boundary_conduction_in_w_per_m": -2.1272983374842624e-12,
+      "latent_storage_rate_w": 7.99878461125229,
+      "latent_storage_rate_w_per_m": 99.98480987548828,
+      "liquid_fraction_mean": 0.15987521409988403,
+      "outlet_bulk_temperature_k": 299.0,
+      "solid_source_w": 13.599999696016312,
+      "solid_source_w_per_m": 170.0,
+      "solid_storage_rate_w": 11.216073968051205,
+      "solid_storage_rate_w_per_m": 140.200927734375,
+      "solid_to_fluid_w": 2.3839251176135576,
+      "solid_to_fluid_w_per_m": 29.79906463623047,
+      "storage_rate_w": 13.599999696016312,
+      "storage_rate_w_per_m": 170.0,
+      "temperature_max_k": 301.4522705078125,
+      "temperature_min_k": 299.0
+    },
+    "format": "lightweight-cfd-run-v1",
+    "grid_cells": [
+      96,
+      40,
+      8
+    ],
+    "peak_divergence_per_s": 0.0,
+    "pressure_paths": [
+      {
+        "path": "quiescent-conduction",
+        "step": 1
+      }
+    ],
+    "projection_acceptance": {
+      "comparison": "less_than_or_equal",
+      "max_fractional_volume_imbalance_per_step": 0.00019999999494757503,
+      "metric": "max_abs_discrete_velocity_divergence",
+      "tolerance_per_s": 0.07999999821186066
+    },
+    "raster": {
+      "cell_count_basis": "full_volume",
+      "fluid_cells": 30176,
+      "input_volume_m3": 0.0004680000666864248,
+      "raster_volume_m3": 0.0005439999635219582,
+      "solid_cells": 544,
+      "volume_error_fraction": 0.16239291881651746
+    },
+    "solver_revision": "fnv1a64-b1e27e04d7650c3c",
+    "span_length_m": 0.07999999821186066,
+    "steps": 240,
+    "thermal_reference_temperature_k": 299.0
+  },
+  "cost": [
+    {
+      "round": 0,
+      "pcm": true,
+      "initMs": 60.10000002384186,
+      "totalMs": 91.2000000178814,
+      "heat": [
+        299,
+        301.4717712402344,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        20.017070770263672,
+        139.98292541503906,
+        0.19016613066196442,
+        99.98768615722656
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 0,
+      "pcm": false,
+      "initMs": 11.700000017881393,
+      "totalMs": 38.400000005960464,
+      "heat": [
+        299,
+        302.5171813964844,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        31.975191116333008,
+        128.02481079101562
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 1,
+      "pcm": false,
+      "initMs": 6.5999999940395355,
+      "totalMs": 33.599999994039536,
+      "heat": [
+        299,
+        302.5171813964844,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        31.975191116333008,
+        128.02481079101562
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 1,
+      "pcm": true,
+      "initMs": 6.5999999940395355,
+      "totalMs": 33.099999994039536,
+      "heat": [
+        299,
+        301.4717712402344,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        20.017070770263672,
+        139.98292541503906,
+        0.19016613066196442,
+        99.98768615722656
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 2,
+      "pcm": true,
+      "initMs": 6.5999999940395355,
+      "totalMs": 33.5,
+      "heat": [
+        299,
+        301.4717712402344,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        20.017070770263672,
+        139.98292541503906,
+        0.19016613066196442,
+        99.98768615722656
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 2,
+      "pcm": false,
+      "initMs": 6.5,
+      "totalMs": 32.900000005960464,
+      "heat": [
+        299,
+        302.5171813964844,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        31.975191116333008,
+        128.02481079101562
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 3,
+      "pcm": false,
+      "initMs": 6.5999999940395355,
+      "totalMs": 33.599999994039536,
+      "heat": [
+        299,
+        302.5171813964844,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        31.975191116333008,
+        128.02481079101562
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 3,
+      "pcm": true,
+      "initMs": 6.699999988079071,
+      "totalMs": 33.900000005960464,
+      "heat": [
+        299,
+        301.4717712402344,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        20.017070770263672,
+        139.98292541503906,
+        0.19016613066196442,
+        99.98768615722656
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 4,
+      "pcm": true,
+      "initMs": 6.699999988079071,
+      "totalMs": 33.79999998211861,
+      "heat": [
+        299,
+        301.4717712402344,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        20.017070770263672,
+        139.98292541503906,
+        0.19016613066196442,
+        99.98768615722656
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 4,
+      "pcm": false,
+      "initMs": 7.200000017881393,
+      "totalMs": 33.80000001192093,
+      "heat": [
+        299,
+        302.5171813964844,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        31.975191116333008,
+        128.02481079101562
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 5,
+      "pcm": false,
+      "initMs": 7.0999999940395355,
+      "totalMs": 34.80000001192093,
+      "heat": [
+        299,
+        302.5171813964844,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        31.975191116333008,
+        128.02481079101562
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    },
+    {
+      "round": 5,
+      "pcm": true,
+      "initMs": 6.5999999940395355,
+      "totalMs": 33.69999998807907,
+      "heat": [
+        299,
+        301.4717712402344,
+        299,
+        160,
+        -1.4445218567311902e-13,
+        0,
+        160,
+        0,
+        20.017070770263672,
+        139.98292541503906,
+        0.19016613066196442,
+        99.98768615722656
+      ],
+      "revision": "fnv1a64-b1e27e04d7650c3c"
+    }
+  ],
+  "stefan": [
+    {
+      "t_s": 0.625,
+      "front_m": 0.0434354,
+      "analytical_m": 0.0438818
+    },
+    {
+      "t_s": 1.225,
+      "front_m": 0.061184,
+      "analytical_m": 0.0614345
+    }
+  ]
+}

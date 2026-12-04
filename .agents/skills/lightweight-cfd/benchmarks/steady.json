@@ -1,0 +1,2132 @@
+{
+  "revision": "fnv1a64-417e9e427249c7dd",
+  "native_device": "Metal \u00b7 Apple M2 Pro",
+  "browser": "Headless Chrome 158 WebGPU, Apple M2 Pro",
+  "cases": {
+    "offplane": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 160,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 160,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.02
+      },
+      "time_s": 0.3999999910593033,
+      "status": "budget_exhausted",
+      "final": {
+        "drag_n": 0.0,
+        "inlet_flow_m3_s": 0.0,
+        "outlet_flow_m3_s": 0.0,
+        "section_pressure_drop_pa": 0.0
+      },
+      "temperature_max_k": 299.0,
+      "liquid_fraction": 0.5,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 1e-05,
+            "decay_allowed": 0.0,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.0,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 0.0225,
+            "decay_allowed": 0.0025047683715820313,
+            "max_departure": 0.125,
+            "passed": false,
+            "quantity": "thermal_state_over_cp",
+            "scale": 2.5,
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-06,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.0,
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 160,
+        "outlet_flow_m3_s": 0.0,
+        "passed": false,
+        "passing_streak": 0,
+        "section_pressure_drop_pa": 0.0,
+        "start_step": 152,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "five_window_bound": 0.0,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.0225,
+            "estimated_remaining": null,
+            "five_window_bound": 0.625,
+            "passed": false,
+            "quantity": "thermal_envelope",
+            "state": "envelope_only",
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "flat",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "flat",
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 0.0225,
+            "estimated_remaining": null,
+            "passed": false,
+            "quantity": "thermal_state_max",
+            "state": "persistent_drift",
+            "unit": "K"
+          },
+          {
+            "allowed": 0.01,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "thermal_state_min",
+            "state": "flat",
+            "unit": "K"
+          }
+        ]
+      },
+      "windows_checked": 20,
+      "browser": {
+        "first_ms": 91.80000001192093,
+        "native_replay_outlet_delta_m3_s": 0,
+        "steps": 160,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "budget_exhausted",
+        "final_flow": {
+          "drag_n": 0,
+          "inlet_flow_m3_s": 0,
+          "outlet_flow_m3_s": 0,
+          "section_pressure_drop_pa": 0
+        },
+        "time_s": 0.3999999910593033,
+        "temperature_max_k": 299,
+        "liquid_fraction": 0.5
+      }
+    },
+    "center": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 2000,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 4000,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.5
+      },
+      "time_s": 9.999999776482582,
+      "status": "settled",
+      "final": {
+        "drag_n": 0.005008007772087875,
+        "inlet_flow_m3_s": 0.00043862952801668187,
+        "outlet_flow_m3_s": 0.000438629565269584,
+        "section_pressure_drop_pa": 0.1799902468919754
+      },
+      "temperature_max_k": null,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 0.0004059865495562554,
+            "decay_allowed": 0.001296139765615294,
+            "max_departure": 2.7521513402462006e-05,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.07919730991125107,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.0009113196080923081,
+            "max_departure": 7.087364792823792e-07,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.1802639216184616,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 2.6040039326995614e-05,
+            "max_departure": 7.748603536583687e-09,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.005008007865399122,
+            "unit": "N"
+          },
+          {
+            "allowed": 0.000909951308965683,
+            "max_departure": 7.450580596923828e-08,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.1799902617931366,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 2.293148247897625e-06,
+            "max_departure": 7.450580152834618e-10,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.000438629649579525,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 2.293148247897625e-06,
+            "max_departure": 5.9604643443123e-10,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.000438629649579525,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 2000,
+        "outlet_flow_m3_s": 0.000438629565269584,
+        "passed": true,
+        "passing_streak": 3,
+        "section_pressure_drop_pa": 0.1799902468919754,
+        "start_step": 1900,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 0.0004059865495562554,
+            "estimated_remaining": 0.00011429339459500467,
+            "five_window_bound": 0.00022214185446500778,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_decay",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.000405985059440136,
+            "estimated_remaining": 1.736756028800175e-07,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "decaying",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 2.6040038860439373e-05,
+            "estimated_remaining": 2.5961133588560237e-08,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "decaying",
+            "unit": "N"
+          },
+          {
+            "allowed": 0.0009099512344598771,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 2.293147640083409e-06,
+            "estimated_remaining": 9.126961027228209e-10,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "decaying",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 2.2931478263479202e-06,
+            "estimated_remaining": 1.1974147120270245e-09,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "decaying",
+            "unit": "m3/s"
+          }
+        ]
+      },
+      "windows_checked": 20,
+      "continuation": {
+        "long_steps": 4000,
+        "long_outlet_flow_m3_s": 0.00043863180044371314,
+        "long_section_drop_pa": 0.17999035120010376,
+        "outlet_flow_error_m3_s": -2.2351741291171123e-09,
+        "section_drop_error_pa": -1.043081283569336e-07,
+        "drag_error_n": -2.8610228852699038e-08,
+        "max_face_component_delta_m_s": 0.00011196918785572052,
+        "max_fluid_pressure_delta_pa": 2.9355287551879883e-06,
+        "velocity_comparison_limit_m_s": 0.0004059865495562554,
+        "pressure_comparison_limit_pa": 0.0009113194590806962
+      },
+      "timings": {
+        "steady": {
+          "runs_ms": [
+            544.1787920135539,
+            538.9880840084516,
+            509.42108398885466,
+            506.5171669994015
+          ],
+          "median_ms": 524.2045839986531
+        },
+        "fixed_same_stop": {
+          "runs_ms": [
+            488.93933300860226,
+            480.87908400339074,
+            471.925874997396,
+            473.03024999564514
+          ],
+          "median_ms": 476.95466699951794
+        },
+        "fixed_4s": {
+          "runs_ms": [
+            240.4852499894332,
+            243.2623750064522,
+            231.1927499831654,
+            233.7019170226995
+          ],
+          "median_ms": 237.09358350606635
+        },
+        "fixed_20s": {
+          "runs_ms": [
+            893.901083007222,
+            896.9509169983212,
+            880.0129999872297,
+            862.5105829851236
+          ],
+          "median_ms": 886.9570414972259
+        }
+      },
+      "browser": {
+        "first_ms": 777.6000000238419,
+        "native_replay_outlet_delta_m3_s": 0,
+        "timings": {
+          "steady": {
+            "runs_ms": [
+              412,
+              701.9000000059605,
+              856.5999999940395,
+              924.9000000059605
+            ],
+            "median_ms": 779.25
+          },
+          "fixed_same_stop": {
+            "runs_ms": [
+              385,
+              581.5,
+              792.5,
+              859.1999999880791
+            ],
+            "median_ms": 687.0
+          },
+          "fixed_4s": {
+            "runs_ms": [
+              185.80000001192093,
+              171.5,
+              267.59999999403954,
+              310.59999999403954
+            ],
+            "median_ms": 226.70000000298023
+          },
+          "fixed_20s": {
+            "runs_ms": [
+              700.0999999940395,
+              941.5,
+              1419.5999999940395,
+              1858.9000000059605
+            ],
+            "median_ms": 1180.5499999970198
+          }
+        },
+        "long_outlet_m3_s": 0.00043863180044371314,
+        "steps": 2000,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "settled",
+        "final_flow": {
+          "drag_n": 0.005008007772087875,
+          "inlet_flow_m3_s": 0.00043862952801668187,
+          "outlet_flow_m3_s": 0.000438629565269584,
+          "section_pressure_drop_pa": 0.17999021708965302
+        },
+        "time_s": 9.999999776482582,
+        "temperature_max_k": null,
+        "liquid_fraction": null,
+        "outlet_flow_minus_native_long_m3_s": -2.2351741291171123e-09,
+        "section_drop_minus_native_long_pa": -1.341104507446289e-07
+      }
+    },
+    "offset": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 2000,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 4000,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.5
+      },
+      "time_s": 9.999999776482582,
+      "status": "settled",
+      "final": {
+        "drag_n": 0.005007780082349922,
+        "inlet_flow_m3_s": 0.0004826813828345822,
+        "outlet_flow_m3_s": 0.0004826814200874843,
+        "section_pressure_drop_pa": 0.17998892068862915
+      },
+      "temperature_max_k": null,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 0.0005521161651611329,
+            "decay_allowed": 0.0015108671512280125,
+            "max_departure": 4.840269684791565e-05,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.10842323303222656,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.0009115157818794251,
+            "max_departure": 1.6605481505393982e-06,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.180303156375885,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 2.6038905441761017e-05,
+            "max_departure": 3.5762786065873797e-09,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.005007781088352203,
+            "unit": "N"
+          },
+          {
+            "allowed": 0.0009099446034431458,
+            "max_departure": 7.450580596923828e-08,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.17998892068862915,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 2.513407346466556e-06,
+            "max_departure": 2.98023217215615e-10,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.00048268146929331124,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 2.513407637504861e-06,
+            "max_departure": 4.097819306103645e-10,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.00048268152750097215,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 2000,
+        "outlet_flow_m3_s": 0.0004826814200874843,
+        "passed": true,
+        "passing_streak": 3,
+        "section_pressure_drop_pa": 0.17998892068862915,
+        "start_step": 1900,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 0.0005521161651611329,
+            "estimated_remaining": 0.0002583334715821016,
+            "five_window_bound": 0.0003533903509378433,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_decay",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.0005520066043734551,
+            "estimated_remaining": 2.579047129704402e-07,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "decaying",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 2.603890041174961e-05,
+            "estimated_remaining": 1.8030404641544706e-08,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "decaying",
+            "unit": "N"
+          },
+          {
+            "allowed": 0.0009099446034431458,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 2.513406914172911e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 2.5134071004374217e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          }
+        ]
+      },
+      "windows_checked": 20,
+      "continuation": {
+        "long_steps": 4000,
+        "long_outlet_flow_m3_s": 0.00048267955744237673,
+        "long_section_drop_pa": 0.17998909950256348,
+        "outlet_flow_error_m3_s": 1.8626451075975936e-09,
+        "section_drop_error_pa": -1.7881393432617188e-07,
+        "drag_error_n": 1.072883581976214e-08,
+        "max_face_component_delta_m_s": 0.00029067881405353546,
+        "max_fluid_pressure_delta_pa": 9.104609489440918e-06,
+        "velocity_comparison_limit_m_s": 0.0005521161279082299,
+        "pressure_comparison_limit_pa": 0.0009115156328678132
+      },
+      "timings": {
+        "steady": {
+          "runs_ms": [
+            513.2143750088289,
+            506.9519160024356,
+            506.01291700149886,
+            507.55591702181846
+          ],
+          "median_ms": 507.25391651212703
+        },
+        "fixed_same_stop": {
+          "runs_ms": [
+            534.3577079765964,
+            466.03445798973553,
+            466.92137501668185,
+            469.7916250152048
+          ],
+          "median_ms": 468.3565000159433
+        },
+        "fixed_4s": {
+          "runs_ms": [
+            234.75124998367392,
+            229.47820799890906,
+            225.91649999958463,
+            230.83295798278414
+          ],
+          "median_ms": 230.1555829908466
+        },
+        "fixed_20s": {
+          "runs_ms": [
+            839.3224170140456,
+            833.9069169887807,
+            830.493417015532,
+            827.1880410029553
+          ],
+          "median_ms": 832.2001670021564
+        }
+      },
+      "browser": {
+        "first_ms": 925.2999999821186,
+        "native_replay_outlet_delta_m3_s": 0,
+        "timings": {
+          "steady": {
+            "runs_ms": [
+              1028,
+              987.8000000119209,
+              1007.7000000178814,
+              1081.5
+            ],
+            "median_ms": 1017.8500000089407
+          },
+          "fixed_same_stop": {
+            "runs_ms": [
+              928.9000000059605,
+              950.5,
+              869.3000000119209,
+              945
+            ],
+            "median_ms": 936.9500000029802
+          },
+          "fixed_4s": {
+            "runs_ms": [
+              359.90000000596046,
+              379.80000001192093,
+              288.59999999403954,
+              371.39999997615814
+            ],
+            "median_ms": 365.6499999910593
+          },
+          "fixed_20s": {
+            "runs_ms": [
+              1874.8999999761581,
+              1847.2000000178814,
+              1857.300000011921,
+              1768.300000011921
+            ],
+            "median_ms": 1852.2500000149012
+          }
+        },
+        "long_outlet_m3_s": 0.00048267955744237673,
+        "steps": 2000,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "settled",
+        "final_flow": {
+          "drag_n": 0.005007780082349922,
+          "inlet_flow_m3_s": 0.0004826813828345822,
+          "outlet_flow_m3_s": 0.0004826814200874843,
+          "section_pressure_drop_pa": 0.17998889088630676
+        },
+        "time_s": 9.999999776482582,
+        "temperature_max_k": null,
+        "liquid_fraction": null,
+        "outlet_flow_minus_native_long_m3_s": 1.8626451075975936e-09,
+        "section_drop_minus_native_long_pa": -2.086162567138672e-07
+      }
+    },
+    "slow": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 18500,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 32000,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.25
+      },
+      "time_s": 92.49999793246388,
+      "status": "settled",
+      "final": {
+        "drag_n": 0.0,
+        "inlet_flow_m3_s": 0.0009580430919369359,
+        "outlet_flow_m3_s": 0.0009580430919369359,
+        "section_pressure_drop_pa": 0.002137500559911132
+      },
+      "temperature_max_k": null,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 0.00023422542795538902,
+            "decay_allowed": 1.1335562668080001e-05,
+            "max_departure": 2.421438694000244e-06,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.044845085591077805,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 2.0743750026449562e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.0021487500052899122,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-06,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.0,
+            "unit": "N"
+          },
+          {
+            "allowed": 2.068750279955566e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.002137500559911132,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 4.890215461980552e-06,
+            "max_departure": 4.9397346657542585e-08,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.0009580430923961103,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 4.890215461980552e-06,
+            "max_departure": 4.9397346657542585e-08,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.0009580430923961103,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 18500,
+        "outlet_flow_m3_s": 0.0009580430919369359,
+        "passed": true,
+        "passing_streak": 3,
+        "section_pressure_drop_pa": 0.002137500559911132,
+        "start_step": 18450,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 0.00023422542795538902,
+            "estimated_remaining": null,
+            "five_window_bound": 1.241639256477356e-05,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.00023422542795538902,
+            "estimated_remaining": 0.00019078001831517074,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "decaying",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "flat",
+            "unit": "N"
+          },
+          {
+            "allowed": 2.068750279955566e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 4.890215459684679e-06,
+            "estimated_remaining": 4.137142003242476e-06,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "decaying",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 4.890215459684679e-06,
+            "estimated_remaining": 4.137142003242476e-06,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "decaying",
+            "unit": "m3/s"
+          }
+        ]
+      },
+      "windows_checked": 370,
+      "continuation": {
+        "long_steps": 32000,
+        "long_outlet_flow_m3_s": 0.0009610990220062648,
+        "long_section_drop_pa": 0.002137500559911132,
+        "outlet_flow_error_m3_s": -3.055930069328916e-06,
+        "section_drop_error_pa": 0.0,
+        "drag_error_n": 0.0,
+        "max_face_component_delta_m_s": 0.00014995038509368896,
+        "max_fluid_pressure_delta_pa": 0.0,
+        "velocity_comparison_limit_m_s": 0.00023422542795538902,
+        "pressure_comparison_limit_pa": 2.0743750026449562e-05,
+        "continuum_steady_flow_m3_s": 0.0009599998528427658,
+        "discrete_steady_flow_m3_s": 0.0009611998526588192,
+        "relative_to_discrete_steady": -0.0032841876880768117
+      },
+      "browser": {
+        "first_ms": 4851.9000000059605,
+        "native_replay_outlet_delta_m3_s": 0,
+        "steps": 18500,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "settled",
+        "final_flow": {
+          "drag_n": 0,
+          "inlet_flow_m3_s": 0.0009580430919369359,
+          "outlet_flow_m3_s": 0.0009580430919369359,
+          "section_pressure_drop_pa": 0.002137500559911132
+        },
+        "time_s": 92.49999793246388,
+        "temperature_max_k": null,
+        "liquid_fraction": null,
+        "outlet_flow_minus_native_long_m3_s": -3.055930069328916e-06,
+        "section_drop_minus_native_long_pa": 0.0
+      }
+    },
+    "walls": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 41600,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 100000,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 2.0
+      },
+      "time_s": 103.99999767541885,
+      "status": "settled",
+      "final": {
+        "drag_n": 0.0,
+        "inlet_flow_m3_s": 0.0,
+        "outlet_flow_m3_s": 0.0,
+        "section_pressure_drop_pa": 0.0
+      },
+      "temperature_max_k": 300.0070495605469,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 1e-05,
+            "decay_allowed": 0.0,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.0,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 0.010039872252382339,
+            "decay_allowed": 0.19592511744394395,
+            "max_departure": 0.0009299474768340588,
+            "passed": true,
+            "quantity": "thermal_state_over_cp",
+            "scale": 0.00797445047646761,
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-06,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.0,
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 41600,
+        "outlet_flow_m3_s": 0.0,
+        "passed": true,
+        "passing_streak": 3,
+        "section_pressure_drop_pa": 0.0,
+        "start_step": 40800,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "five_window_bound": 0.0,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.010039872252382339,
+            "estimated_remaining": 0.006985555285264433,
+            "five_window_bound": 0.006064815912395716,
+            "passed": true,
+            "quantity": "thermal_envelope",
+            "state": "envelope_decay",
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "flat",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "flat",
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 0.010057876030914485,
+            "estimated_remaining": 0.006982149387301395,
+            "passed": true,
+            "quantity": "thermal_state_max",
+            "state": "decaying",
+            "unit": "K"
+          },
+          {
+            "allowed": 0.01000004654651093,
+            "estimated_remaining": 5.5937925039212976e-06,
+            "passed": true,
+            "quantity": "thermal_state_min",
+            "state": "decaying",
+            "unit": "K"
+          }
+        ]
+      },
+      "windows_checked": 52,
+      "continuation": {
+        "long_steps": 100000,
+        "long_outlet_flow_m3_s": 0.0,
+        "long_section_drop_pa": 0.0,
+        "outlet_flow_error_m3_s": 0.0,
+        "section_drop_error_pa": 0.0,
+        "drag_error_n": 0.0,
+        "max_face_component_delta_m_s": 0.0,
+        "max_fluid_pressure_delta_pa": 0.0,
+        "velocity_comparison_limit_m_s": 1e-05,
+        "pressure_comparison_limit_pa": 1e-05,
+        "max_temperature_change_k": 0.007049560546875,
+        "max_temperature_above_300k": 0.007049560546875
+      },
+      "browser": {
+        "first_ms": 5654.5999999940395,
+        "native_replay_outlet_delta_m3_s": 0,
+        "steps": 41600,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "settled",
+        "final_flow": {
+          "drag_n": 0,
+          "inlet_flow_m3_s": 0,
+          "outlet_flow_m3_s": 0,
+          "section_pressure_drop_pa": 0
+        },
+        "time_s": 103.99999767541885,
+        "temperature_max_k": 300.0070495605469,
+        "liquid_fraction": null,
+        "outlet_flow_minus_native_long_m3_s": 0.0,
+        "section_drop_minus_native_long_pa": 0.0
+      }
+    },
+    "cooling": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 24000,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 24000,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.5
+      },
+      "time_s": 59.99999865889549,
+      "status": "budget_exhausted",
+      "final": {
+        "drag_n": 0.0,
+        "inlet_flow_m3_s": 0.0,
+        "outlet_flow_m3_s": 0.0,
+        "section_pressure_drop_pa": 0.0
+      },
+      "temperature_max_k": 300.8583679199219,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 1e-05,
+            "decay_allowed": 0.0,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.0,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 0.014321998953819276,
+            "decay_allowed": 0.19592675094564585,
+            "max_departure": 0.006959199905395508,
+            "passed": true,
+            "quantity": "thermal_state_over_cp",
+            "scale": 0.864399790763855,
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-06,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.0,
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 24000,
+        "outlet_flow_m3_s": 0.0,
+        "passed": false,
+        "passing_streak": 0,
+        "section_pressure_drop_pa": 0.0,
+        "start_step": 23800,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "five_window_bound": 0.0,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.014321998953819276,
+            "estimated_remaining": 0.5186931562412455,
+            "five_window_bound": 0.03574502468109131,
+            "passed": false,
+            "quantity": "thermal_envelope",
+            "state": "envelope_decay",
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "flat",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "flat",
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 0.014416527152061463,
+            "estimated_remaining": 0.2817138069882214,
+            "passed": false,
+            "quantity": "thermal_state_max",
+            "state": "decaying",
+            "unit": "K"
+          },
+          {
+            "allowed": 0.010100718876346946,
+            "estimated_remaining": 0.012327835285558109,
+            "passed": false,
+            "quantity": "thermal_state_min",
+            "state": "decaying",
+            "unit": "K"
+          }
+        ]
+      },
+      "windows_checked": 120,
+      "browser": {
+        "first_ms": 3122.7999999821186,
+        "native_replay_outlet_delta_m3_s": 0,
+        "steps": 24000,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "budget_exhausted",
+        "final_flow": {
+          "drag_n": 0,
+          "inlet_flow_m3_s": 0,
+          "outlet_flow_m3_s": 0,
+          "section_pressure_drop_pa": 0
+        },
+        "time_s": 59.99999865889549,
+        "temperature_max_k": 300.8583679199219,
+        "liquid_fraction": null
+      }
+    },
+    "isothermal": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 160,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 160,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.02
+      },
+      "time_s": 0.3999999910593033,
+      "status": "budget_exhausted",
+      "final": {
+        "drag_n": 0.0,
+        "inlet_flow_m3_s": 0.0,
+        "outlet_flow_m3_s": 0.0,
+        "section_pressure_drop_pa": 0.0
+      },
+      "temperature_max_k": 299.0,
+      "liquid_fraction": 0.5,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 1e-05,
+            "decay_allowed": 0.0,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.0,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 0.0225,
+            "decay_allowed": 0.0025047683715820313,
+            "max_departure": 0.125,
+            "passed": false,
+            "quantity": "thermal_state_over_cp",
+            "scale": 2.5,
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-06,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.0,
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.0,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.0,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 160,
+        "outlet_flow_m3_s": 0.0,
+        "passed": false,
+        "passing_streak": 0,
+        "section_pressure_drop_pa": 0.0,
+        "start_step": 152,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "five_window_bound": 0.0,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.0225,
+            "estimated_remaining": null,
+            "five_window_bound": 0.625,
+            "passed": false,
+            "quantity": "thermal_envelope",
+            "state": "envelope_only",
+            "unit": "K"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "flat",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "flat",
+            "unit": "N"
+          },
+          {
+            "allowed": 1e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1e-07,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 0.0225,
+            "estimated_remaining": null,
+            "passed": false,
+            "quantity": "thermal_state_max",
+            "state": "persistent_drift",
+            "unit": "K"
+          },
+          {
+            "allowed": 0.01,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "thermal_state_min",
+            "state": "flat",
+            "unit": "K"
+          }
+        ]
+      },
+      "windows_checked": 20,
+      "browser": {
+        "first_ms": 35.70000001788139,
+        "native_replay_outlet_delta_m3_s": 0,
+        "steps": 160,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "budget_exhausted",
+        "final_flow": {
+          "drag_n": 0,
+          "inlet_flow_m3_s": 0,
+          "outlet_flow_m3_s": 0,
+          "section_pressure_drop_pa": 0
+        },
+        "time_s": 0.3999999910593033,
+        "temperature_max_k": 299,
+        "liquid_fraction": 0.5
+      }
+    },
+    "accelerating": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 500,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1.0,
+        "max_steps": 500,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.5,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1.0,
+        "window_s": 0.05
+      },
+      "time_s": 2.4999999441206455,
+      "status": "budget_exhausted",
+      "final": {
+        "drag_n": 0.0,
+        "inlet_flow_m3_s": 0.0001799992431700398,
+        "outlet_flow_m3_s": 0.0001799992431700398,
+        "section_pressure_drop_pa": 0.002137500559911132
+      },
+      "temperature_max_k": null,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 1.0028124873060733,
+            "decay_allowed": 2.260734278713983e-06,
+            "max_departure": 0.00011249911040067673,
+            "passed": false,
+            "quantity": "face_velocity",
+            "scale": 0.005624974612146616,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.0010843750026449561,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.0021487500052899122,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1e-06,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.0,
+            "unit": "N"
+          },
+          {
+            "allowed": 0.001078750279955566,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.002137500559911132,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1.0000899996230146,
+            "max_departure": 3.600027412176132e-06,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.00017999924602918327,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1.0000899996230146,
+            "max_departure": 3.600027412176132e-06,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.00017999924602918327,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 500,
+        "outlet_flow_m3_s": 0.0001799992431700398,
+        "passed": false,
+        "passing_streak": 0,
+        "section_pressure_drop_pa": 0.002137500559911132,
+        "start_step": 490,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 1.0028124873060733,
+            "estimated_remaining": null,
+            "five_window_bound": 0.0005624955520033836,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1.0028124873060733,
+            "estimated_remaining": null,
+            "passed": false,
+            "quantity": "max_speed",
+            "state": "persistent_drift",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 1e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "flat",
+            "unit": "N"
+          },
+          {
+            "allowed": 0.001078750279955566,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "flat",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1.000089999621585,
+            "estimated_remaining": null,
+            "passed": false,
+            "quantity": "inlet_flow",
+            "state": "persistent_drift",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1.000089999621585,
+            "estimated_remaining": null,
+            "passed": false,
+            "quantity": "outlet_flow",
+            "state": "persistent_drift",
+            "unit": "m3/s"
+          }
+        ]
+      },
+      "windows_checked": 50,
+      "browser": {
+        "first_ms": 121.69999998807907,
+        "native_replay_outlet_delta_m3_s": 0,
+        "steps": 500,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "budget_exhausted",
+        "final_flow": {
+          "drag_n": 0,
+          "inlet_flow_m3_s": 0.0001799992431700398,
+          "outlet_flow_m3_s": 0.0001799992431700398,
+          "section_pressure_drop_pa": 0.002137500559911132
+        },
+        "time_s": 2.4999999441206455,
+        "temperature_max_k": null,
+        "liquid_fraction": null
+      }
+    },
+    "wake": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 4000,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 4000,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.5
+      },
+      "time_s": 9.999999776482582,
+      "status": "budget_exhausted",
+      "final": {
+        "drag_n": 0.007681028671241652,
+        "inlet_flow_m3_s": 0.03199999022483846,
+        "outlet_flow_m3_s": 0.03200000214576715,
+        "section_pressure_drop_pa": 0.31754976511001587
+      },
+      "temperature_max_k": null,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 0.008526026139259337,
+            "decay_allowed": 0.0320937408546979,
+            "max_departure": 1.512434720993042,
+            "passed": false,
+            "quantity": "face_velocity",
+            "scale": 1.7032052278518677,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.005688573250770569,
+            "max_departure": 0.6167038679122925,
+            "passed": false,
+            "quantity": "fluid_pressure",
+            "scale": 1.1357146501541138,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 3.958879674226045e-05,
+            "max_departure": 6.930946983629838e-05,
+            "passed": false,
+            "quantity": "body_drag",
+            "scale": 0.007717759348452091,
+            "unit": "N"
+          },
+          {
+            "allowed": 0.0019574779069423676,
+            "max_departure": 0.11206158995628357,
+            "passed": false,
+            "quantity": "section_pressure_drop",
+            "scale": 0.3894955813884735,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 0.00016009995172023775,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.031999990344047546,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 0.0001601000262260437,
+            "max_departure": 9.53674295089968e-09,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.03200000524520874,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 4000,
+        "outlet_flow_m3_s": 0.03200000214576715,
+        "passed": false,
+        "passing_streak": 0,
+        "section_pressure_drop_pa": 0.31754976511001587,
+        "start_step": 3800,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 0.008526026139259337,
+            "estimated_remaining": null,
+            "five_window_bound": 7.6749027967453,
+            "passed": false,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.008268095979690552,
+            "estimated_remaining": null,
+            "passed": false,
+            "quantity": "max_speed",
+            "state": "persistent_drift",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 3.950363406903367e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "nonmonotonic",
+            "unit": "N"
+          },
+          {
+            "allowed": 0.0018978334760665894,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "nonmonotonic",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 0.0001600999511241923,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 0.00016010002264976443,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          }
+        ]
+      },
+      "windows_checked": 20,
+      "browser": {
+        "first_ms": 811.5,
+        "native_replay_outlet_delta_m3_s": 0,
+        "steps": 4000,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "budget_exhausted",
+        "final_flow": {
+          "drag_n": 0.007681028671241652,
+          "inlet_flow_m3_s": 0.03199999022483846,
+          "outlet_flow_m3_s": 0.03200000214576715,
+          "section_pressure_drop_pa": 0.31754976511001587
+        },
+        "time_s": 9.999999776482582,
+        "temperature_max_k": null,
+        "liquid_fraction": null
+      }
+    },
+    "finite": {
+      "revision": "fnv1a64-417e9e427249c7dd",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "steps": 3600,
+      "policy": {
+        "consecutive_windows": 3,
+        "drag_absolute_n": 1e-06,
+        "flow_absolute_m3_s": 1e-07,
+        "max_steps": 12000,
+        "pressure_absolute_pa": 1e-05,
+        "rate_fraction": 0.02,
+        "relative_change": 0.005,
+        "thermal_state_absolute_k": 0.01,
+        "velocity_absolute_m_s": 1e-05,
+        "window_s": 0.5
+      },
+      "time_s": 8.999999798834324,
+      "status": "settled",
+      "final": {
+        "drag_n": 0.00045905920582132304,
+        "inlet_flow_m3_s": 0.0025607990646183687,
+        "outlet_flow_m3_s": 0.0025607942962468933,
+        "section_pressure_drop_pa": 0.03315402567386627
+      },
+      "temperature_max_k": null,
+      "liquid_fraction": null,
+      "last_window": {
+        "after_ramp": true,
+        "checks": [
+          {
+            "allowed": 0.0007516433095932008,
+            "decay_allowed": 0.002886374683212125,
+            "max_departure": 4.1215680539608e-06,
+            "passed": true,
+            "quantity": "face_velocity",
+            "scale": 0.14832866191864014,
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.00023559424862265588,
+            "max_departure": 0.0001298375427722931,
+            "passed": true,
+            "quantity": "fluid_pressure",
+            "scale": 0.045118849724531174,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 3.2952959989197555e-06,
+            "max_departure": 3.453343921933083e-08,
+            "passed": true,
+            "quantity": "body_drag",
+            "scale": 0.00045905919978395104,
+            "unit": "N"
+          },
+          {
+            "allowed": 0.00017586452722549438,
+            "max_departure": 1.6286969184875488e-05,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "scale": 0.03317290544509888,
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1.2903995050489903e-05,
+            "max_departure": 0.0,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "scale": 0.0025607990100979805,
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1.2904052093997599e-05,
+            "max_departure": 1.87754629621395e-08,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "scale": 0.0025608104187995195,
+            "unit": "m3/s"
+          }
+        ],
+        "complete": true,
+        "end_step": 3600,
+        "outlet_flow_m3_s": 0.0025607942962468933,
+        "passed": true,
+        "passing_streak": 3,
+        "section_pressure_drop_pa": 0.03315402567386627,
+        "start_step": 3400,
+        "trend_ready": true,
+        "trends": [
+          {
+            "allowed": 0.0007516433095932008,
+            "estimated_remaining": null,
+            "five_window_bound": 3.505626227706671e-05,
+            "passed": true,
+            "quantity": "velocity_envelope",
+            "state": "envelope_only",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 0.0007513581758737565,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "max_speed",
+            "state": "nonmonotonic",
+            "unit": "m/s"
+          },
+          {
+            "allowed": 3.295627952464789e-06,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "body_drag",
+            "state": "nonmonotonic",
+            "unit": "N"
+          },
+          {
+            "allowed": 0.00017585152596235275,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "section_pressure_drop",
+            "state": "nonmonotonic",
+            "unit": "Pa"
+          },
+          {
+            "allowed": 1.2903995323091844e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "inlet_flow",
+            "state": "flat",
+            "unit": "m3/s"
+          },
+          {
+            "allowed": 1.2904075789360492e-05,
+            "estimated_remaining": null,
+            "passed": true,
+            "quantity": "outlet_flow",
+            "state": "nonmonotonic",
+            "unit": "m3/s"
+          }
+        ]
+      },
+      "windows_checked": 18,
+      "continuation": {
+        "long_steps": 12000,
+        "long_outlet_flow_m3_s": 0.0025608032369434097,
+        "long_section_drop_pa": 0.033157046884298325,
+        "outlet_flow_error_m3_s": -8.94069651646845e-09,
+        "section_drop_error_pa": -3.0212104320526123e-06,
+        "drag_error_n": -1.490116086078075e-10,
+        "max_face_component_delta_m_s": 4.355621058493853e-06,
+        "max_fluid_pressure_delta_pa": 4.728138446807861e-05,
+        "velocity_comparison_limit_m_s": 0.0007516369020938874,
+        "pressure_comparison_limit_pa": 0.00023548943758010864
+      },
+      "browser": {
+        "first_ms": 2777.2000000178814,
+        "native_replay_outlet_delta_m3_s": 6.2584875615279145e-09,
+        "steps": 3600,
+        "revision": "fnv1a64-417e9e427249c7dd",
+        "status": "settled",
+        "final_flow": {
+          "drag_n": 0.0004590340973652726,
+          "inlet_flow_m3_s": 0.0025607990646183687,
+          "outlet_flow_m3_s": 0.0025608005547344548,
+          "section_pressure_drop_pa": 0.033163826912641525
+        },
+        "time_s": 8.999999798834324,
+        "temperature_max_k": null,
+        "liquid_fraction": null,
+        "outlet_flow_minus_native_long_m3_s": -2.682208954940535e-09,
+        "section_drop_minus_native_long_pa": 6.780028343200684e-06
+      }
+    }
+  },
+  "browser_paired_timing": {
+    "center": {
+      "steady": {
+        "warm_ms_by_session": [
+          [
+            412,
+            701.9,
+            856.6,
+            924.9
+          ],
+          [
+            984.7,
+            982.3,
+            971.9,
+            879.7
+          ],
+          [
+            982.8,
+            993.4,
+            846.2,
+            695.7
+          ]
+        ],
+        "median_ms": 902.3
+      },
+      "fixed_same_stop": {
+        "warm_ms_by_session": [
+          [
+            385,
+            581.5,
+            792.5,
+            859.2
+          ],
+          [
+            940.9,
+            938.8,
+            777.6,
+            923.6
+          ],
+          [
+            950.6,
+            852.8,
+            922.2,
+            369.6
+          ]
+        ],
+        "median_ms": 856.0
+      },
+      "fixed_4s": {
+        "warm_ms_by_session": [
+          [
+            185.8,
+            171.5,
+            267.6,
+            310.6
+          ],
+          [
+            378.5,
+            329.3,
+            361.3,
+            292
+          ],
+          [
+            367.5,
+            361.8,
+            359.3,
+            176.3
+          ]
+        ],
+        "median_ms": 319.95000000000005
+      },
+      "fixed_20s": {
+        "warm_ms_by_session": [
+          [
+            700.1,
+            941.5,
+            1419.6,
+            1858.9
+          ],
+          [
+            1770.4,
+            1649.5,
+            1811.2,
+            1649.4
+          ],
+          [
+            1834.3,
+            1825.1,
+            1757.6,
+            1205
+          ]
+        ],
+        "median_ms": 1703.55
+      }
+    },
+    "offset": {
+      "steady": {
+        "warm_ms_by_session": [
+          [
+            1028,
+            987.8,
+            1007.7,
+            1081.5
+          ],
+          [
+            1009.7,
+            1032.9,
+            1028.9,
+            941.1
+          ],
+          [
+            1000.4,
+            985.1,
+            942.9,
+            1007.8
+          ]
+        ],
+        "median_ms": 1007.75
+      },
+      "fixed_same_stop": {
+        "warm_ms_by_session": [
+          [
+            928.9,
+            950.5,
+            869.3,
+            945
+          ],
+          [
+            913.1,
+            895.9,
+            906.6,
+            935.7
+          ],
+          [
+            951.9,
+            955.3,
+            944.5,
+            972.2
+          ]
+        ],
+        "median_ms": 940.1
+      },
+      "fixed_4s": {
+        "warm_ms_by_session": [
+          [
+            359.9,
+            379.8,
+            288.6,
+            371.4
+          ],
+          [
+            370.1,
+            374.1,
+            315.5,
+            268.3
+          ],
+          [
+            295.5,
+            367.7,
+            404,
+            332.9
+          ]
+        ],
+        "median_ms": 363.79999999999995
+      },
+      "fixed_20s": {
+        "warm_ms_by_session": [
+          [
+            1874.9,
+            1847.2,
+            1857.3,
+            1768.3
+          ],
+          [
+            1663,
+            1840.4,
+            1711.7,
+            1906
+          ],
+          [
+            1733.4,
+            1779.5,
+            1704.7,
+            1811.2
+          ]
+        ],
+        "median_ms": 1795.35
+      }
+    }
+  }
+}

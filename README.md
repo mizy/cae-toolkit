@@ -43,7 +43,9 @@ python scripts/audit_surface_mesh.py /path/to/car.vtp --output-dir /tmp/cad-surf
 
 ### predict-vehicle-cd
 
-Fast geometry-similarity Cd prediction from vehicle meshes.
+Estimate a single vehicle Cd. The [learned predictor](.agents/skills/predict-vehicle-cd/references/learning.md#commands)
+uses five complete depth/mask views and declared conditions. The geometry-similarity
+predictor provides a mesh-only baseline.
 
 ```bash
 cd .agents/skills/predict-vehicle-cd
@@ -57,6 +59,17 @@ python scripts/vehicle_cd_similarity.py predict /path/to/car.vtp \
 Train and evaluate aircraft Cd and Cl predictors using five-view geometry and declared flight conditions. See the [aircraft training workflow](.agents/skills/predict-aircraft-coefficients/SKILL.md).
 
 车辆与飞机气动系数的实际训练来源、样本划分和未训练候选，见[训练数据清单](.agents/skills/cad-surface-mesher/docs/aerodynamic-training-datasets.md)。
+
+## Browser and native CFD
+
+[Lightweight CFD](.agents/skills/lightweight-cfd/SKILL.md) runs and replays SI flow cases in WebGPU and native Rust/wgpu. It supports channels, polygon obstacles and finite-span 3D STL geometry, with pressure, speed, force and sectional flow comparisons.
+
+## AI CFD solver
+
+[AI CFD Solver](.agents/skills/ai-cfd-solver/SKILL.md) trains an independent
+PyTorch surrogate for fixed-geometry unsteady flow. It evolves a high-dimensional
+latent field, decodes point, slice and wall queries, and reads aerodynamic
+coefficients directly. Time-window means are computed from the decoded outputs.
 
 ## Structural analysis
 

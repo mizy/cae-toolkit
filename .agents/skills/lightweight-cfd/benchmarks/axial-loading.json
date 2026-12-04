@@ -1,0 +1,101 @@
+{
+  "matched_time_runs": [
+    {
+      "solver_revision": "fnv1a64-c4bf971693a68a2b",
+      "device": "Metal · Apple M2 Pro",
+      "dt_s": 0.0024999999441206455,
+      "first_source_step": 256,
+      "samples": 512,
+      "travel_time_s": 0.2915451895043732,
+      "full_band_ac_spl_db": -90.959332069827,
+      "peak_derivative_amplitude_ratio": 0.5639762271234406,
+      "band": {
+        "first_bin_hz": 2.343750052386896,
+        "hann_band_rms_pa": 4.489620088338148e-12,
+        "hann_band_spl_db": -132.9764080621175,
+        "last_bin_hz": 19.531250436557468,
+        "limits_hz": [
+          2.0,
+          20.0
+        ],
+        "peak_bin_hz": 2.343750052386896
+      },
+      "scipy_check": {
+        "samples": 512,
+        "peak_hz": 139.84375312575148,
+        "rms_pa": 5.663219466821267e-10,
+        "max_abs_psd_difference": 1.504632769052528e-34
+      },
+      "force_replay_and_analysis_ms": 605.7858749991283,
+      "reuse_including_process_ms_median": 10.221208998700604,
+      "reuse_runs_ms": [
+        10.221208998700604,
+        7.2554169746581465,
+        10.11650002328679,
+        10.66729100421071,
+        10.384458000771701
+      ]
+    },
+    {
+      "solver_revision": "fnv1a64-c4bf971693a68a2b",
+      "device": "Metal · Apple M2 Pro",
+      "dt_s": 0.0012499999720603228,
+      "first_source_step": 512,
+      "samples": 1024,
+      "travel_time_s": 0.2915451895043732,
+      "full_band_ac_spl_db": -73.10871813442529,
+      "peak_derivative_amplitude_ratio": 0.6014592590908198,
+      "band": {
+        "first_bin_hz": 2.343750052386896,
+        "hann_band_rms_pa": 4.518415059487755e-12,
+        "hann_band_spl_db": -132.9208774631964,
+        "last_bin_hz": 19.531250436557468,
+        "limits_hz": [
+          2.0,
+          20.0
+        ],
+        "peak_bin_hz": 2.343750052386896
+      },
+      "scipy_check": {
+        "samples": 1024,
+        "peak_hz": 271.0937560594177,
+        "rms_pa": 4.4217490271788835e-09,
+        "max_abs_psd_difference": 1.8103741477240017e-32
+      },
+      "force_replay_and_analysis_ms": 986.2849579949398,
+      "reuse_including_process_ms_median": 7.802166976034641,
+      "reuse_runs_ms": [
+        9.250458009773865,
+        7.243083004141226,
+        7.961208000779152,
+        6.844332994660363,
+        7.802166976034641
+      ]
+    }
+  ],
+  "dual_runtime": {
+    "acoustic": {
+      "relative_pressure_l2": 8.815712038912042e-06,
+      "peak_hz": 112.50000251457101,
+      "browser_ac_rms_pa": 6.843760771163047e-06,
+      "native_ac_rms_pa": 6.843753853874361e-06
+    },
+    "solver_revision": "fnv1a64-c4bf971693a68a2b",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 128,
+    "pressure_paths": [
+      {
+        "step": 1,
+        "path": "numerical-iterative"
+      }
+    ],
+    "velocity_max_m_s": 1.191031575202942,
+    "native_wall_ms": 181.19541700000002,
+    "browser_replay_wall_ms": 281.47399999999993,
+    "browser_drag": 0.06635387241840363,
+    "native_drag": 0.06635387986898422,
+    "browser_pressure_drop": 0.17876702547073364,
+    "native_pressure_drop": 0.1787673830986023
+  }
+}

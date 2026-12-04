@@ -64,4 +64,3 @@ Cl 接近零时相对误差与符号评价需要小心；Cl/Cd 同时受 Cd 和 
 - [特征宽度与后视镜实验](../../../../outputs/aerodynamic-width-128-20261112/README.md)
 - [几何与条件第一轮诊断](../../../../outputs/vehicle-geometry-diagnosis-20261112/README.md)
 - [工况与细节分配第二轮诊断](../../../../outputs/vehicle-conditioning-diagnosis-20261113/README.md)
-- [弱监督流场实验](vehicle-flow-weak-supervision.md)

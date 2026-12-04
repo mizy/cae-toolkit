@@ -564,6 +564,7 @@ def train_model(
 
 
 def main() -> int:
+    """@entry Train a vehicle coefficient model using the prepared target schema."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prepared_dir", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)

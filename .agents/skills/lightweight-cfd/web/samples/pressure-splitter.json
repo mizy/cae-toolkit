@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "geometry": {
+    "type": "block",
+    "x_min_m": 0.14,
+    "x_max_m": 0.82,
+    "y_min_m": 0.05,
+    "y_max_m": 0.35
+  },
+  "density_kg_m3": 1.0,
+  "kinematic_viscosity_m2_s": 0.001,
+  "wall": "no_slip",
+  "inlet": "pressure",
+  "span": "plane",
+  "outlet_pressure_pa": 0.0,
+  "pressure": "learned",
+  "cell_size_m": 0.01,
+  "time_step_s": 0.005,
+  "max_fractional_volume_imbalance_per_step": 2e-06,
+  "inlet_pressure_pa": 0.18
+}

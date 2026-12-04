@@ -1,0 +1,29 @@
+{
+  "reference": "Independent FP64 MAC with full-pressure sparse solve",
+  "boundary_pressure_drop_pa": 0.18,
+  "x_m": 0.48,
+  "time_s": 4,
+  "results": [
+    {
+      "cell_size_m": 0.01,
+      "time_step_s": 0.005,
+      "outlet_a_m3_s": 0.00043858617284647826,
+      "outlet_b_m3_s": 0.0004826119665122359,
+      "lower_forward_fraction": 0.7533968199079399
+    },
+    {
+      "cell_size_m": 0.005,
+      "time_step_s": 0.0025,
+      "outlet_a_m3_s": 0.0004136177602962809,
+      "outlet_b_m3_s": 0.00045786616844810277,
+      "lower_forward_fraction": 0.7621183409314225
+    },
+    {
+      "cell_size_m": 0.0025,
+      "time_step_s": 0.00125,
+      "outlet_a_m3_s": 0.00040678258614511086,
+      "outlet_b_m3_s": 0.0004510239721129301,
+      "lower_forward_fraction": 0.7644576048462182
+    }
+  ]
+}

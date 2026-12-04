@@ -147,8 +147,17 @@ def element_stiffness(nodes: np.ndarray, D: np.ndarray, order: int) -> np.ndarra
     return Ke / 6.0
 
 
-def assemble(nodes: np.ndarray, elements: np.ndarray, D: np.ndarray, order: int):
-    """Global stiffness matrix (CSR) and per-element volumes."""
+def assemble(nodes: np.ndarray, elements: np.ndarray, D: np.ndarray, order: int, *,
+             element_stiffness_scale: np.ndarray | None = None):
+    """Assemble the global CSR stiffness and per-element volumes.
+
+    An optional positive scale multiplies the constitutive matrix in each element.
+    """
+    if element_stiffness_scale is not None:
+        element_stiffness_scale = np.asarray(element_stiffness_scale, dtype=float)
+        if (element_stiffness_scale.shape != (len(elements),)
+                or not np.all(np.isfinite(element_stiffness_scale) & (element_stiffness_scale > 0.))):
+            raise ValueError("element_stiffness_scale requires one finite positive scalar per element")
     ndof = 3 * len(nodes)
     nn = 10 if order == 2 else 4
     local_dofs = 3 * nn
@@ -164,6 +173,8 @@ def assemble(nodes: np.ndarray, elements: np.ndarray, D: np.ndarray, order: int)
         batch = slice(start, start + batch_size)
         coordinates = nodes[connectivity[batch]]
         values[batch] = element_stiffness(coordinates, D, order)
+        if element_stiffness_scale is not None:
+            values[batch] *= element_stiffness_scale[batch, None, None]
         volumes[batch] = np.linalg.det(tetrahedron_jacobian(coordinates, centroid_dN, order)) / 6.0
     rows = np.repeat(dofs, local_dofs, axis=1).ravel()
     cols = np.tile(dofs, (1, local_dofs)).ravel()

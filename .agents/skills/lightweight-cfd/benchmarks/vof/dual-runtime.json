@@ -1,0 +1,61 @@
+{
+  "browser": "158.0.8127.108",
+  "adapter": "metal-3",
+  "revision": "fnv1a64-f8a451572643ebbf",
+  "step": 192,
+  "fluid_cells": 12252,
+  "allocated_gpu_bytes": 1695808,
+  "rms": {
+    "alpha": 0,
+    "pressurePa": 0,
+    "faceSpeed": 0
+  },
+  "max": {
+    "alpha": 0,
+    "pressurePa": 0,
+    "faceSpeed": 0
+  },
+  "web": {
+    "step": 192,
+    "time_s": 0.47999998927116394,
+    "water_m3": 0.6753986422800092,
+    "water_out_m3": 3.118981562595427e-7,
+    "water_relative_error": -0.0000015080056786631602,
+    "force_x_n": 149.84034402668476,
+    "pressure_impulse_ns": 3.9984873415681546,
+    "max_face_speed_m_s": 4.0382056,
+    "max_div_dt": 0.000007906854,
+    "max_courant": 0.16114789,
+    "pressure_sweeps": 68,
+    "heights_m": [
+      1.0274223249950865e-8,
+      0.068316251039505,
+      0.1409313678741455,
+      0.43804654479026794
+    ],
+    "front_pressure_pa": 5474.291
+  },
+  "native": {
+    "force_x_n": 149.84034402668476,
+    "front_pressure_pa": 5474.291015625,
+    "heights_m": [
+      1.0274223249950865e-8,
+      0.068316251039505,
+      0.1409313678741455,
+      0.43804654479026794
+    ],
+    "max_courant": 0.16114789247512817,
+    "max_div_dt": 0.000007906854079919867,
+    "max_face_speed_m_s": 4.038205623626709,
+    "pressure_impulse_ns": 3.9984873415681546,
+    "pressure_sweeps": 68,
+    "step": 192,
+    "time_s": 0.47999998927116394,
+    "water_m3": 0.6753986422800092,
+    "water_out_m3": 3.118981562595427e-7,
+    "water_relative_error": -0.0000015080056786631602
+  },
+  "browser_wall_s": 0.535,
+  "native_wall_s": 0.65056075,
+  "ui_export_steps": 213
+}

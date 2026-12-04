@@ -1,0 +1,117 @@
+{
+  "device": "Metal Apple M2 Pro",
+  "revision": "fnv1a64-7d244fa04084b09a",
+  "case": {
+    "physics": "vof",
+    "grid": [
+      32,
+      52,
+      32
+    ],
+    "size_m": [
+      0.25,
+      0.4,
+      0.25
+    ],
+    "dt_s": 0.0001,
+    "water_density": 990.0,
+    "air_density": 1.2,
+    "water_viscosity_pa_s": 0.001,
+    "air_viscosity_pa_s": 1.8e-05,
+    "gravity_y": -9.81,
+    "water_box_m": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0.25,
+        0.38,
+        0.25
+      ]
+    ],
+    "obstacle_m": null,
+    "periodic_xz": false,
+    "initial_velocity": [
+      0,
+      0,
+      0
+    ],
+    "max_div_dt": 1e-05,
+    "entrainment": {
+      "monitor_height_m": 0.33,
+      "air_pockets": [
+        {
+          "center_m": [
+            0.125,
+            0.07,
+            0.125
+          ],
+          "radius_m": 0.0202
+        }
+      ]
+    }
+  },
+  "reference_relative_residual": 2.4305950943951143e-11,
+  "runs": [
+    {
+      "tolerance": 1e-05,
+      "pressure_iterations": 100,
+      "max_div_dt": 3.899404418916674e-06,
+      "relative_velocity_l2": 0.15357274565561493,
+      "near_bubble_relative_velocity_l2": 0.04610306082359815,
+      "pressure_rmse_pa": 34.792103387148096,
+      "ref_velocity_l2": 0.024602809245311365,
+      "phase_changed_max": 0.0
+    },
+    {
+      "tolerance": 1e-06,
+      "pressure_iterations": 324,
+      "max_div_dt": 8.369773354388599e-07,
+      "relative_velocity_l2": 0.0026549714040481577,
+      "near_bubble_relative_velocity_l2": 0.002261221221277289,
+      "pressure_rmse_pa": 0.2902308934079253,
+      "ref_velocity_l2": 0.024602809245311365,
+      "phase_changed_max": 0.0
+    },
+    {
+      "tolerance": 1e-07,
+      "pressure_iterations": 1188,
+      "max_div_dt": 5.487799370484936e-08,
+      "relative_velocity_l2": 0.0002591705293478534,
+      "near_bubble_relative_velocity_l2": 0.00026101395662768315,
+      "pressure_rmse_pa": 0.0008425572028961969,
+      "ref_velocity_l2": 0.024602809245311365,
+      "phase_changed_max": 0.0
+    },
+    {
+      "tolerance": 1e-08,
+      "error": "Error: \"pressure projection at step 1: max |div| dt 0.00000005416572, after 1604 sweeps; restored step 0\""
+    }
+  ],
+  "trajectory": [
+    {
+      "tolerance": 1e-05,
+      "fit_window_s": [
+        0.25,
+        0.5
+      ],
+      "steps": 5000,
+      "centroid_rise_m_s": 0.23852389471005786,
+      "main_share": 0.14747947417014043,
+      "max_submerged_gas_drift": 0.014031525215502771
+    },
+    {
+      "tolerance": 1e-06,
+      "fit_window_s": [
+        0.25,
+        0.5
+      ],
+      "steps": 5000,
+      "centroid_rise_m_s": 0.23852315853916525,
+      "main_share": 0.14747435805094342,
+      "max_submerged_gas_drift": 0.01383330143524919
+    }
+  ]
+}

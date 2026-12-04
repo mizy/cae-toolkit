@@ -1,0 +1,905 @@
+{
+  "revision": "fnv1a64-d8f674454fbb9ee5",
+  "device": "Apple M2 Pro, native Metal and Chrome WebGPU",
+  "steps": 770,
+  "observer": {
+    "axial_offset_m": 100.0,
+    "sound_speed_m_s": 343.0,
+    "reference_pressure_pa": 2e-05,
+    "first_step": 257,
+    "samples": 512,
+    "band_hz": [
+      2,
+      20
+    ]
+  },
+  "results": {
+    "taper": {
+      "native": {
+        "taper-baseline-0.0002-run": {
+          "first_ms": 624.1530420084018,
+          "ms": [
+            676.2159170175437,
+            609.3976249976549,
+            548.8124580006115
+          ],
+          "result": {
+            "relative_force_l2": 7.729182793966166e-05,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 5.028570577740719,
+            "relative_complex_band_l2": 0.4919986788329478,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": 0.896663541938239,
+            "band_db": -133.1044084823205,
+            "full_db": -90.95998967849283,
+            "peak_hz": 139.84375312575148,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07938891649246216,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 609.3976249976549
+        },
+        "taper-learned-0.0002-run": {
+          "first_ms": 473.29845899366774,
+          "ms": [
+            468.8400000159163,
+            441.32712500868365,
+            438.4201659995597
+          ],
+          "result": {
+            "relative_force_l2": 0.0010623130883854587,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 42.042261667842965,
+            "relative_complex_band_l2": 5.567835010505947,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": 15.052149399020792,
+            "band_db": -118.94892262523797,
+            "full_db": -72.68311221168133,
+            "peak_hz": 174.2187538940926,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07969141006469727,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 441.32712500868365
+        },
+        "taper-baseline-2e-06-run": {
+          "first_ms": 894.0788329928182,
+          "ms": [
+            919.687999994494,
+            944.997417012928,
+            992.7923329814803
+          ],
+          "result": {
+            "relative_force_l2": 9.909680173959342e-07,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.04745201115088758,
+            "relative_complex_band_l2": 0.029134671032197402,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": -0.00793454346647138,
+            "band_db": -134.0090065677252,
+            "full_db": -105.1456943360909,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007949769496917725,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 944.997417012928
+        },
+        "taper-learned-2e-06-run": {
+          "first_ms": 785.964792012237,
+          "ms": [
+            770.3682080027647,
+            1174.3812089844141,
+            797.8472090035211
+          ],
+          "result": {
+            "relative_force_l2": 1.2570586912536035e-06,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.06812725689034826,
+            "relative_complex_band_l2": 0.01623510957293752,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": 0.005299478997101919,
+            "band_db": -133.99577254526164,
+            "full_db": -105.13819890871481,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007983297109603882,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 797.8472090035211
+        }
+      },
+      "browser": {
+        "taper-baseline-0.0002-run": {
+          "first_ms": 559.2999999821186,
+          "ms": [
+            481,
+            481.5,
+            474.60000002384186
+          ],
+          "result": {
+            "relative_force_l2": 7.450519540427099e-05,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 4.716516629529021,
+            "relative_complex_band_l2": 0.7517137617682215,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": 1.933849498427069,
+            "band_db": -132.0672225258317,
+            "full_db": -91.49340464698153,
+            "peak_hz": 142.96875319560067,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07998943328857422,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 481
+        },
+        "taper-learned-0.0002-run": {
+          "first_ms": 370.5,
+          "ms": [
+            357,
+            349.19999998807907,
+            355.90000000596046
+          ],
+          "result": {
+            "relative_force_l2": 0.001025950495165533,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 40.769838374698786,
+            "relative_complex_band_l2": 5.936502000176867,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": 15.587703482421134,
+            "band_db": -118.41336854183763,
+            "full_db": -72.94989399238108,
+            "peak_hz": 174.2187538940926,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07991790771484375,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 355.90000000596046
+        },
+        "taper-baseline-2e-06-run": {
+          "first_ms": 951.6999999880791,
+          "ms": [
+            787,
+            885.6999999880791,
+            861.2000000178814
+          ],
+          "result": {
+            "relative_force_l2": 9.877781030037485e-07,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.04781706734087555,
+            "relative_complex_band_l2": 0.023622457036053666,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": -0.0062900917684634,
+            "band_db": -134.0073621160272,
+            "full_db": -105.14762004189969,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007938593626022339,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 861.2000000178814
+        },
+        "taper-learned-2e-06-run": {
+          "first_ms": 676.3000000119209,
+          "ms": [
+            653,
+            666.3999999761581,
+            670.6999999880791
+          ],
+          "result": {
+            "relative_force_l2": 1.2722764033785032e-06,
+            "reference_ac_rms_pa": 1.104247020658459e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.06751030168432574,
+            "relative_complex_band_l2": 0.021511931974553495,
+            "reference_band_rms_pa": 3.9900321443775e-12,
+            "band_level_error_db": 0.012683723143523295,
+            "band_db": -133.9883883011152,
+            "full_db": -105.13730932573004,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007964670658111572,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 666.3999999761581
+        }
+      }
+    },
+    "tetra": {
+      "native": {
+        "tetra-baseline-0.0002-run": {
+          "first_ms": 1382.0442919968627,
+          "ms": [
+            622.9432079999242,
+            856.1638329993002,
+            710.8432090026326
+          ],
+          "result": {
+            "relative_force_l2": 5.994771917872819e-05,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 1.713713023931707,
+            "relative_complex_band_l2": 0.3900252111563403,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": 0.6076070427438129,
+            "band_db": -131.34127581172118,
+            "full_db": -94.26788397253866,
+            "peak_hz": 140.62500314321377,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07846951484680176,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 710.8432090026326
+        },
+        "tetra-learned-0.0002-run": {
+          "first_ms": 545.7537499896716,
+          "ms": [
+            488.52070898283273,
+            698.9446670049801,
+            523.7506660050713
+          ],
+          "result": {
+            "relative_force_l2": 0.00010484526808553294,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 1.2475783602107768,
+            "relative_complex_band_l2": 0.14393158039409817,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": 0.12223142332035583,
+            "band_db": -131.82665143114463,
+            "full_db": -96.14252067034023,
+            "peak_hz": 183.5937541036402,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0795125961303711,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 523.7506660050713
+        },
+        "tetra-baseline-2e-06-run": {
+          "first_ms": 1285.6287919858005,
+          "ms": [
+            944.4382920046337,
+            938.5309590143152,
+            968.7606249935925
+          ],
+          "result": {
+            "relative_force_l2": 5.089116686261528e-07,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.013003229554773024,
+            "relative_complex_band_l2": 0.014568539536965791,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": -0.005514109403959195,
+            "band_db": -131.95439696386896,
+            "full_db": -100.2196414343577,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007987022399902344,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 944.4382920046337
+        },
+        "tetra-learned-2e-06-run": {
+          "first_ms": 780.0061659945641,
+          "ms": [
+            765.8205000043381,
+            733.7531250086613,
+            1282.419374998426
+          ],
+          "result": {
+            "relative_force_l2": 1.7893242546289216e-06,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.021073155118016572,
+            "relative_complex_band_l2": 0.006989199966993429,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": -0.00017396897887456315,
+            "band_db": -131.94905682344387,
+            "full_db": -100.21825184605049,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007987022399902344,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 765.8205000043381
+        }
+      },
+      "browser": {
+        "tetra-baseline-0.0002-run": {
+          "first_ms": 582.8999999761581,
+          "ms": [
+            441.40000000596046,
+            436.39999997615814,
+            463.30000001192093
+          ],
+          "result": {
+            "relative_force_l2": 5.793144587606474e-05,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 1.6047222181383676,
+            "relative_complex_band_l2": 0.3566382160502607,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": 0.4891822928381972,
+            "band_db": -131.4597005616268,
+            "full_db": -94.68354239213315,
+            "peak_hz": 142.96875319560067,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07954835891723633,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 441.40000000596046
+        },
+        "tetra-learned-0.0002-run": {
+          "first_ms": 337.2000000178814,
+          "ms": [
+            385.2999999821186,
+            379.40000000596046,
+            352.19999998807907
+          ],
+          "result": {
+            "relative_force_l2": 0.0001040014024524223,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 1.3469369618490306,
+            "relative_complex_band_l2": 0.2376784061993742,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": 0.23316819552100343,
+            "band_db": -131.715714658944,
+            "full_db": -95.72509538099607,
+            "peak_hz": 185.1562541385648,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07958412170410156,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 379.40000000596046
+        },
+        "tetra-baseline-2e-06-run": {
+          "first_ms": 889.8000000119209,
+          "ms": [
+            792.3000000119209,
+            765.6999999880791,
+            773.4000000059605
+          ],
+          "result": {
+            "relative_force_l2": 5.58428252009857e-07,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.014844324212614998,
+            "relative_complex_band_l2": 0.008170030271464287,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": -0.0055487149387905745,
+            "band_db": -131.95443156940377,
+            "full_db": -100.21952599631365,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.000799819827079773,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 773.4000000059605
+        },
+        "tetra-learned-2e-06-run": {
+          "first_ms": 633.9000000059605,
+          "ms": [
+            618.3000000119209,
+            602.5,
+            624
+          ],
+          "result": {
+            "relative_force_l2": 2.0349020601804863e-06,
+            "reference_ac_rms_pa": 1.9498821923085373e-10,
+            "reference_peak_hz": 0.7812500174622987,
+            "relative_ac_waveform_l2": 0.02239679177080814,
+            "relative_complex_band_l2": 0.007659825412639146,
+            "reference_band_rms_pa": 5.053425330491732e-12,
+            "band_level_error_db": 0.0006912221189247238,
+            "band_db": -131.94819163234604,
+            "full_db": -100.21721023491696,
+            "peak_hz": 0.7812500174622987,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007927417755126953,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 618.3000000119209
+        }
+      }
+    },
+    "wedges": {
+      "native": {
+        "wedges-baseline-0.0002-run": {
+          "first_ms": 997.6111249998212,
+          "ms": [
+            780.4374170082156,
+            733.0752499983646,
+            799.039667006582
+          ],
+          "result": {
+            "relative_force_l2": 0.0010748265592197806,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.09602509883405615,
+            "relative_complex_band_l2": 0.007335033923631048,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": 0.03795650051909778,
+            "band_db": -52.39516555901956,
+            "full_db": -52.355818340326614,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0795602798461914,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 780.4374170082156
+        },
+        "wedges-learned-0.0002-run": {
+          "first_ms": 944.0134159813169,
+          "ms": [
+            654.5377910078969,
+            600.8403750020079,
+            672.0252500090282
+          ],
+          "result": {
+            "relative_force_l2": 0.0004437357211013425,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.044414810238463734,
+            "relative_complex_band_l2": 0.0006712829361246264,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": 0.001940213933602638,
+            "band_db": -52.431181845605046,
+            "full_db": -52.42349955173761,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07942914962768555,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 654.5377910078969
+        },
+        "wedges-baseline-2e-06-run": {
+          "first_ms": 2639.5728750212584,
+          "ms": [
+            2209.480582998367,
+            2291.8997919769026,
+            2727.8987080208026
+          ],
+          "result": {
+            "relative_force_l2": 9.3495649047238e-06,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.0012592076190594823,
+            "relative_complex_band_l2": 7.429989725677826e-05,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": 0.0004078965040704882,
+            "band_db": -52.432714163034575,
+            "full_db": -52.43343184002548,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007987022399902344,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 2291.8997919769026
+        },
+        "wedges-learned-2e-06-run": {
+          "first_ms": 1866.7800000112038,
+          "ms": [
+            2183.5092090186663,
+            2079.6583330084104,
+            2329.6140840102453
+          ],
+          "result": {
+            "relative_force_l2": 3.015301487606823e-06,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.0004259513172113083,
+            "relative_complex_band_l2": 4.2668887211252983e-05,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": -5.452856007747467e-05,
+            "band_db": -52.43317658809873,
+            "full_db": -52.433898146340105,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "Metal \u00b7 Apple M2 Pro",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007987022399902344,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 2183.5092090186663
+        }
+      },
+      "browser": {
+        "wedges-baseline-0.0002-run": {
+          "first_ms": 791,
+          "ms": [
+            818.4000000059605,
+            702,
+            772.5999999940395
+          ],
+          "result": {
+            "relative_force_l2": 0.0010748820508297838,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.0960389057878308,
+            "relative_complex_band_l2": 0.007335073056032029,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": 0.03795840253647467,
+            "band_db": -52.39516365700217,
+            "full_db": -52.35580910203062,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07957220077514648,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 772.5999999940395
+        },
+        "wedges-learned-0.0002-run": {
+          "first_ms": 523.9000000059605,
+          "ms": [
+            574.2000000178814,
+            575.8999999761581,
+            564.5999999940395
+          ],
+          "result": {
+            "relative_force_l2": 0.00045717252389748854,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.04538041539827961,
+            "relative_complex_band_l2": 0.0006686184595965942,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": 0.0019081807660482003,
+            "band_db": -52.431213878772596,
+            "full_db": -52.42306843935463,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.07970333099365234,
+              "tolerance_per_s": 0.07999999821186066
+            }
+          },
+          "median_ms": 574.2000000178814
+        },
+        "wedges-baseline-2e-06-run": {
+          "first_ms": 2261.300000011921,
+          "ms": [
+            2257.9000000059605,
+            2524,
+            2329.300000011921
+          ],
+          "result": {
+            "relative_force_l2": 9.460542055806744e-06,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.0012771392288143959,
+            "relative_complex_band_l2": 7.495979254501991e-05,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": 0.0004070225852697191,
+            "band_db": -52.43271503695338,
+            "full_db": -52.433431236086,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007987022399902344,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 2329.300000011921
+        },
+        "wedges-learned-2e-06-run": {
+          "first_ms": 2111.4000000059605,
+          "ms": [
+            2210.199999988079,
+            2525.4000000059605,
+            2433
+          ],
+          "result": {
+            "relative_force_l2": 3.109601800958981e-06,
+            "reference_ac_rms_pa": 4.77900868166637e-08,
+            "reference_peak_hz": 6.25000013969839,
+            "relative_ac_waveform_l2": 0.0004531552379936123,
+            "relative_complex_band_l2": 4.0240856314435505e-05,
+            "reference_band_rms_pa": 4.779405650489114e-08,
+            "band_level_error_db": -5.2062728900686706e-05,
+            "band_db": -52.43317412226755,
+            "full_db": -52.433895134147704,
+            "peak_hz": 6.25000013969839,
+            "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+            "device": "BrowserWebGpu \u00b7 GPU",
+            "projection": {
+              "checked_through_step": 770,
+              "peak_divergence_per_s": 0.0007987022399902344,
+              "tolerance_per_s": 0.000800000037997961
+            }
+          },
+          "median_ms": 2433
+        }
+      }
+    }
+  },
+  "matched_divergence_dt_refinement": [
+    {
+      "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "dt_s": 0.0024999999441206455,
+      "first_source_step": 257,
+      "projection": {
+        "checked_through_step": 770,
+        "peak_divergence_per_s": 0.0007983297109603882,
+        "tolerance_per_s": 0.000800000037997961
+      },
+      "samples": 512,
+      "travel_time_s": 0.2915451895043732,
+      "full_band_ac_spl_db": -105.13819890871481,
+      "peak_derivative_amplitude_ratio": 0.9999999992440194,
+      "band": {
+        "first_bin_hz": 2.343750052386896,
+        "hann_band_rms_pa": 3.992467305807767e-12,
+        "hann_band_spl_db": -133.99577254526164,
+        "last_bin_hz": 19.531250436557468,
+        "limits_hz": [
+          2.0,
+          20.0
+        ],
+        "peak_bin_hz": 2.343750052386896
+      },
+      "scipy_check": {
+        "samples": 512,
+        "peak_hz": 0.7812500174622987,
+        "rms_pa": 1.1069297256985946e-10,
+        "max_abs_psd_difference": 7.052966104933725e-38
+      },
+      "force_replay_and_analysis_ms": 840.403750014957,
+      "reuse_including_process_ms_median": 8.288167009595782,
+      "reuse_runs_ms": [
+        8.589458011556417,
+        8.288167009595782,
+        8.284957992145792,
+        8.397749974392354,
+        7.659791997866705
+      ]
+    },
+    {
+      "solver_revision": "fnv1a64-d8f674454fbb9ee5",
+      "device": "Metal \u00b7 Apple M2 Pro",
+      "dt_s": 0.0012499999720603228,
+      "first_source_step": 514,
+      "projection": {
+        "checked_through_step": 1539,
+        "peak_divergence_per_s": 0.0007987022399902344,
+        "tolerance_per_s": 0.000800000037997961
+      },
+      "samples": 1024,
+      "travel_time_s": 0.2915451895043732,
+      "full_band_ac_spl_db": -104.36075486393143,
+      "peak_derivative_amplitude_ratio": 0.9999999999527506,
+      "band": {
+        "first_bin_hz": 2.343750052386896,
+        "hann_band_rms_pa": 3.989467997430695e-12,
+        "hann_band_spl_db": -134.00230020097177,
+        "last_bin_hz": 19.531250436557468,
+        "limits_hz": [
+          2.0,
+          20.0
+        ],
+        "peak_bin_hz": 2.343750052386896
+      },
+      "scipy_check": {
+        "samples": 1024,
+        "peak_hz": 0.7812500174622987,
+        "rms_pa": 1.2105765374556033e-10,
+        "max_abs_psd_difference": 4.513898307157584e-36
+      },
+      "force_replay_and_analysis_ms": 1633.1518329971004,
+      "reuse_including_process_ms_median": 9.185791976051405,
+      "reuse_runs_ms": [
+        10.464291990501806,
+        9.185791976051405,
+        8.898915984900668,
+        9.138749999692664,
+        9.809167007915676
+      ]
+    }
+  ],
+  "independent_step64_field": {
+    "0.0002": {
+      "revision": "fnv1a64-d8f674454fbb9ee5",
+      "step": 64,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 0.03546043378398792,
+      "net_outward_flow_m3_s": 5.632638679475835e-09,
+      "integrated_divergence_minus_boundary_abs_m3_s": 1.1415092453231782e-22,
+      "independent_flow": {
+        "fluid_pressure_rms_pa": 0.0002997962137721093,
+        "positive_face_rms_m_s": [
+          2.7550274095658665e-05,
+          1.2956667669675282e-05,
+          8.820172091155916e-06
+        ]
+      }
+    },
+    "2e-06": {
+      "revision": "fnv1a64-d8f674454fbb9ee5",
+      "step": 64,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 6.511330784653606e-05,
+      "net_outward_flow_m3_s": 3.5166738845404683e-10,
+      "integrated_divergence_minus_boundary_abs_m3_s": 5.169878828456423e-25,
+      "independent_flow": {
+        "fluid_pressure_rms_pa": 3.7607619617970284e-06,
+        "positive_face_rms_m_s": [
+          2.907948985237295e-07,
+          1.0959984749125938e-07,
+          8.190874210657267e-08
+        ]
+      }
+    },
+    "2e-07": {
+      "revision": "fnv1a64-d8f674454fbb9ee5",
+      "step": 64,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 6.624465959523945e-05,
+      "net_outward_flow_m3_s": -1.2516974843279633e-10,
+      "integrated_divergence_minus_boundary_abs_m3_s": 4.1359030627651384e-25,
+      "independent_flow": {
+        "fluid_pressure_rms_pa": 2.1345228051145723e-06,
+        "positive_face_rms_m_s": [
+          1.4544709123556895e-07,
+          6.72683740844392e-08,
+          5.556977537177235e-08
+        ]
+      }
+    }
+  },
+  "conventional_strict_probe": [
+    {
+      "mode": "baseline",
+      "q": 2e-07,
+      "error": "Error: \"step 0 was the last accepted step: projection at step 1 exceeded 600 sweeps: divergence 0.00079870224 s^-1, tolerance 0.000080000005 s^-1\""
+    },
+    {
+      "mode": "learned",
+      "q": 2e-07,
+      "error": "Error: \"step 0 was the last accepted step: projection at step 1 exceeded 600 sweeps: divergence 0.00079870224 s^-1, tolerance 0.000080000005 s^-1\""
+    }
+  ],
+  "dual_runtime_strict": {
+    "thermal-fields": {
+      "revision": "fnv1a64-d8f674454fbb9ee5",
+      "step": 128,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 3.181630816645119e-05,
+      "net_outward_flow_m3_s": -6.258487421639817e-10,
+      "integrated_divergence_minus_boundary_abs_m3_s": 1.0339757656912846e-25,
+      "max_component_delta": {
+        "pressure_pa": 1.5906989574432373e-06,
+        "kinematic_pressure_m2_s2": 1.5906989574432373e-06,
+        "velocity_m_s": 7.152557373046875e-07,
+        "divergence_s_inv": 3.986060619354248e-05,
+        "solid_mask": 0,
+        "temperature_k": 3.0517578125e-05,
+        "u_xface_m_s": 8.344650268554688e-07,
+        "v_yface_m_s": 3.8743019104003906e-07,
+        "w_zface_m_s": 4.1167731978930533e-07
+      },
+      "ui_download_observed_ms": 44.61820800000032,
+      "export_call_wall_ms": [
+        4.5999999940395355,
+        4.799999982118607,
+        4.5,
+        4.600000023841858,
+        3.699999988079071,
+        4.300000011920929,
+        3.899999976158142
+      ],
+      "file_bytes": 1711538
+    },
+    "tight-acoustic": {
+      "relative_pressure_l2": 7.77921200825733e-07,
+      "peak_hz": 112.50000251457101,
+      "browser_ac_rms_pa": 6.8534323810416155e-06,
+      "native_ac_rms_pa": 6.853428427120094e-06
+    },
+    "tight-particles": {
+      "seeds": 22,
+      "frames": 17,
+      "counts": [
+        20,
+        1,
+        1,
+        0
+      ],
+      "max_position_component_m": 1.0000000000287557e-07,
+      "max_velocity_component_m_s": 8.999999999703689e-07,
+      "max_peak_re_difference": 6.300000000153405e-08
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "cell_size_m": 0.01,
+  "time_step_s": 0.0025,
+  "geometry": {
+    "type": "block",
+    "x_min_m": 0.15,
+    "x_max_m": 0.23,
+    "y_min_m": 0.06,
+    "y_max_m": 0.14
+  },
+  "density_kg_m3": 1.0,
+  "kinematic_viscosity_m2_s": 0.0008,
+  "inlet_speed_m_s": 0.25,
+  "wall": "slip",
+  "inlet": "uniform",
+  "span": "plane",
+  "outlet_pressure_pa": 0.0,
+  "pressure": "learned",
+  "thermal": {
+    "advection_scheme": "muscl_minmod",
+    "initial_temperature_k": 300.0,
+    "inlet_temperature_k": 308.0,
+    "fluid_cp_j_kg_k": 1000.0,
+    "fluid_conductivity_w_m_k": 0.5,
+    "solid_density_kg_m3": 2.0,
+    "solid_cp_j_kg_k": 2000.0,
+    "solid_conductivity_w_m_k": 4.0,
+    "solid_heat_source_w_m3": 0.0,
+    "lower_wall_temperature_k": 307.0,
+    "upper_wall_temperature_k": 300.0,
+    "solid_initial_temperature_k": 313.0,
+    "buoyancy": {
+      "reference_temperature_k": 300.0,
+      "expansion_per_k": 0.003,
+      "gravity_m_s2": [
+        0.0,
+        -9.81,
+        0.0
+      ]
+    }
+  }
+}

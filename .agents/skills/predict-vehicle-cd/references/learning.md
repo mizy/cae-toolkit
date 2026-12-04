@@ -1,4 +1,10 @@
-# Five-view aerodynamic coefficient learning
+# Five-view vehicle Cd prediction
+
+The [standard workflow](#commands) takes five complete numerical depth/mask views
+and declared operating conditions and returns one mean Cd. New source manifests
+default to one Cd training target.
+
+## Coefficient research records
 
 The [independent-sampling evaluation](learning-stability-first.md) finds that the retained model can reverse a real wheel change when the reference and query use independently sampled raw depth images. The report includes a same-car counterexample, a comparison with earlier end-to-end CNN training, and the original vehicle, aircraft and mirror replays. Zero drift on registered rays measures renderer repeatability.
 
@@ -18,7 +24,7 @@ The [completed three-seed end-to-end and multiscale comparison](learning-end-to-
 
 The [fixed-baseline pre-compression readout validation](learning-kernel-readout.md) clarifies the scope of the earlier27% Rim-only result and tests the corresponding5120-feature route across the vehicle cohort. Both historical-test MAE point estimates improve slightly, but paired uncertainty includes zero and some sources regress. Keep the previously retained absolute-MAE candidate as the working baseline; no default promotion occurred. The document defines the next paired end-to-end validation and marks it as not yet run.
 
-For the current vehicle A candidate, use the [dimensionless input entry point](learning-dimensionless-input.md): Re is supplied directly, absolute speed/length features are removed, and preparation/training/inference share the 18-value plus18-mask contract. The legacy5/9-value contracts described below remain available with their original checkpoints.
+The [dimensionless input experiment](learning-dimensionless-input.md) supplies Re directly and uses a separate 18-value plus 18-mask contract for its Cd/Cl checkpoints.
 
 The [absolute Cd/Cl readout experiment](learning-absolute-readout.md) follows the user's current absolute-error-only priority. A simple MAE-continuation checkpoint is available through the original dimensionless loader as an exploratory candidate; per-source regressions are reported and the old default is preserved. Feature normalization/balancing did not establish stable Cl improvement.
 
@@ -32,18 +38,17 @@ The [subsequent detail diagnosis and external-model comparison](learning-radiant
 
 ## Scope and architecture
 
-Predict mean Cd and Cl directly from orthographic numerical depth/mask views and
-conditions. No CFD volume mesh or flow-field decoder is required. Surface meshes
-are used for rendering. This is a conditional supervised surrogate; deployment
-accuracy must be established on labeled cases from the intended domain.
+Predict mean Cd directly from orthographic numerical depth/mask views rendered
+from a surface mesh and from declared conditions. Deployment accuracy must be
+established on labeled cases from the intended domain.
 
 Four views (front, rear, right, top) share a CNN. A separate CNN encodes a
 higher-resolution bottom view. Each outputs 128 features; fixed-order
 concatenation preserves view identity. A parameter MLP outputs 32 features.
-The five-view regression head is 672 -> 256 -> 64 -> target count. The model
+The default five-view Cd regression head is 672 -> 256 -> 64 -> 1. The model
 learns feature contributions; there are no manually chosen view weights.
-Available ablations are `parameters`, `four`, and `five`. Cd-only training is
-supported when Cl labels are unavailable; missing Cl is never replaced by zero.
+Available ablations are `parameters`, `four`, and `five`. Specify
+`"target_names": ["cd", "cl"]` to reproduce a joint coefficient experiment.
 
 ## Geometry convention
 
@@ -82,7 +87,7 @@ are JSON, with one record per geometry-condition pair:
 {
   "data_kind": "cfd",
   "provenance": "Dataset name, version, license and simulation settings",
-  "target_names": ["cd", "cl"],
+  "target_names": ["cd"],
   "conditions": {
     "ground": "moving at freestream speed",
     "wheels": "rotating at matching speed",
@@ -90,7 +95,7 @@ are JSON, with one record per geometry-condition pair:
     "solver": "document solver/version and convergence settings",
     "averaging": "document steady solution or averaging interval",
     "reference_area": "zero-yaw frontal projected area, per case",
-    "force_axes": "drag along freestream; lift +Z; yaw positive toward +Y"
+    "force_axes": "drag along freestream, yaw positive toward +Y"
   },
   "cases": [
     {
@@ -106,8 +111,7 @@ are JSON, with one record per geometry-condition pair:
       },
       "reynolds": 3000000,
       "yaw_deg": 0,
-      "cd": 0.28,
-      "cl": 0.03
+      "cd": 0.28
     }
   ]
 }
@@ -174,6 +178,8 @@ python -m vehicle_cd_learning.predict outputs/vehicle-learning/five/model.pt \
 
 The checkpoint owns model shape, target names, render configuration, normalization,
 training parameter ranges, fixed conditions, provenance and frozen dataset hash.
+The prediction command returns only `coefficients.cd`, including when it loads a
+compatible historical joint checkpoint.
 Inference rejects fixed-condition mismatch, unsupported Re/yaw ranges, and geometry
 ratios outside the trained range by default. `--allow-geometry-extrapolation` enables
 explicit geometric diagnostics; it never bypasses condition checks or invalid

@@ -1,0 +1,8 @@
+{
+  "axial_offset_m": 100.0,
+  "sound_speed_m_s": 343.0,
+  "reference_pressure_pa": 0.00002,
+  "first_step": 257,
+  "samples": 512,
+  "band_hz": [2, 20]
+}

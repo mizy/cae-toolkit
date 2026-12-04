@@ -1,6 +1,6 @@
 ---
 name: predict-vehicle-cd
-description: Estimate a vehicle drag coefficient (Cd) from an arbitrary 3D car mesh by automatically normalizing vehicle axes and units, rendering a standardized side-view depth map with an alpha silhouette mask, comparing those artifacts against a packaged reference vehicle library, and similarity-weighting reference Cd values. Use when Codex needs a fast geometry-similarity Cd estimate for VTP, VTK, STL, OBJ, GLB, or GLTF vehicle meshes, especially before running CFD or a learned model.
+description: Estimate a single vehicle drag coefficient (Cd) from a 3D mesh. Use the learned predictor with five complete depth/mask views and declared conditions, or the packaged geometry-similarity baseline for a mesh-only estimate.
 ---
 
 # Predict Vehicle Cd
@@ -8,9 +8,16 @@ description: Estimate a vehicle drag coefficient (Cd) from an arbitrary 3D car m
 For the verified vehicle/aircraft training membership and downloaded-only sources,
 read [the training data inventory](../cad-surface-mesher/docs/aerodynamic-training-datasets.md).
 
-Estimate Cd from a 3D vehicle mesh with the packaged side-view reference library. The predictor accepts raw vehicle meshes and first normalizes them to the project vehicle convention: length on `X`, width on `Y`, height on `Z`, top at `+Z`, front target `-X`, meters-scale dimensions, and ground at `z = 0`. Treat the result as a fast shape-similarity prior for triage, candidate ranking, or sanity checks before higher-fidelity CFD/model inference.
+Use the [learned Cd workflow](references/learning.md#commands) when a checkpoint
+supports the vehicle and its operating conditions. It renders five complete views
+from the supplied mesh and returns one mean Cd.
 
-## Quick Start
+## Geometry-similarity baseline
+
+The packaged side-view baseline first normalizes a raw vehicle mesh to length
+on `X`, width on `Y`, height on `Z`, top at `+Z`, front toward `-X`, dimensions
+in meters, and ground at `z = 0`. Use the shape-similarity estimate for triage,
+candidate ranking, or sanity checks before CFD or learned inference.
 
 From the repository root, run the standalone predictor from this skill directory:
 
@@ -82,24 +89,21 @@ query format, condition assumptions, self-reference exclusion and same-fold
 validation results. The first 26-car comparison has slightly worse average error
 than the legacy side matcher, so keep the legacy method available as the baseline.
 
-## Supervised five-view Cd/Cl learning
+## Supervised five-view Cd learning
 
 For training and deploying the depth-image CNN predictor, read
-`references/learning.md`. It covers five-view preparation, explicit geometry
-conventions, Cd-only or Cd/Cl regression, family-disjoint validation, and the
-`parameters` / `four` / `five` ablations. The existing similarity predictor remains
-a separate baseline; its mixed-condition reference labels are exploratory data,
-not matched-condition CFD truth. Install optional `requirements-learning.txt`.
+`references/learning.md`. It covers five-view preparation, explicit geometry and
+condition conventions, scalar Cd regression, family-disjoint validation, and the
+`parameters` / `four` / `five` ablations. Install optional
+`requirements-learning.txt`. Existing Cd/Cl checkpoints can supply Cd through
+the same prediction command.
 
 For public geometry/coefficient collection, read `references/public-datasets.md`.
 For selective DrivAerRim acquisition and complete-car reconstruction, read
 [the public-data expansion record](../cad-surface-mesher/docs/aerodynamic-data-expansion-20261109.md).
-For the early physics-only conditional flow experiments, read
-`references/physics-flow-prototype.md`. These are two-dimensional analytical
-verification cases, not vehicle-flow models or substitutes for CFD.
-For the real-vehicle 3D weak-supervision experiment using the frozen dataset,
-read `references/vehicle-flow-weak-supervision.md`. It records the proxy boundary
-and closure assumptions, integration checks, training and fixed-weight inference.
+
+## Coefficient research records
+
 For full-view detail pooling, optional condition-dependent view attention and the
 frozen-split comparison command, read `references/learning-cnn-design.md`.
 For the paired 32/128 per-view compression experiment with a shared Cd/Cl head,

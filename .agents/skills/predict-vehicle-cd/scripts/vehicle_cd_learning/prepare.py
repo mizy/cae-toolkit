@@ -56,7 +56,7 @@ def prepare(manifest: Path, output: Path, render_config: dict) -> Path:
         raise ValueError(f"Unsupported split_policy: {split_policy}")
     if output.exists():
         raise ValueError("Use a new output directory to avoid stale render caches")
-    target_names = source.get("target_names", TARGET_NAMES)
+    target_names = source.get("target_names", ["cd"])
     if target_names not in (["cd"], TARGET_NAMES):
         raise ValueError("Supported targets: [cd] or [cd, cl]")
     prepared = []

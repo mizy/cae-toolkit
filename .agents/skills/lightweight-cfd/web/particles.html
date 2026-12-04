@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+<title>颗粒轨迹 · 轻量 CFD</title>
+</head><body><main class="particle-page">
+<header><div><h1>颗粒轨迹</h1><p>在方柱上游释放一排小球，观察哪些随流排出，哪些撞壁沉积。</p></div><a href="./">返回求解器</a></header>
+<form id="setup"><div class="toolbar">
+<label>粒径 (μm)<input id="diameter" type="number" step="any" min="0" value="200" required></label>
+<label>颗粒密度 (kg/m³)<input id="density" type="number" step="any" min="0" value="2000" required></label>
+<button id="compute" type="submit" disabled>计算轨迹</button>
+<button id="save" type="button" disabled>导出运行与轨迹</button></div>
+<details class="case-editor"><summary>导入工况与释放位置</summary><div class="inputs">
+<label>流场运行或轨迹结果 JSON<input id="run-file" type="file" accept=".json,application/json"></label>
+<label>完整颗粒配置 JSON<input id="cloud-file" type="file" accept=".json,application/json"></label></div>
+<p>默认工况为 1 m/s 入口、464 个时间步，19 颗小球从静止释放，重力向下。导入轨迹结果可复算其中的流场和释放条件。单独导入颗粒配置会覆盖释放条件。</p>
+<a href="samples/particle-cloud.json" download>下载示例颗粒配置</a></details></form>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="output" hidden>
+<div class="metrics"><div>域内悬浮<strong id="suspended"></strong></div><div>下游排出<strong id="outlet"></strong></div><div>撞壁沉积<strong id="deposited"></strong></div><div>上游离开<strong id="upstream"></strong></div></div>
+<article><h2>轨迹投影 <small>x–y · m</small></h2>
+<canvas id="tracks" aria-label="颗粒轨迹与固体沿 z 方向的投影"></canvas>
+<div class="slice-control"><button id="animate" type="button">播放轨迹</button><label>时刻<input id="frame" type="range" min="0" step="1"></label>
+<output id="time" for="frame"></output></div>
+<p class="raster">青色为悬浮，蓝色为下游排出，橙色为沉积，紫色为上游离开。灰色显示固体在全部深度上的投影。</p></article>
+<p id="diagnostics"></p></section>
+<p>适用于低相对雷诺数的稀疏小球。流体阻力、重力和浮力驱动颗粒，碰到体素壁面即黏附。该模型忽略颗粒间碰撞和颗粒对流体的反作用。</p>
+</main><script type="module" src="particles.js"></script></body></html>

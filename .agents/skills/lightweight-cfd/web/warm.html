@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><title>速度初场对照 · 轻量 CFD</title></head>
+<body><main class="warm-page"><header><div><h1>速度初场对照</h1><p>给定风道与压差，用稳态样本估计交错面速度，再和静止起步的求解结果比较。</p></div><a href="steady.html">稳态求解</a></header>
+<form id="form"><div class="toolbar">
+<label>目标端面压差 (Pa)<input id="head" type="number" step="any" value="0.175" required></label>
+<label>初场方法<select id="method"><option value="scaled">按压差和黏度缩放</option><option value="reuse">直接复用</option><option value="linear">分段线性插值</option><option value="cubic">局部三次插值</option><option value="rbf">高斯径向基网络</option></select></label>
+<button id="run" type="submit" disabled>计算并对照</button><button id="cancel" type="button" disabled>停止</button></div>
+<details class="case-editor"><summary>目标风道与样本文件</summary><div class="inputs">
+<label>目标工况 JSON<input type="file" id="case" accept=".json,application/json"></label>
+<label>速度样本或样本数组 JSON<input type="file" id="sources" accept=".json,application/json" multiple></label></div>
+<p>示例样本来自同一风道的 5 个压差，覆盖 0.07–0.36 Pa。可在稳态求解页勾选“保留平面定压差流场样本”制作自己的样本。</p></details></form>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="preview" hidden><article><h2>估计的初始速度场 <small>中心速度模长 · m/s</small></h2><canvas id="field" aria-label="由初始流函数恢复的速度场"></canvas>
+<p id="legend" class="raster"></p></article></section>
+<section id="output" hidden><h2>相同稳态判据下的结果</h2><table class="comparison-table"><thead><tr><th>初始状态</th><th>停止状态</th><th>推进步数</th><th>总耗时 (ms)</th><th>出口流量 (L/s)</th><th>截面压差 (Pa)</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="result"></p><p id="audit" class="raster"></p>
+<div class="case-actions"><button id="save-cold" type="button">保存静止起步记录</button><button id="save-warm" type="button">保存热启动记录</button></div></section>
+</main><script type="module" src="warm.js"></script></body></html>

@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><title>轴向辐射声 · 轻量 CFD</title></head><body><main>
+<header><div><div class="kicker">低马赫数 / 载荷噪声</div><h1>轴向辐射声</h1><p>由固定三维实体的总阻力时序，估算均匀自由场中轴线接收点的紧致偶极声压。</p></div><a href="./">返回求解器</a></header>
+<form id="form"><div class="toolbar">
+<label>导入三维运行或声学记录 <input id="file" type="file" accept=".json,application/json"></label>
+<label>示例压力设置<select id="source-projection"><option value="resolved" selected>受力时序 · 2×10⁻⁶</option><option value="standard">原迭代 · 2×10⁻⁴</option></select></label>
+<label>轴向偏移 (m)<input id="offset" type="number" step="any" value="100" required></label>
+<label>声速 (m/s)<input id="sound-speed" type="number" min="0" step="any" value="343" required></label>
+<label>参考声压 (Pa)<input id="ref" type="number" min="0" step="any" value="0.00002" required></label>
+<label>声源起始步<input id="first" type="number" min="3" step="1" value="257" required></label>
+<label>样本数<select id="samples"><option>32</option><option>64</option><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option><option>4096</option></select></label>
+<label>频带下限 (Hz)<input id="low" type="number" min="0" step="any" value="2" required></label>
+<label>频带上限 (Hz)<input id="high" type="number" min="0" step="any" value="20" required></label>
+<button type="submit" id="analyze" disabled>计算接收点声压</button><button id="save" type="button" disabled>导出声学记录</button></div></form>
+<p id="source">示例在 1 m/s 入口的三维锥形体上计算受力。压力设置中的数值为每步单元体积不平衡上限。导入文件使用其记录的设置。</p><p role="status" id="status"></p>
+<section id="output" hidden><div class="metrics"><div>传播时延<strong id="delay"></strong></div><div>声压脉动 RMS<strong id="rms"></strong></div><div>无计权声压级<strong id="spl"></strong></div><div>谱峰频点<strong id="peak"></strong></div></div>
+<div class="fields"><article><h2>接收点声压 <small>Pa</small></h2><canvas id="wave" aria-label="接收点声压随到达时间变化"></canvas></article><article><h2>单边功率谱密度 <small>Pa²/Hz</small></h2><canvas id="spectrum" aria-label="Hann 窗声压功率谱"></canvas></article></div><p id="band-result"></p><p id="resolution"></p><p id="validity"></p><p id="load-quality"></p></section>
+<p>正向偏移沿下游。该估算把一个周期展长的合力当作单个紧致声源，忽略阵列干涉、风洞壁反射及体积声源。用于比较声学趋势前，还需核对载荷对网格、时间步和取样窗口的敏感性。</p>
+<section id="microphones"><h2>风洞麦克风验证 · FLOW-01</h2>
+<p>直径 6 mm 的圆柱，名义来流 25.8 m/s，接收半径 0.61 m。用 50° 和 130° 的同步实测声压推算平面偶极子的两个分量，预测其余八个方向。此处检验紧致声源的方向性；上方 CFD 载荷的绝对声级仍需轴向实验对照。</p>
+<label>对照麦克风 <select id="mic-angle" disabled></select></label>
+<p id="mic-status" role="status">正在读取一秒实测声压…</p>
+<div class="metrics"><div>实测频带声级<strong id="mic-level">—</strong></div><div>预测与实测声级差<strong id="mic-delta">—</strong></div><div>实测 / 预测谱峰<strong id="mic-peak">—</strong></div><div>带内波形相对误差<strong id="mic-error">—</strong></div></div>
+<div class="fields"><article><h2>同步声压 <small>Pa · 记录中段 20 ms</small></h2><canvas id="mic-wave" aria-label="实测与预测的同步声压"></canvas></article><article><h2>脱涡频带功率谱 <small>Pa²/Hz</small></h2><canvas id="mic-spectrum" aria-label="实测与预测的带内频谱"></canvas></article></div>
+<p>绿色为实测，橙色为预测。取原始记录首秒，抗混叠降采样到 6.4 kHz。频带 650–1050 Hz，Welch 谱采用 160 ms Hann 窗、50% 重叠，频率间隔 6.25 Hz。波形误差为同步压差信号与实测信号的带内 RMS 之比，未做相位对齐。</p>
+<p>数据由 Geyer 等提供，节选和降采样依 CC BY 4.0 发布。<a href="https://zenodo.org/records/19398265">实验原始数据</a> · <a href="https://doi.org/10.1051/aacus/2026068">测量布置</a> · <a href="https://creativecommons.org/licenses/by/4.0/">许可</a></p></section>
+</main><script type="module" src="acoustics.js"></script></body></html>

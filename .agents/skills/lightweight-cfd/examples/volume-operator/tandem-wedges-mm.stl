@@ -1,0 +1,114 @@
+solid tandem-wedges
+facet normal 0 0 0
+outer loop
+vertex 185 125 12
+vertex 220 215 12
+vertex 330 155 12
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 210 145 62
+vertex 307 165 62
+vertex 232 202 62
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 185 125 12
+vertex 330 155 12
+vertex 307 165 62
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 185 125 12
+vertex 307 165 62
+vertex 210 145 62
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 330 155 12
+vertex 220 215 12
+vertex 232 202 62
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 330 155 12
+vertex 232 202 62
+vertex 307 165 62
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 220 215 12
+vertex 185 125 12
+vertex 210 145 62
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 220 215 12
+vertex 210 145 62
+vertex 232 202 62
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 356 225 18
+vertex 454 282 18
+vertex 470 194 18
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 374 226 68
+vertex 451 210 68
+vertex 440 260 68
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 356 225 18
+vertex 470 194 18
+vertex 451 210 68
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 356 225 18
+vertex 451 210 68
+vertex 374 226 68
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 470 194 18
+vertex 454 282 18
+vertex 440 260 68
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 470 194 18
+vertex 440 260 68
+vertex 451 210 68
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 454 282 18
+vertex 356 225 18
+vertex 374 226 68
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 454 282 18
+vertex 374 226 68
+vertex 440 260 68
+endloop
+endfacet
+endsolid tandem-wedges

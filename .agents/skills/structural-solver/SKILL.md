@@ -148,6 +148,13 @@ Use measured effective values for the relevant printing process. The solid
 represents the material as a continuum. Layer failure and contact require
 their own models.
 
+For the local drawer joint benchmark archive, run `scripts/compare_measurements.py`
+with a tared force–displacement CSV and `--reference toolpath`. The command
+accepts `--benchmark-dir` to locate the generated archive, verifies the STEP and
+G-code provenance, and scores the recorded travel at the declared stations.
+The archive contains separate transverse, unpreloaded extraction, and
+displacement-held extraction trajectories. Use `--synthetic` for software checks.
+
 Use `--bearing 'cad-10: fx=6,fy=8'` for a verified full cylindrical STEP bore.
 The force is in N and perpendicular to the bore axis. The solver integrates
 radial pressure over the compressed half of the bore with a cosine profile.

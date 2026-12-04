@@ -1,0 +1,16 @@
+{
+  "format": "ai-cfd-mac-steady-v1",
+  "side": 6,
+  "source_sha256": "3241e40fbb98b2483f0536337c4bb9e72a0227969ede08a482f24326d531cdb1",
+  "encoder_sha256": "a3ced281cff579c9fa3ea1e593d0c73d39df16c1da953e0b4815384f1f8b053f",
+  "decoder_sha256": "61430c49f3af848c5cb22438db3f1def5dccdf3a01c798e8e8cdcba492655232",
+  "latent_dt": 0.5,
+  "reference_length": "domain_height",
+  "reference_speed": "inlet_speed",
+  "volume": [
+    "u/U",
+    "v/U",
+    "w/U",
+    "Cp"
+  ]
+}

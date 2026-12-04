@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "geometry": {
+    "type": "polygon",
+    "vertices_m": [[0.26, 0.13], [0.41, 0.16], [0.38, 0.22], [0.24, 0.19]]
+  },
+  "density_kg_m3": 1.15,
+  "kinematic_viscosity_m2_s": 0.0009,
+  "inlet_speed_m_s": 0.7,
+  "wall": "slip",
+  "inlet": "uniform",
+  "span": "plane",
+  "outlet_pressure_pa": 7.0,
+  "pressure": "learned"
+}

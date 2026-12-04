@@ -1,0 +1,24 @@
+{
+  "reference": "Independent FP64 MAC, sparse-direct pressure solve",
+  "case": "splitter-channel with a 0.01 m positive y displacement",
+  "x_m": 0.48,
+  "time_s": 4.0,
+  "source": "scripts/check_splitter.py",
+  "results": [
+    {
+      "cell_size_m": 0.01,
+      "time_step_s": 0.005,
+      "lower_forward_fraction": 0.7514993644613951
+    },
+    {
+      "cell_size_m": 0.005,
+      "time_step_s": 0.0025,
+      "lower_forward_fraction": 0.7601770458109093
+    },
+    {
+      "cell_size_m": 0.0025,
+      "time_step_s": 0.00125,
+      "lower_forward_fraction": 0.762485194201297
+    }
+  ]
+}

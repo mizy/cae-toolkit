@@ -1,0 +1,142 @@
+{
+  "solver_revision": "fnv1a64-6d80bbb47c5ac006",
+  "hardware": "Apple M2 Pro",
+  "vtk_version": "9.6.2",
+  "browser": "Headless Chrome 158, WebGPU",
+  "native_cpu_reference": {
+    "duct": {
+      "revision": "fnv1a64-6d80bbb47c5ac006",
+      "step": 96,
+      "fluid_cells": 30720,
+      "max_abs_div_s_inv": 0.0003954403925657453,
+      "net_outward_flow_m3_s": 2.6929377305684467e-08,
+      "integrated_divergence_minus_boundary_abs_m3_s": 0.0,
+      "independent_flow": {
+        "fluid_pressure_rms_pa": 3.0932489452532415e-06,
+        "positive_face_rms_m_s": [
+          1.2644058220678292e-06,
+          9.668751950084317e-07,
+          0.0
+        ]
+      }
+    },
+    "volume": {
+      "revision": "fnv1a64-6d80bbb47c5ac006",
+      "step": 64,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 0.021615822816993806,
+      "net_outward_flow_m3_s": -4.195332339614668e-07,
+      "integrated_divergence_minus_boundary_abs_m3_s": 5.293955920339377e-23,
+      "independent_flow": {
+        "fluid_pressure_rms_pa": 0.003352664016147506,
+        "positive_face_rms_m_s": [
+          1.7360497990430342e-05,
+          5.434132363411318e-06,
+          4.973705181905089e-06
+        ]
+      }
+    }
+  },
+  "browser_download_and_native_replay": {
+    "plane": {
+      "revision": "fnv1a64-6d80bbb47c5ac006",
+      "step": 128,
+      "fluid_cells": 29944,
+      "max_abs_div_s_inv": 0.01502335105143527,
+      "net_outward_flow_m3_s": -1.6455649593964957e-07,
+      "integrated_divergence_minus_boundary_abs_m3_s": 2.6469779601696886e-23,
+      "max_component_delta": {
+        "pressure_pa": 0,
+        "kinematic_pressure_m2_s2": 0,
+        "velocity_m_s": 0,
+        "divergence_s_inv": 0,
+        "solid_mask": 0,
+        "u_xface_m_s": 0,
+        "v_yface_m_s": 0,
+        "w_zface_m_s": 0
+      },
+      "ui_download_observed_ms": 39.55508299999997,
+      "export_call_wall_ms": [
+        5.5,
+        2.5999999940395355,
+        2.600000023841858,
+        2.5999999940395355,
+        2.699999988079071,
+        3,
+        2.300000011920929
+      ],
+      "file_bytes": 1545843
+    },
+    "volume": {
+      "revision": "fnv1a64-6d80bbb47c5ac006",
+      "step": 128,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 0.0013477773182994273,
+      "net_outward_flow_m3_s": -9.953975232512851e-09,
+      "integrated_divergence_minus_boundary_abs_m3_s": 0,
+      "max_component_delta": {
+        "pressure_pa": 1.996755599975586e-06,
+        "kinematic_pressure_m2_s2": 1.996755599975586e-06,
+        "velocity_m_s": 4.76837158203125e-07,
+        "divergence_s_inv": 4.461398930288851e-05,
+        "solid_mask": 0,
+        "temperature_k": 3.0517578125e-05,
+        "u_xface_m_s": 4.76837158203125e-07,
+        "v_yface_m_s": 2.5331974029541016e-07,
+        "w_zface_m_s": 2.6768248062580824e-07
+      },
+      "ui_download_observed_ms": 80.50437499999998,
+      "export_call_wall_ms": [
+        5.399999976158142,
+        4.100000023841858,
+        4,
+        6.0999999940395355,
+        3.7999999821186066,
+        3.7000000178813934,
+        3.5
+      ],
+      "file_bytes": 1711450
+    },
+    "phase": {
+      "revision": "fnv1a64-6d80bbb47c5ac006",
+      "step": 240,
+      "fluid_cells": 30176,
+      "max_abs_div_s_inv": 0,
+      "net_outward_flow_m3_s": 0,
+      "integrated_divergence_minus_boundary_abs_m3_s": 0,
+      "max_component_delta": {
+        "pressure_pa": 0,
+        "kinematic_pressure_m2_s2": 0,
+        "velocity_m_s": 0,
+        "divergence_s_inv": 0,
+        "solid_mask": 0,
+        "temperature_k": 0,
+        "liquid_fraction": 1.043081283569336e-07,
+        "u_xface_m_s": 0,
+        "v_yface_m_s": 0,
+        "w_zface_m_s": 0
+      },
+      "ui_download_observed_ms": 82.08287500000006,
+      "export_call_wall_ms": [
+        4.4000000059604645,
+        3.7999999821186066,
+        3.5,
+        3.5999999940395355,
+        3.9000000059604645,
+        3.9000000059604645,
+        3.4000000059604645
+      ],
+      "file_bytes": 1875287
+    }
+  },
+  "initial_phase": {
+    "verified": true,
+    "step": 0,
+    "temperature_k": 299,
+    "initial_material_fraction": 0
+  },
+  "live_ui": {
+    "resumed_after_live_step": 8,
+    "initial_bytes": 1873930
+  }
+}

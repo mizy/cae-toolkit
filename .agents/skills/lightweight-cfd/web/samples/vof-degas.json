@@ -1,0 +1,68 @@
+{
+  "physics": "vof",
+  "grid": [
+    48,
+    36,
+    20
+  ],
+  "size_m": [
+    0.32,
+    0.24,
+    0.14
+  ],
+  "dt_s": 0.00025,
+  "water_density": 1000.0,
+  "air_density": 1.2,
+  "water_viscosity_pa_s": 0.001,
+  "air_viscosity_pa_s": 1.8e-05,
+  "gravity_y": -9.81,
+  "water_box_m": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      0.32,
+      0.185,
+      0.14
+    ]
+  ],
+  "obstacle_m": null,
+  "periodic_xz": false,
+  "initial_velocity": [
+    0,
+    0,
+    0
+  ],
+  "max_div_dt": 1e-05,
+  "entrainment": {
+    "monitor_height_m": 0.15,
+    "air_pockets": [
+      {
+        "center_m": [
+          0.09,
+          0.055,
+          0.064
+        ],
+        "radius_m": 0.031
+      },
+      {
+        "center_m": [
+          0.16,
+          0.1,
+          0.079
+        ],
+        "radius_m": 0.028
+      },
+      {
+        "center_m": [
+          0.223,
+          0.062,
+          0.072
+        ],
+        "radius_m": 0.03
+      }
+    ]
+  }
+}

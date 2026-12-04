@@ -1,0 +1,495 @@
+{
+  "revision": "fnv1a64-32d6a9448b7045ad",
+  "machine": "Apple M2 Pro",
+  "wasm_sha256": "ed6ae0b67d319b2a152677f69c895a49839efbb9c20ef9ac370001f244cac4cc",
+  "browser_webgpu": [
+    "三维锥形实体 · 96 × 40 × 8 格 · 每批 8 步",
+    "Wasm 初始化及 STL 读取 6.1 ms",
+    "首轮含体素化和设备初始化：96 步 152.5 ms，480 步 345.9 ms",
+    "五轮中位：体素化 0.1 ms，初始化完成 3.9 ms，96 步 88.3 ms，480 步 277.9 ms",
+    "末步总阻力 0.0069228 N · 全程最大散度 0.07939 s⁻¹"
+  ],
+  "benchmark_steps": 480,
+  "batch": 8,
+  "native_result": {
+    "active_depth": 8,
+    "batches": [
+      {
+        "count": 8,
+        "repeats": 12
+      }
+    ],
+    "case": {
+      "cell_size_m": 0.009999999776482582,
+      "density_kg_m3": 1.0,
+      "geometry": {
+        "solid_runs": [
+          [
+            5300,
+            14
+          ],
+          [
+            5396,
+            14
+          ],
+          [
+            5492,
+            14
+          ],
+          [
+            5588,
+            14
+          ],
+          [
+            5684,
+            14
+          ],
+          [
+            5780,
+            14
+          ],
+          [
+            5876,
+            14
+          ],
+          [
+            5972,
+            14
+          ],
+          [
+            6068,
+            14
+          ],
+          [
+            6164,
+            14
+          ],
+          [
+            9141,
+            12
+          ],
+          [
+            9237,
+            12
+          ],
+          [
+            9333,
+            12
+          ],
+          [
+            9429,
+            12
+          ],
+          [
+            9525,
+            12
+          ],
+          [
+            9621,
+            12
+          ],
+          [
+            9717,
+            12
+          ],
+          [
+            9813,
+            12
+          ],
+          [
+            9909,
+            12
+          ],
+          [
+            10005,
+            12
+          ],
+          [
+            13077,
+            12
+          ],
+          [
+            13173,
+            12
+          ],
+          [
+            13269,
+            12
+          ],
+          [
+            13365,
+            12
+          ],
+          [
+            13461,
+            12
+          ],
+          [
+            13557,
+            12
+          ],
+          [
+            13653,
+            12
+          ],
+          [
+            13749,
+            12
+          ],
+          [
+            16918,
+            10
+          ],
+          [
+            17014,
+            10
+          ],
+          [
+            17110,
+            10
+          ],
+          [
+            17206,
+            10
+          ],
+          [
+            17302,
+            10
+          ],
+          [
+            17398,
+            10
+          ],
+          [
+            17494,
+            10
+          ],
+          [
+            17590,
+            10
+          ],
+          [
+            20854,
+            10
+          ],
+          [
+            20950,
+            10
+          ],
+          [
+            21046,
+            10
+          ],
+          [
+            21142,
+            10
+          ],
+          [
+            21238,
+            10
+          ],
+          [
+            21334,
+            10
+          ],
+          [
+            24695,
+            8
+          ],
+          [
+            24791,
+            8
+          ],
+          [
+            24887,
+            8
+          ],
+          [
+            24983,
+            8
+          ],
+          [
+            25079,
+            8
+          ],
+          [
+            25175,
+            8
+          ]
+        ],
+        "type": "voxel_body"
+      },
+      "inlet": "uniform",
+      "inlet_speed_m_s": 1.0,
+      "kinematic_viscosity_m2_s": 0.0007999999797903001,
+      "outlet_pressure_pa": 0.0,
+      "pressure": "learned",
+      "source_mesh": {
+        "bounds_m": [
+          [
+            0.20000000949949023,
+            0.1500000071246177,
+            0.014000000664964318
+          ],
+          [
+            0.34000001614913344,
+            0.2500000118743628,
+            0.06600000313483179
+          ]
+        ],
+        "cell_size_m": 0.009999999776482582,
+        "mesh_volume_m3": 0.0004680000666864248,
+        "original_bounds_m": [
+          [
+            0.20000000949949023,
+            0.1500000071246177,
+            0.014000000664964318
+          ],
+          [
+            0.34000001614913344,
+            0.2500000118743628,
+            0.06600000313483179
+          ]
+        ],
+        "raster_fnv1a64": "fnv1a64-0ace34178d451335",
+        "scale_to_m": 0.0010000000474974513,
+        "source_fnv1a64": "fnv1a64-1390c0395ab12edb",
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "triangle_count": 12
+      },
+      "span": "full",
+      "time_step_s": 0.0024999999441206455,
+      "version": 1,
+      "wall": "slip"
+    },
+    "changes": [],
+    "device": "Metal · Apple M2 Pro",
+    "domain_size_m": [
+      0.9599999785423279,
+      0.3999999761581421,
+      0.07999999821186066
+    ],
+    "dt_s": 0.0024999999441206455,
+    "final": {
+      "drag_n": 0.007303409413172091,
+      "drag_n_per_m": 0.0912926197052002,
+      "fine_sweeps": 18.0,
+      "inlet_speed_m_s": 1.0,
+      "max_divergence_per_s": 0.002193450927734375,
+      "pressure_max_pa": 0.7560272216796875,
+      "pressure_min_pa": -0.6045292019844055,
+      "time_s": 0.23999999463558197,
+      "velocity_max_m_s": 1.4093176126480103
+    },
+    "final_flow": {
+      "inlet_flow_m2_s": 0.3999997675418854,
+      "inlet_flow_m3_s": 0.03199998068809551,
+      "outlet_flow_m2_s": 0.3999996483325958,
+      "outlet_flow_m3_s": 0.03199997115135256,
+      "pressure_drop_pa": 0.24787621200084686
+    },
+    "format": "lightweight-cfd-run-v1",
+    "grid_cells": [
+      96,
+      40,
+      8
+    ],
+    "peak_divergence_per_s": 0.07938891649246216,
+    "pressure_paths": [
+      {
+        "path": "numerical-iterative",
+        "step": 1
+      }
+    ],
+    "projection_acceptance": {
+      "comparison": "less_than_or_equal",
+      "max_fractional_volume_imbalance_per_step": 0.00019999999494757503,
+      "metric": "max_abs_discrete_velocity_divergence",
+      "tolerance_per_s": 0.07999999821186066
+    },
+    "raster": {
+      "cell_count_basis": "full_volume",
+      "fluid_cells": 30176,
+      "input_volume_m3": 0.0004680000666864248,
+      "raster_volume_m3": 0.0005439999635219582,
+      "solid_cells": 544,
+      "volume_error_fraction": 0.16239291881651746
+    },
+    "solver_revision": "fnv1a64-32d6a9448b7045ad",
+    "span_length_m": 0.07999999821186066,
+    "steps": 96
+  },
+  "reference_same_grid": [
+    {
+      "step": 1,
+      "drag_n_per_m": 0.07748301185634379,
+      "pressure_min_pa": 0.06666542595518223,
+      "pressure_max_pa": 6.594336093185979,
+      "velocity_max_m_s": 0.026492807619622052,
+      "pressure_drop_pa": 6.521358130850752,
+      "inlet_flow_m2_s": 0.006666666666666666,
+      "outlet_flow_m2_s": 0.006666666666666649,
+      "max_spanwise_velocity_m_s": 0.009526280429269285,
+      "max_divergence_s_inv": 1.2434497875801753e-12
+    },
+    {
+      "step": 16,
+      "drag_n_per_m": 0.10892910695302097,
+      "pressure_min_pa": 0.06666499494291313,
+      "pressure_max_pa": 6.6778448023698225,
+      "velocity_max_m_s": 0.3812060392136033,
+      "pressure_drop_pa": 6.600905220992322,
+      "inlet_flow_m2_s": 0.10666666666666666,
+      "outlet_flow_m2_s": 0.10666666666666665,
+      "max_spanwise_velocity_m_s": 0.1384404561994162,
+      "max_divergence_s_inv": 2.3202411563135886e-12
+    },
+    {
+      "step": 60,
+      "drag_n_per_m": 0.1842003424935217,
+      "pressure_min_pa": 0.06666433919481121,
+      "pressure_max_pa": 6.891266386239209,
+      "velocity_max_m_s": 1.3934608678806366,
+      "pressure_drop_pa": 6.792620023848485,
+      "inlet_flow_m2_s": 0.4,
+      "outlet_flow_m2_s": 0.4,
+      "max_spanwise_velocity_m_s": 0.4683102984849108,
+      "max_divergence_s_inv": 1.9158502909122355e-12
+    },
+    {
+      "step": 96,
+      "drag_n_per_m": 0.09129192790120247,
+      "pressure_min_pa": -0.6045318728401003,
+      "pressure_max_pa": 0.7560302651670696,
+      "velocity_max_m_s": 1.409313738475151,
+      "pressure_drop_pa": 0.2478717480476047,
+      "inlet_flow_m2_s": 0.4,
+      "outlet_flow_m2_s": 0.4,
+      "max_spanwise_velocity_m_s": 0.4344954227516288,
+      "max_divergence_s_inv": 1.124100812432971e-13
+    }
+  ],
+  "refined_taper": [
+    {
+      "step": 32,
+      "time_s": 0.04,
+      "grid": [
+        192,
+        80,
+        16
+      ],
+      "solid_cells": 3600,
+      "body_raster_volume_m3": 0.0004500000000000001,
+      "drag_n_per_m": 0.0934651839809643,
+      "pressure_min_pa": 0.03333261228313231,
+      "pressure_max_pa": 6.6407407697297565,
+      "velocity_max_m_s": 0.3938103594342618,
+      "pressure_drop_pa": 6.5985311922315075,
+      "inlet_flow_m2_s": 0.10666666666666666,
+      "outlet_flow_m2_s": 0.10666666666666672,
+      "max_spanwise_velocity_m_s": 0.1587788514920801,
+      "max_divergence_s_inv": 4.632239036794772e-10
+    },
+    {
+      "step": 192,
+      "time_s": 0.24,
+      "grid": [
+        192,
+        80,
+        16
+      ],
+      "solid_cells": 3600,
+      "body_raster_volume_m3": 0.0004500000000000001,
+      "drag_n_per_m": 0.07683401122533215,
+      "pressure_min_pa": -0.6129534888343467,
+      "pressure_max_pa": 0.7486517582556951,
+      "velocity_max_m_s": 1.35937314780385,
+      "pressure_drop_pa": 0.20448475719666553,
+      "inlet_flow_m2_s": 0.4,
+      "outlet_flow_m2_s": 0.4,
+      "max_spanwise_velocity_m_s": 0.5175502302323396,
+      "max_divergence_s_inv": 2.085961264830516e-09
+    }
+  ],
+  "coarse_taper": [
+    {
+      "step": 16,
+      "time_s": 0.04,
+      "grid": [
+        96,
+        40,
+        8
+      ],
+      "solid_cells": 544,
+      "body_raster_volume_m3": 0.0005440000000000001,
+      "drag_n_per_m": 0.10892910695302097,
+      "pressure_min_pa": 0.06666499494291313,
+      "pressure_max_pa": 6.6778448023698225,
+      "velocity_max_m_s": 0.3812060392136033,
+      "pressure_drop_pa": 6.600905220992322,
+      "inlet_flow_m2_s": 0.10666666666666666,
+      "outlet_flow_m2_s": 0.10666666666666665,
+      "max_spanwise_velocity_m_s": 0.1384404561994162,
+      "max_divergence_s_inv": 2.3202411563135886e-12
+    },
+    {
+      "step": 96,
+      "time_s": 0.24,
+      "grid": [
+        96,
+        40,
+        8
+      ],
+      "solid_cells": 544,
+      "body_raster_volume_m3": 0.0005440000000000001,
+      "drag_n_per_m": 0.09129192790120247,
+      "pressure_min_pa": -0.6045318728401003,
+      "pressure_max_pa": 0.7560302651670696,
+      "velocity_max_m_s": 1.409313738475151,
+      "pressure_drop_pa": 0.2478717480476047,
+      "inlet_flow_m2_s": 0.4,
+      "outlet_flow_m2_s": 0.4,
+      "max_spanwise_velocity_m_s": 0.4344954227516288,
+      "max_divergence_s_inv": 1.124100812432971e-13
+    }
+  ],
+  "round_trip": {
+    "solver_revision": "fnv1a64-32d6a9448b7045ad",
+    "native": "Metal · Apple M2 Pro",
+    "browser": "BrowserWebGpu · GPU",
+    "steps": 128,
+    "browser_drag": 0.06635387241840363,
+    "native_drag": 0.06635387986898422,
+    "browser_pressure_drop": 0.17876702547073364,
+    "native_pressure_drop": 0.1787673830986023
+  },
+  "volume_comparison_reference": {
+    "a": {
+      "nx": 96,
+      "ny": 40,
+      "nz": 8,
+      "dt_s": 0.0025,
+      "time_s": 0.05,
+      "mean_drag_n_per_m": 0.10974996902013824,
+      "mean_drag_n": 0.00877999752161106,
+      "pressure_drop_pa": 6.618550846340668,
+      "elapsed_s": 2.180036125006154
+    },
+    "b": {
+      "nx": 96,
+      "ny": 40,
+      "nz": 8,
+      "dt_s": 0.0025,
+      "time_s": 0.05,
+      "mean_drag_n_per_m": 0.11008821465702476,
+      "mean_drag_n": 0.00880705717256198,
+      "pressure_drop_pa": 6.6197603446299365,
+      "elapsed_s": 2.060344208002789
+    },
+    "delta_mean_drag_n_per_m": 0.00033824563688651665
+  }
+}

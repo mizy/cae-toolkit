@@ -1,0 +1,896 @@
+{
+  "date": "2026-12-04",
+  "hardware": "Apple M2 Pro 16-core GPU, 32 GiB unified memory",
+  "chrome": "158.0.8127.108",
+  "adapter": {
+    "vendor": "apple",
+    "architecture": "metal-3",
+    "device": "",
+    "description": "",
+    "isFallbackAdapter": false
+  },
+  "policy": {
+    "sampleS": 0.2,
+    "streak": 5,
+    "minS": 1.3,
+    "maxS": 40,
+    "velocity": 0.002,
+    "pressure": 0.0025,
+    "drop": 0.0025,
+    "share": 0.001,
+    "volumeError": 0.005,
+    "massImbalance": 0.005,
+    "accuracyDrop": 0.05,
+    "accuracyShare": 0.015
+  },
+  "sources": {
+    "/study.mjs": "c8a7f6617247db02f22e950d2ee2d71dad8e0f510b591b76890d17dbe212e435",
+    "/case.mjs": "fd3ad16dd6de46fd83d43ced86c80435578a32a8f1f2f5ddf3183c413823dd33",
+    "/lbm.mjs": "6b5c1bb01481f85b781559ca8f944ea8c1b67d83934962a15340944903bbcd2b",
+    "/pressure-profile.mjs": "49175b003071150f76e0af07347ba2b9e03943ed6aa243ef1dc47fe5e6d90717",
+    "/pkg/lightweight_cfd.js": "863905ed338b55dea16d19c298aff504be06fe9b197357f53b013ffe7a1df4ef",
+    "/pkg/lightweight_cfd_bg.wasm": "900ecb54f1e2cc2398f9263437ef3010619865c7c00b23bed0ca0cdcbd281d41"
+  },
+  "reference": [
+    {
+      "grid": [
+        192,
+        80,
+        16
+      ],
+      "steps": 12800,
+      "time_s": 15.999999642372131,
+      "revision": "fnv1a64-8ad11059993ff8e1",
+      "dp": 0.05133447103322446,
+      "share": 0.6443061918909857,
+      "stations": [
+        {
+          "q": 0.0006399999549106007,
+          "lower": 0.00039244364036440817,
+          "p": 0.0519487770012347,
+          "mac_face_q": 0.0006399999550590302,
+          "mac_face_lower": 0.0003925132359348834
+        },
+        {
+          "q": 0.0006399999045507899,
+          "lower": 0.0004123559013117138,
+          "p": 0.025533234558275178,
+          "mac_face_q": 0.0006399999001633877,
+          "mac_face_lower": 0.00041235589726191596
+        },
+        {
+          "q": 0.000640003510832454,
+          "lower": 0.0004105932165644131,
+          "p": 0.0006143059680102425,
+          "mac_face_q": 0.0006400036709660876,
+          "mac_face_lower": 0.0004106248410441978
+        }
+      ],
+      "max_w": 0.005087643396109343,
+      "conservation": {
+        "fluid_cells": 172672,
+        "max_abs_div_s_inv": 0.0001732500645701269,
+        "net_outward_flow_m3_s": -8.150830034873455e-09,
+        "integrated_divergence_minus_boundary_abs_m3_s": 1.6278914455043585e-21
+      }
+    },
+    {
+      "grid": [
+        192,
+        80,
+        16
+      ],
+      "steps": 19200,
+      "time_s": 23.999999463558197,
+      "revision": "fnv1a64-8ad11059993ff8e1",
+      "dp": 0.05133502687099423,
+      "share": 0.6443062269572386,
+      "stations": [
+        {
+          "q": 0.0006399999547679919,
+          "lower": 0.0003924436323724967,
+          "p": 0.05194475400639931,
+          "mac_face_q": 0.000639999954465312,
+          "mac_face_lower": 0.0003925132287986245
+        },
+        {
+          "q": 0.0006399999746168034,
+          "lower": 0.00041235596889808106,
+          "p": 0.02552919196508204,
+          "mac_face_q": 0.0006399999776275946,
+          "mac_face_lower": 0.0004123559720252875
+        },
+        {
+          "q": 0.0006399977675482921,
+          "lower": 0.00041058967679664016,
+          "p": 0.0006097271354050804,
+          "mac_face_q": 0.0006399976672943318,
+          "mac_face_lower": 0.0004106211437985156
+        }
+      ],
+      "max_w": 0.00508764386177063,
+      "conservation": {
+        "fluid_cells": 172672,
+        "max_abs_div_s_inv": 0.00010625733988162025,
+        "net_outward_flow_m3_s": 5.001474122914121e-09,
+        "integrated_divergence_minus_boundary_abs_m3_s": 1.7552772598375247e-21
+      }
+    }
+  ],
+  "independent_fp64": [
+    {
+      "step": 760,
+      "dp": 0.050126680861431044,
+      "share": 0.6457635130975813
+    },
+    {
+      "step": 1600,
+      "dp": 0.05011985335565969,
+      "share": 0.6460704784028642
+    }
+  ],
+  "results": {
+    "MAC": {
+      "steps": 760,
+      "dt_s": 0.005,
+      "stop_time_s": 3.8000000000000003,
+      "median_ms": 445.85000002384186,
+      "min_ms": 439.80000001192093,
+      "max_ms": 474.5999999642372,
+      "all_ms": [
+        449.19999998807907,
+        474.5999999642372,
+        447.80000001192093,
+        439.80000001192093,
+        442.2999999523163,
+        443.9000000357628,
+        449,
+        442.89999997615814
+      ],
+      "median_advance_ms": 412.2999999821186,
+      "median_field_and_gate_ms": 29.549999952316284,
+      "dp_pa": 0.050126216997870336,
+      "dp_error_percent": -2.3547467427291857,
+      "lower_share_percent": 64.57635289071789,
+      "lower_share_error_pp": 0.1457301949940315,
+      "flow_target_error_percent": 6.919071915412189e-06,
+      "section_mass_spread_percent": 1.3305907397897837e-05,
+      "max_w_m_s": 0.004476705566048622,
+      "max_relative_density_change": 0,
+      "buffer_working_set_bytes": 2723840,
+      "buffers": {
+        "setup": [
+          {
+            "label": "MAC face velocities",
+            "bytes": 491520
+          },
+          {
+            "label": "batch recovery point",
+            "bytes": 737312
+          },
+          {
+            "label": "predicted face velocities",
+            "bytes": 491520
+          },
+          {
+            "label": "kinematic pressure",
+            "bytes": 122880
+          },
+          {
+            "label": "Poisson RHS",
+            "bytes": 122880
+          },
+          {
+            "label": "slice and surface traction",
+            "bytes": 122912
+          },
+          {
+            "label": "flow conditions",
+            "bytes": 16
+          },
+          {
+            "label": "per-step flow conditions",
+            "bytes": 512
+          },
+          {
+            "label": "divergence and face speed bounds",
+            "bytes": 16
+          },
+          {
+            "label": "pressure operator workspace",
+            "bytes": 480
+          },
+          {
+            "label": "pressure response tables",
+            "bytes": 14400
+          },
+          {
+            "label": "display readback",
+            "bytes": 1152
+          },
+          {
+            "label": "solid mask packed by cell",
+            "bytes": 3840
+          }
+        ],
+        "snapshot": [
+          {
+            "label": "accepted field export",
+            "bytes": 614400
+          }
+        ]
+      },
+      "last_check": {
+        "step": 760,
+        "time": 3.8000000000000003,
+        "dp": 0.050126216997870336,
+        "share": 0.6457635289071789,
+        "volumeError": 6.91907191541219e-08,
+        "massImbalance": 1.3305907397897837e-07,
+        "delta": {
+          "velocity": 0.0005043064802710067,
+          "pressure": 3.134742870589353e-05,
+          "drop": 4.843280102643116e-05,
+          "share": 0.0001160963724632369
+        },
+        "streak": 5,
+        "accurate": true
+      }
+    },
+    "LBM": {
+      "steps": 7360,
+      "dt_s": 0.00125,
+      "stop_time_s": 9.200000000000001,
+      "median_ms": 339.69999998807907,
+      "min_ms": 332.19999998807907,
+      "max_ms": 348.2999999523163,
+      "all_ms": [
+        348.2999999523163,
+        338.69999998807907,
+        342.5999999642372,
+        340.69999998807907,
+        337.69999998807907,
+        336.39999997615814,
+        332.19999998807907,
+        342.19999998807907
+      ],
+      "median_advance_ms": 285.54999992251396,
+      "median_field_and_gate_ms": 50.85000005364418,
+      "dp_pa": 0.052462627949599175,
+      "dp_error_percent": 2.1965530113359666,
+      "lower_share_percent": 64.37100838460097,
+      "lower_share_error_pp": -0.05961431112289084,
+      "flow_target_error_percent": 0.24432452701150797,
+      "section_mass_spread_percent": 0.007257726679741488,
+      "max_w_m_s": 0.003903120756149292,
+      "max_relative_density_change": 0.003547549364157021,
+      "buffer_working_set_bytes": 5837056,
+      "buffers": {
+        "setup": [
+          {
+            "label": "populations 0",
+            "bytes": 2334720
+          },
+          {
+            "label": "populations 1",
+            "bytes": 2334720
+          },
+          {
+            "label": "voxel mask",
+            "bytes": 122880
+          },
+          {
+            "label": "volume field",
+            "bytes": 491520
+          },
+          {
+            "label": "volume readback",
+            "bytes": 491520
+          },
+          {
+            "label": "inlet ramp",
+            "bytes": 61696
+          }
+        ],
+        "snapshot": []
+      },
+      "last_check": {
+        "step": 7360,
+        "time": 9.200000000000001,
+        "dp": 0.052462627949599175,
+        "share": 0.6437100838460097,
+        "volumeError": 0.0024432452701150797,
+        "massImbalance": 7.257726679741488e-05,
+        "delta": {
+          "velocity": 0.00027249629453528137,
+          "pressure": 0.0006979421377953089,
+          "drop": 0.0009525911269877839,
+          "share": 1.740210434408862e-05
+        },
+        "streak": 5,
+        "accurate": true
+      }
+    },
+    "mac-longer-step": {
+      "steps": 532,
+      "dt_s": 0.0071428571428571435,
+      "stop_time_s": 3.8000000000000003,
+      "median_ms": 274.30000001192093,
+      "min_ms": 269.69999998807907,
+      "max_ms": 278.19999998807907,
+      "all_ms": [
+        276.69999998807907,
+        272.9000000357628,
+        269.7000000476837,
+        270.30000001192093,
+        269.69999998807907,
+        275.69999998807907,
+        278.19999998807907,
+        275.9000000357628
+      ],
+      "median_advance_ms": 243.89999997615814,
+      "median_field_and_gate_ms": 26.399999916553497,
+      "dp_pa": 0.05012707151903459,
+      "dp_error_percent": -2.353082146027219,
+      "lower_share_percent": 64.57659753490039,
+      "lower_share_error_pp": 0.14597483917653253,
+      "flow_target_error_percent": 3.082677726418126e-05,
+      "section_mass_spread_percent": 1.7286765856933895e-05,
+      "max_w_m_s": 0.004476722329854965,
+      "max_relative_density_change": 0,
+      "buffer_working_set_bytes": 2723840,
+      "buffers": {
+        "setup": [
+          {
+            "label": "MAC face velocities",
+            "bytes": 491520
+          },
+          {
+            "label": "batch recovery point",
+            "bytes": 737312
+          },
+          {
+            "label": "predicted face velocities",
+            "bytes": 491520
+          },
+          {
+            "label": "kinematic pressure",
+            "bytes": 122880
+          },
+          {
+            "label": "Poisson RHS",
+            "bytes": 122880
+          },
+          {
+            "label": "slice and surface traction",
+            "bytes": 122912
+          },
+          {
+            "label": "flow conditions",
+            "bytes": 16
+          },
+          {
+            "label": "per-step flow conditions",
+            "bytes": 512
+          },
+          {
+            "label": "divergence and face speed bounds",
+            "bytes": 16
+          },
+          {
+            "label": "pressure operator workspace",
+            "bytes": 480
+          },
+          {
+            "label": "pressure response tables",
+            "bytes": 14400
+          },
+          {
+            "label": "display readback",
+            "bytes": 1152
+          },
+          {
+            "label": "solid mask packed by cell",
+            "bytes": 3840
+          }
+        ],
+        "snapshot": [
+          {
+            "label": "accepted field export",
+            "bytes": 614400
+          }
+        ]
+      },
+      "last_check": {
+        "step": 532,
+        "time": 3.8000000000000003,
+        "dp": 0.05012707151903459,
+        "share": 0.6457659753490039,
+        "volumeError": 3.082677726418126e-07,
+        "massImbalance": 1.7286765856933895e-07,
+        "delta": {
+          "velocity": 0.0005022635402437679,
+          "pressure": 3.563110181580619e-05,
+          "drop": 5.097007742013486e-05,
+          "share": 0.00011539869717036577
+        },
+        "streak": 5,
+        "accurate": true
+      }
+    },
+    "lbm-mid-step": {
+      "steps": 5880,
+      "dt_s": 0.0016666666666666668,
+      "stop_time_s": 9.8,
+      "median_ms": 285.2499999701977,
+      "min_ms": 281.5,
+      "max_ms": 287.0999999642372,
+      "all_ms": [
+        286.30000001192093,
+        285.5,
+        285.0999999642372,
+        282.2999999523163,
+        284.5,
+        281.5,
+        287.0999999642372,
+        285.39999997615814
+      ],
+      "median_advance_ms": 237.70000007748604,
+      "median_field_and_gate_ms": 44.79999998211861,
+      "dp_pa": 0.05248020500141609,
+      "dp_error_percent": 2.2307928917612463,
+      "lower_share_percent": 64.39339710877252,
+      "lower_share_error_pp": -0.03722558695133937,
+      "flow_target_error_percent": 0.45194013400766675,
+      "section_mass_spread_percent": 0.0007875314129495651,
+      "max_w_m_s": 0.004098275676369667,
+      "max_relative_density_change": 0.006091707696517308,
+      "buffer_working_set_bytes": 5821696,
+      "buffers": {
+        "setup": [
+          {
+            "label": "populations 0",
+            "bytes": 2334720
+          },
+          {
+            "label": "populations 1",
+            "bytes": 2334720
+          },
+          {
+            "label": "voxel mask",
+            "bytes": 122880
+          },
+          {
+            "label": "volume field",
+            "bytes": 491520
+          },
+          {
+            "label": "volume readback",
+            "bytes": 491520
+          },
+          {
+            "label": "inlet ramp",
+            "bytes": 46336
+          }
+        ],
+        "snapshot": []
+      },
+      "last_check": {
+        "step": 5880,
+        "time": 9.8,
+        "dp": 0.05248020500141609,
+        "share": 0.6439339710877252,
+        "volumeError": 0.0045194013400766675,
+        "massImbalance": 7.875314129495651e-06,
+        "delta": {
+          "velocity": 0.0003997419437966174,
+          "pressure": 0.00025889236441900565,
+          "drop": 0.0003745575816837708,
+          "share": 2.194274754696579e-05
+        },
+        "streak": 5,
+        "accurate": true
+      }
+    },
+    "neighbour": {
+      "steps": 3480,
+      "dt_s": 0.0016666666666666668,
+      "stop_time_s": 5.800000000000001,
+      "median_ms": 166.0999999642372,
+      "min_ms": 165.9000000357628,
+      "max_ms": 168.39999997615814,
+      "all_ms": [
+        166.0999999642372,
+        168.39999997615814,
+        165.9000000357628
+      ],
+      "median_advance_ms": 140.29999995231628,
+      "median_field_and_gate_ms": 25.600000023841858,
+      "dp_pa": 0.05249329314292499,
+      "dp_error_percent": 2.2562884302008923,
+      "lower_share_percent": 64.39151896166518,
+      "lower_share_error_pp": -0.0391037340586764,
+      "flow_target_error_percent": 0.48142987670876103,
+      "section_mass_spread_percent": 0.02364962525893034,
+      "max_w_m_s": 0.004098986741155386,
+      "max_relative_density_change": 0.006092818453907967,
+      "buffer_working_set_bytes": 5821696,
+      "buffers": {
+        "setup": [
+          {
+            "label": "populations 0",
+            "bytes": 2334720
+          },
+          {
+            "label": "populations 1",
+            "bytes": 2334720
+          },
+          {
+            "label": "voxel mask",
+            "bytes": 122880
+          },
+          {
+            "label": "volume field",
+            "bytes": 491520
+          },
+          {
+            "label": "volume readback",
+            "bytes": 491520
+          },
+          {
+            "label": "inlet ramp",
+            "bytes": 46336
+          }
+        ],
+        "snapshot": []
+      },
+      "last_check": {
+        "step": 3480,
+        "time": 5.800000000000001,
+        "dp": 0.05249329314292499,
+        "share": 0.6439151896166518,
+        "volumeError": 0.00481429876708761,
+        "massImbalance": 0.0002364962525893034,
+        "delta": {
+          "velocity": 0.0005693854267286977,
+          "pressure": 0.00014212267055149837,
+          "drop": 8.485440505894905e-05,
+          "share": 2.5113614392835437e-05
+        },
+        "streak": 5,
+        "accurate": true
+      },
+      "prior_case_median_ms": 288.5
+    },
+    "scaled-neighbour": {
+      "steps": 840,
+      "dt_s": 0.0016666666666666668,
+      "stop_time_s": 1.4000000000000001,
+      "median_ms": 40.90000003576279,
+      "min_ms": 40.5,
+      "max_ms": 44.5,
+      "all_ms": [
+        44.5,
+        40.90000003576279,
+        40.5
+      ],
+      "median_advance_ms": 33.09999996423721,
+      "median_field_and_gate_ms": 6.400000035762787,
+      "dp_pa": 0.05246404838264901,
+      "dp_error_percent": 2.199319997420157,
+      "lower_share_percent": 64.39524844411376,
+      "lower_share_error_pp": -0.03537425161009855,
+      "flow_target_error_percent": 0.44900531465832394,
+      "section_mass_spread_percent": 0.001242808855367273,
+      "max_w_m_s": 0.00409817136824131,
+      "max_relative_density_change": 0.006090163563688596,
+      "buffer_working_set_bytes": 5821696,
+      "buffers": {
+        "setup": [
+          {
+            "label": "populations 0",
+            "bytes": 2334720
+          },
+          {
+            "label": "populations 1",
+            "bytes": 2334720
+          },
+          {
+            "label": "voxel mask",
+            "bytes": 122880
+          },
+          {
+            "label": "volume field",
+            "bytes": 491520
+          },
+          {
+            "label": "volume readback",
+            "bytes": 491520
+          },
+          {
+            "label": "inlet ramp",
+            "bytes": 46336
+          }
+        ],
+        "snapshot": []
+      },
+      "last_check": {
+        "step": 840,
+        "time": 1.4000000000000001,
+        "dp": 0.05246404838264901,
+        "share": 0.6439524844411376,
+        "volumeError": 0.004490053146583239,
+        "massImbalance": 1.2428088553672731e-05,
+        "delta": {
+          "velocity": 0.00019808520444650074,
+          "pressure": 0.00023704776782969723,
+          "drop": 0.00044624334982105014,
+          "share": 1.4582797220441535e-05
+        },
+        "streak": 6,
+        "accurate": true
+      },
+      "prior_case_median_ms": 286.89999997615814
+    }
+  },
+  "diagnostic_gpu_timestamps": {
+    "available": true,
+    "startStep": 640,
+    "stepsPerBatch": 32,
+    "batches": [
+      {
+        "dispatches": {
+          "momentum": 32,
+          "pressure": 576,
+          "outputs": 64
+        },
+        "ns": {
+          "momentum": 1572864,
+          "pressure": 4784128,
+          "outputs": 983040
+        }
+      },
+      {
+        "dispatches": {
+          "momentum": 32,
+          "pressure": 576,
+          "outputs": 64
+        },
+        "ns": {
+          "momentum": 1769472,
+          "pressure": 4653056,
+          "outputs": 1245184
+        }
+      },
+      {
+        "dispatches": {
+          "momentum": 32,
+          "pressure": 576,
+          "outputs": 64
+        },
+        "ns": {
+          "momentum": 1900544,
+          "pressure": 4653056,
+          "outputs": 1245184
+        }
+      },
+      {
+        "dispatches": {
+          "momentum": 32,
+          "pressure": 576,
+          "outputs": 64
+        },
+        "ns": {
+          "momentum": 1703936,
+          "pressure": 4653056,
+          "outputs": 1179648
+        }
+      },
+      {
+        "dispatches": {
+          "momentum": 32,
+          "pressure": 576,
+          "outputs": 64
+        },
+        "ns": {
+          "momentum": 1769472,
+          "pressure": 4718592,
+          "outputs": 1179648
+        }
+      },
+      {
+        "dispatches": {
+          "momentum": 32,
+          "pressure": 576,
+          "outputs": 64
+        },
+        "ns": {
+          "momentum": 1703936,
+          "pressure": 4915200,
+          "outputs": 1441792
+        }
+      }
+    ],
+    "share_of_profiled_gpu_intervals": {
+      "pressure": 0.615931721194879,
+      "momentum": 0.22617354196301565,
+      "outputs": 0.15789473684210525
+    }
+  },
+  "sensitivity": [
+    {
+      "name": "mac-extended",
+      "method": "MAC",
+      "extension": {
+        "dp": 0.05012035837049228,
+        "share": 0.6460698773670464,
+        "qIn": 0.00064,
+        "flows": [
+          0.0006400000272667966,
+          0.000640000030433294,
+          0.0006399999752640724
+        ],
+        "masses": [
+          0.0006400000272667955,
+          0.0006400000304332935,
+          0.0006399999752640722
+        ],
+        "volumeError": 4.7552021653629595e-08,
+        "massImbalance": 8.620190827557946e-08,
+        "maxSpeed": 0.06587564416491928,
+        "maxW": 0.004478410352021456,
+        "maxDensityDeviation": 0
+      },
+      "revision": "fnv1a64-e5a626b7ddab0ffb",
+      "setupMs": 4,
+      "totalMs": 448.39999997615814,
+      "status": "passed",
+      "step": 760,
+      "dt": 0.005,
+      "result": {
+        "dp": 0.050126216997870336,
+        "share": 0.6457635289071789,
+        "qIn": 0.00064,
+        "flows": [
+          0.0006400000408757472,
+          0.0006399999557179398,
+          0.0006399999606306659
+        ],
+        "masses": [
+          0.0006400000408757478,
+          0.0006399999557179405,
+          0.0006399999606306672
+        ],
+        "volumeError": 6.91907191541219e-08,
+        "massImbalance": 1.3305907397897837e-07,
+        "maxSpeed": 0.06584228035286796,
+        "maxW": 0.004476705566048622,
+        "maxDensityDeviation": 0
+      },
+      "advanceMs": 417.69999998807907,
+      "inspectMs": 26.69999998807907,
+      "runMs": 444.39999997615814,
+      "sweeps": 7926,
+      "peakDiv": 0.0004468020051717758
+    },
+    {
+      "name": "lbm-extended",
+      "method": "LBM",
+      "extension": {
+        "dp": 0.052428915949605186,
+        "share": 0.6437058934459525,
+        "qIn": 0.00064,
+        "flows": [
+          0.0006400879259104843,
+          0.0006408797102398238,
+          0.0006416266990068841
+        ],
+        "masses": [
+          0.0006416572223078535,
+          0.0006416570566598984,
+          0.0006416572910256577
+        ],
+        "volumeError": 0.0025417171982564657,
+        "massImbalance": 3.6619649895303037e-07,
+        "maxSpeed": 0.06671780207934282,
+        "maxW": 0.003903050674125552,
+        "maxDensityDeviation": 0.003545797197148204
+      },
+      "revision": "D3Q19-BGK-f32",
+      "setupMs": 1.7999999523162842,
+      "totalMs": 328.7999999523163,
+      "status": "passed",
+      "step": 7360,
+      "dt": 0.00125,
+      "result": {
+        "dp": 0.052462627949599175,
+        "share": 0.6437100838460097,
+        "qIn": 0.00064,
+        "flows": [
+          0.0006400704673724249,
+          0.0006408283495460636,
+          0.0006415636769728736
+        ],
+        "masses": [
+          0.0006416408317498315,
+          0.0006416063685429682,
+          0.0006415943822990812
+        ],
+        "volumeError": 0.0024432452701150797,
+        "massImbalance": 7.257726679741488e-05,
+        "maxSpeed": 0.06671203533898293,
+        "maxW": 0.003903120756149292,
+        "maxDensityDeviation": 0.003547549364157021
+      },
+      "advanceMs": 283.0999999642372,
+      "inspectMs": 43.90000003576279,
+      "runMs": 327
+    },
+    {
+      "name": "lbm-larger-step",
+      "method": "LBM",
+      "revision": "D3Q19-BGK-f32",
+      "setupMs": 8.5,
+      "totalMs": 866.1000000238419,
+      "status": "budget_exhausted",
+      "step": 16000,
+      "dt": 0.0025,
+      "result": {
+        "dp": 0.052552334186076397,
+        "share": 0.6443883966916608,
+        "qIn": 0.00064,
+        "flows": [
+          0.000640313283156138,
+          0.0006434802306350322,
+          0.0006464858566003383
+        ],
+        "masses": [
+          0.0006466075751335187,
+          0.000646608082995463,
+          0.0006466081913334374
+        ],
+        "volumeError": 0.010134150938028608,
+        "massImbalance": 9.62812372926438e-07,
+        "maxSpeed": 0.06701978687563707,
+        "maxW": 0.004414012655615807,
+        "maxDensityDeviation": 0.013127641752362251
+      },
+      "advanceMs": 673.3000003695488,
+      "inspectMs": 184.29999965429306,
+      "runMs": 857.6000000238419
+    },
+    {
+      "name": "lbm-refined",
+      "method": "LBM",
+      "revision": "D3Q19-BGK-f32",
+      "setupMs": 10.699999988079071,
+      "totalMs": 4757.899999976158,
+      "status": "passed",
+      "step": 23040,
+      "dt": 0.0003125,
+      "result": {
+        "dp": 0.052040975715964735,
+        "share": 0.64325908572565,
+        "qIn": 0.00064,
+        "flows": [
+          0.000640028500551125,
+          0.0006402334397163942,
+          0.0006404211579691026
+        ],
+        "masses": [
+          0.0006404177907740681,
+          0.0006404260261616409,
+          0.0006404287402158226
+        ],
+        "volumeError": 0.0006580593267226931,
+        "massImbalance": 1.710850274146971e-05,
+        "maxSpeed": 0.06677359966459769,
+        "maxW": 0.005537170451134443,
+        "maxDensityDeviation": 0.001146102324128151
+      },
+      "advanceMs": 4529.599999904633,
+      "inspectMs": 217.6000000834465,
+      "runMs": 4747.199999988079
+    }
+  ]
+}

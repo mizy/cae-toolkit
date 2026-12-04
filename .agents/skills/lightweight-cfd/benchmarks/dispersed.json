@@ -1,0 +1,214 @@
+{
+  "revision": "fnv1a64-a5c271c6faa28de3",
+  "device": "Metal · Apple M2 Pro",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "square": {
+    "steps": 464,
+    "snapshots": 59,
+    "counts": [
+      3,
+      15,
+      1,
+      0
+    ],
+    "particles": 19,
+    "peak_relative_re": 0.077699706,
+    "cross_runtime_max_component_error_m": 3.4599999999551656e-06,
+    "cross_runtime_max_component_error_m_s": 1.241000000001824e-05
+  },
+  "size_sweep_um": {
+    "100": {
+      "counts": [
+        5,
+        14,
+        0,
+        0
+      ],
+      "peak_relative_re": 0.030195825
+    },
+    "200": {
+      "counts": [
+        3,
+        15,
+        1,
+        0
+      ],
+      "peak_relative_re": 0.077699706
+    },
+    "300": {
+      "counts": [
+        3,
+        11,
+        5,
+        0
+      ],
+      "peak_relative_re": 0.18658811
+    }
+  },
+  "settling": {
+    "tau_s": 0.007111111111111112,
+    "terminal_m_s": -0.06969024000000001,
+    "max_position_error_m": 5.255999999120853e-08,
+    "max_velocity_error_m_s": 7.2505240700238005e-09
+  },
+  "timestep": {
+    "revision": "fnv1a64-a5c271c6faa28de3",
+    "coarse_dt_s": 0.0025,
+    "fine_dt_s": 0.00125,
+    "coarse_counts": [
+      3,
+      15,
+      1,
+      0
+    ],
+    "fine_counts": [
+      3,
+      15,
+      1,
+      0
+    ],
+    "changed_final_fates": 0,
+    "max_final_position_component_difference_m": 0.022212750000000003
+  },
+  "dual_runtime": {
+    "plane": {
+      "seeds": 22,
+      "frames": 17,
+      "counts": [
+        21,
+        1,
+        0,
+        0
+      ],
+      "max_position_component_m": 0,
+      "max_velocity_component_m_s": 0,
+      "max_peak_re_difference": 0
+    },
+    "volume": {
+      "seeds": 22,
+      "frames": 17,
+      "counts": [
+        20,
+        1,
+        1,
+        0
+      ],
+      "max_position_component_m": 1.200000000478596e-07,
+      "max_velocity_component_m_s": 1.5600000000115521e-06,
+      "max_peak_re_difference": 9.580000000022904e-07
+    }
+  },
+  "timing": {
+    "baseline": {
+      "wall_ms_by_session": [
+        [
+          257.1,
+          256.1,
+          219.6,
+          306.2,
+          296.5,
+          297.3
+        ],
+        [
+          231.6,
+          170.9,
+          178.1,
+          245.1,
+          263.9,
+          270.6
+        ],
+        [
+          311.1,
+          264.5,
+          249.6,
+          241.2,
+          222.8,
+          293.9
+        ]
+      ],
+      "median_ms": 256.6,
+      "max_position_component_vs_baseline_m": 0,
+      "status_mismatches_vs_baseline": 0,
+      "counts": [
+        3,
+        15,
+        1,
+        0
+      ]
+    },
+    "learned": {
+      "wall_ms_by_session": [
+        [
+          182.8,
+          174.6,
+          91.2,
+          125.8,
+          177,
+          170.3
+        ],
+        [
+          118.4,
+          87.5,
+          101.4,
+          153.6,
+          100.5,
+          162.5
+        ],
+        [
+          151,
+          143.5,
+          118.2,
+          158.5,
+          157,
+          148.9
+        ]
+      ],
+      "median_ms": 149.95,
+      "max_position_component_vs_baseline_m": 0.0002402999999999711,
+      "status_mismatches_vs_baseline": 0,
+      "counts": [
+        3,
+        15,
+        1,
+        0
+      ]
+    },
+    "rbf": {
+      "wall_ms_by_session": [
+        [
+          178.5,
+          102.6,
+          100.9,
+          127.2,
+          140.8,
+          183.9
+        ],
+        [
+          92.7,
+          89.5,
+          144.5,
+          161.9,
+          160.2,
+          168.3
+        ],
+        [
+          138.4,
+          135.6,
+          165.6,
+          142.9,
+          137.1,
+          123.8
+        ]
+      ],
+      "median_ms": 139.6,
+      "max_position_component_vs_baseline_m": 0.00024309999999994059,
+      "status_mismatches_vs_baseline": 0,
+      "counts": [
+        3,
+        15,
+        1,
+        0
+      ]
+    }
+  }
+}

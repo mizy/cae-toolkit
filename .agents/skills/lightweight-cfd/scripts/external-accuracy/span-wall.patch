@@ -1,0 +1,14 @@
+--- a/src/flow.wgsl
++++ b/src/flow.wgsl
+@@ -128,6 +128,11 @@
+     let flux_hi=speed_hi*select(hi-0.5*slope_hi,v+0.5*slope,speed_hi>=0.);
+     let flux_lo=speed_lo*select(v-0.5*slope,lo+0.5*slope_lo,speed_lo>=0.);
+     var diffusion=hi+lo-2.*v;
++    // Archived span-only ablation for the linear-wall reference case.
++    if(!QUADRATIC_WALL && d==2u && k!=d){
++      if(high_wall && !blocked(c-e,a)){diffusion+=lo/3.-v;}
++      if(low_wall && !blocked(c+e,a)){diffusion+=hi/3.-v;}
++    }
+     if(QUADRATIC_WALL && k!=d){
+       if(high_wall || (NO_SLIP && d==1u && c.y==N.y-1)){diffusion+=2.*v-wall_gradient(v,c,k,a,e);}
+       if(low_wall || (NO_SLIP && d==1u && c.y==0)){diffusion+=2.*v-wall_gradient(v,c,k,a,-e);}

@@ -1,0 +1,30 @@
+solid oblique-tetra
+facet normal 0 0 0
+outer loop
+vertex 160 125 10
+vertex 265 275 28
+vertex 430 165 17
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 160 125 10
+vertex 330 197 70
+vertex 265 275 28
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 160 125 10
+vertex 430 165 17
+vertex 330 197 70
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 430 165 17
+vertex 265 275 28
+vertex 330 197 70
+endloop
+endfacet
+endsolid oblique-tetra

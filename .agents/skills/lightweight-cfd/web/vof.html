@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>自由液面水箱 · 轻量 CFD</title><link rel="stylesheet" href="vof.css"></head>
+<body><main>
+<header><div><a href="./">← 轻量 CFD</a><h1 id="heading">自由液面水箱</h1></div><p>水–空气 · 三维 VOF</p></header>
+<div class="work"><section class="viewport"><canvas id="scene" aria-label="三维水箱流场"></canvas>
+<div class="stamp"><b id="view-label">水面</b><span id="time">0.000 s</span></div>
+<div class="viewbar"><label>显示 <select id="quantity"><option value="surface">液面</option><option value="gas">气相体积分数切片</option><option value="alpha">水体积分数切片</option><option value="contact" hidden>车表接水</option><option value="pressure">静压切片</option><option value="speed">速度切片</option></select></label>
+<label class="trace-toggle"><input type="checkbox" id="tracers">水相示踪粒子</label><span id="trace-scale" hidden></span>
+<label id="layer-row" hidden>展向 <input id="layer" type="range" min="0" max="15" value="8"></label><span id="range"></span></div></section>
+<aside><label>工况<select id="case"><option value="dam">放水撞挡板</option><option value="car">汽车涉水 · 来水冲击</option><option value="degas">冷却液储罐 · 气液分离</option><option value="rest">半箱静水</option><option value="transport">周期液团输运</option></select></label>
+<label>动量输运（切换后复位）<select id="momentum-scheme" disabled><option value="muscl_minmod">二阶 MUSCL · minmod</option><option value="upwind">一阶迎风</option></select></label>
+<p id="degas-note" hidden>以水代冷却液，观察三团夹带空气在静置储罐中上浮。橙色界面包住气团，蓝色界面连着顶部空气。</p>
+<p id="car-note" hidden>固定简化车身与车轮，释放一段积水。粒子跟随水相速度，颜色表示快慢。</p>
+<details id="baffle"><summary>调整挡板</summary><form id="baffle-form"><label>上游面 X (m)<input id="baffle-x" type="number" step="any" required></label><label>高度 (m)<input id="baffle-h" type="number" step="any" required></label><button id="apply-baffle">应用并复位</button></form></details>
+<div class="buttons"><button id="play" disabled>开始求解</button><button id="single" disabled>单步</button><button id="reset" disabled>复位</button></div>
+<p id="status" role="status">正在初始化 WebGPU</p><dl>
+<div><dt>网格</dt><dd id="grid">—</dd></div><div><dt>箱内水量</dt><dd id="volume">—</dd></div><div><dt>水量收支误差</dt><dd id="balance">—</dd></div><div><dt>最大单元体积不平衡 / 步</dt><dd id="div">—</dd></div><div id="lower-gas-row" hidden><dt id="lower-gas-label">监测区气量</dt><dd id="lower-gas">—</dd></div><div><dt id="force-label">挡板压力合力 · X</dt><dd id="force">—</dd></div><div><dt>压力冲量 · X</dt><dd id="impulse">—</dd></div>
+</dl><div class="buttons"><button id="save" disabled>导出记录</button><button id="save-field" disabled>导出全场</button><label class="import">导入工况<input type="file" id="file" accept=".json" hidden></label></div></aside></div>
+<section class="history"><div><h2 id="plot-title">挡板压力合力</h2><span id="plot-units">N</span><select id="curve" aria-label="历史曲线"><option value="force">挡板力</option><option value="gasVolume" hidden>监测区气量</option><option value="void" hidden>监测区平均含气率</option><option value="wheel" hidden>前轮前方水深</option><option value="p1">迎风面压力</option><option value="H1">水位 H1</option><option value="H2">水位 H2</option><option value="H3">水位 H3</option><option value="H4">水位 H4</option><option value="balance">水量误差</option></select></div><canvas id="chart" aria-label="求解量随物理时间变化"></canvas></section>
+</main><script type="module" src="vof.js"></script></body></html>

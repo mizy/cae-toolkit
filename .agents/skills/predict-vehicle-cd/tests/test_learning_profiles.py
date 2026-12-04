@@ -203,10 +203,14 @@ def test_geometry_override_can_extrapolate_fixed_geometry_only(profile_checkpoin
     ).all()
 
 
-def test_cli_selects_explicit_profile_and_filters_unlabeled_cl(
-    profile_checkpoint, tmp_path, monkeypatch, capsys
+@pytest.mark.parametrize(
+    "profile_name,reynolds",
+    [("builtin_assumed", 2_900_000), ("drivaerml", 12_000_000)],
+)
+def test_cli_reports_only_cd_from_joint_checkpoint(
+    profile_checkpoint, tmp_path, monkeypatch, capsys, profile_name, reynolds
 ):
-    path, _, _ = profile_checkpoint
+    path, _, arrays = profile_checkpoint
     geometry_views = {
         name: SimpleNamespace(
             depth=np.full((64, 64) if name == "bottom" else (32, 32), 0.5),
@@ -226,11 +230,11 @@ def test_cli_selects_explicit_profile_and_filters_unlabeled_cl(
     case_path.write_text(
         json.dumps(
             {
-                "condition_profile": "builtin_assumed",
+                "condition_profile": profile_name,
                 "geometry": {"path": "car.vtp"},
-                "reynolds": 2_900_000,
+                "reynolds": reynolds,
                 "yaw_deg": 0,
-                "conditions": PROFILES["builtin_assumed"]["conditions"],
+                "conditions": PROFILES[profile_name]["conditions"],
             }
         )
     )
@@ -239,11 +243,21 @@ def test_cli_selects_explicit_profile_and_filters_unlabeled_cl(
     predict_module.main()
 
     output = json.loads(capsys.readouterr().out)
-    assert output["condition_profile"] == "builtin_assumed"
-    assert output["conditions"] == PROFILES["builtin_assumed"]["conditions"]
-    assert list(output["coefficients"]) == ["cd"]
-    assert output["unsupported_targets"] == ["cl"]
-    assert any("Cl is unsupported" in warning for warning in output["warnings"])
+    assert output["condition_profile"] == profile_name
+    assert output["conditions"] == PROFILES[profile_name]["conditions"]
+    model, checkpoint = load_model(path)
+    values = [
+        1.8 / 4.5,
+        1.4 / 4.5,
+        np.log(reynolds),
+        0.0,
+        1.0,
+        *(float(name == profile_name) for name in PROFILES),
+    ]
+    expected_cd = predict(model, checkpoint, arrays, values)[0]
+    assert output["coefficients"] == {"cd": expected_cd}
+    assert "unsupported_targets" not in output
+    assert not any("Cl is unsupported" in warning for warning in output["warnings"])
 
 
 def test_cli_rejects_explicit_profile_when_conditions_differ(

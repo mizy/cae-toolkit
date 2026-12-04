@@ -1,0 +1,62 @@
+{
+  "coarse": {
+    "grid": [
+      36,
+      28,
+      16
+    ],
+    "revision": "fnv1a64-9c4230eca882da14",
+    "device": "Metal Apple M2 Pro",
+    "dt_s": 0.0002500000118743628,
+    "time_s": 0.3000000142492354,
+    "wall_s": 5.6417969580000005,
+    "initial_gas_ml": 329.7866867373159,
+    "gas_at_0p30s_ml": 59.979926722867816,
+    "final_gas_ml": 59.979926722867816,
+    "max_div_dt": 9.994003448809963e-06,
+    "max_relative_water_error": 1.0131024092974172e-05
+  },
+  "default": {
+    "grid": [
+      48,
+      36,
+      20
+    ],
+    "revision": "fnv1a64-9c4230eca882da14",
+    "device": "Metal Apple M2 Pro",
+    "dt_s": 0.0002500000118743628,
+    "time_s": 0.6000000284984708,
+    "wall_s": 15.622173416,
+    "initial_gas_ml": 329.84629121571527,
+    "gas_at_0p30s_ml": 57.61730310960885,
+    "final_gas_ml": 28.405267111232646,
+    "max_div_dt": 9.997173947340343e-06,
+    "max_relative_water_error": 2.250385845459224e-05
+  },
+  "fine": {
+    "grid": [
+      60,
+      44,
+      24
+    ],
+    "revision": "fnv1a64-9c4230eca882da14",
+    "device": "Metal Apple M2 Pro",
+    "dt_s": 0.0002500000118743628,
+    "time_s": 0.3000000142492354,
+    "wall_s": 18.802729625,
+    "initial_gas_ml": 329.7783298357052,
+    "gas_at_0p30s_ml": 58.37492569498483,
+    "final_gas_ml": 58.37492569498483,
+    "max_div_dt": 9.990891157940496e-06,
+    "max_relative_water_error": 1.2034348930045624e-05
+  },
+  "web": {
+    "revision": "fnv1a64-9c4230eca882da14",
+    "step": 1380,
+    "time_s": 0.3450000163866207,
+    "gas_ml": 36.49144816669756,
+    "native_gas_ml": 36.48948910283974,
+    "initial_ml": 329.8,
+    "errors": []
+  }
+}

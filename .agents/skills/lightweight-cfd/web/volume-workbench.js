@@ -1,0 +1,176 @@
+// @entry Independent transient and steady runs on the selected physical lattice.
+export async function mountWorkbench({readVti,summarize,reframe,selectView}) {
+  const el=id=>document.getElementById(id);
+  const params=new URLSearchParams(location.search);
+  const requested=params.get('case');
+  const example=['ahmed','tapered','cylinder'].includes(requested)?requested:params.has('grid')?'tapered':'ahmed';
+  const ahmed=example==='ahmed', cylinder=example==='cylinder';
+  el('example').value=example;
+  el('example').onchange=()=>{const url=new URL(location.href);url.searchParams.set('case',el('example').value);location.assign(url);};
+  if(cylinder){
+    el('case-title').textContent='圆柱绕流';document.title='圆柱绕流 · 三维 CFD 预览';
+    el('case-subtitle').textContent='贯穿周期展向的圆柱 · Re 100 · 非稳态脱涡';
+    el('validation').hidden=false;
+    el('validation').textContent='5 mm 网格的两个尾迹探针记录到交替横流，3–6 s 内测得脱涡周期约 0.396 s。此处涡量按正负着色。';
+    selectView(2,'curl');
+  }
+  if(ahmed){
+    el('case-title').textContent='Ahmed 体 · 25° 尾斜面';document.title='Ahmed 体 · 三维 CFD 预览';
+    el('case-subtitle').textContent='40 m/s · 车底、斜背与近尾迹局部加密 · 简化车体，未含支撑杆';
+    el('cell-edges').checked=true;
+    el('resolution').replaceChildren(new Option('局部加密 · 96 × 40 × 64','graded'));
+    el('resolution').disabled=true;
+    Object.assign(el('inlet'),{min:20,max:50,step:1});
+    el('validation').hidden=false;
+    el('validation').textContent='40 m/s 参考工况：距车尾 80 mm 的中面上，24 个高度的平均轴向速度与风洞测量的 RMS 差为 15.5 m/s。当前粗网格适合观察结构，汽车阻力预测精度仍待验证。';
+    selectView(2,'speed');
+  }
+  const fine=params.get('grid')!=='10';
+  const resolution=fine?'5':'10';
+  const mod=ahmed?await import('./pkg-ahmed/lightweight_cfd.js'):fine?await import('./pkg-refined/lightweight_cfd.js'):await import('./pkg/lightweight_cfd.js');
+  const sample=ahmed?'ahmed-25':example+(fine?'-refined':'-preview');
+  const [response,historyResponse]=await Promise.all([fetch('./samples/'+sample+(ahmed?'.vtr.gz':'.vti.gz')),
+    fetch('./samples/'+sample+'-drag.json'),mod.default()]);
+  if(!response.ok)throw Error('无法读取三维工况快照');
+  const native=readVti(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text());
+  if(native.meta.solver_revision!==mod.solver_revision())throw Error('快照与当前网格的求解器版本不一致');
+  const base=native.meta.run.case, dt=base.time_step_s, span=base.cell_edges_m?.[2].at(-1)??base.cell_size_m*native.dim[2];
+  const statuses={running:'稳态迭代中',settled:'已满足稳态判据',failed:'求解失败',budget_exhausted:'达到步数上限，尚未收敛',cancelled:'已停止'};
+  const dtLabel='时间步 '+Number((dt*1000).toPrecision(4))+' ms';
+  const sessions={};
+  let mode='transient';
+  function makeSession(kind) {
+    return {kind,step:kind==='transient'?native.meta.step:0,field:kind==='transient'?native:null,
+      runner:null,speed:base.inlet_speed_m_s,running:false,busy:false,history:[],windows:0,status:'running',error:null};
+  }
+  sessions.transient=makeSession('transient');
+  sessions.steady=makeSession('steady');
+  if(!historyResponse.ok)throw Error('无法读取配套阻力记录');
+  const history=await historyResponse.json();
+  if(history.solver_revision!==native.meta.solver_revision || history.accepted_batches_fnv1a64!==native.meta.accepted_batches_fnv1a64 ||
+      history.drag_n.length!==native.meta.step)throw Error('阻力记录与场快照不匹配');
+  sessions.transient.history=history.drag_n.map((force,i)=>[(i+1)*dt,force]);
+  el('resolution').value=ahmed?'graded':resolution;
+  el('budget').value=ahmed||fine?8000:4000;
+  el('resolution').onchange=()=>{
+    const url=new URL(location.href);url.searchParams.set('grid',el('resolution').value);location.assign(url);
+  };
+  function summarizePacked(s,packed) {
+    const n=native.mask.length;
+    if(packed.length!==4*n+1)throw Error('读回的场尺寸与网格不匹配');
+    const u=new Float32Array(n*3),p=new Float32Array(n);
+    for(let i=0;i<n;i++){
+      u[3*i]=packed[4*i];u[3*i+1]=packed[4*i+1];u[3*i+2]=packed[4*i+2];p[i]=packed[4*i+3];
+    }
+    const meta={...native.meta,step:s.step,time_s:s.step*dt,max_abs_fluid_divergence_s_inv:packed[4*n]};
+    return summarize(meta,u,p,native.mask);
+  }
+  function record(s,step,newtons) {
+    s.history.push([step*dt,newtons]);
+    if(s.history.length>640)s.history.shift();
+  }
+  function chart(s) {
+    const points=s.history;
+    el('force').textContent=points.length?points.at(-1)[1].toPrecision(4)+' N':'—';
+    el('force-range').textContent=points.length?points[0][0].toFixed(2)+' – '+points.at(-1)[0].toFixed(2)+' s':'';
+    const values=points.map(p=>p[1]),low=Math.min(...values),high=Math.max(...values);
+    el('drag-line').setAttribute('d',points.map(([t,v],i)=>(i?'L':'M')+
+      (600*(t-points[0][0])/(points.at(-1)[0]-points[0][0]||1)).toFixed(1)+' '+
+      (high===low?24:45-42*(v-low)/(high-low)).toFixed(1)).join(' '));
+  }
+  function controls(s) {
+    if(s!==sessions[mode])return;
+    const fixed=mode==='steady',terminal=s.status!=='running',locked=fixed&&(s.runner||s.busy);
+    el('inlet').value=s.speed;el('inlet').disabled=!!locked;
+    el('inlet-label').textContent=s.speed.toFixed(1)+' m/s';
+    el('steady-reset').hidden=!fixed||!(s.runner||s.error);
+    el('steady-reset').disabled=s.busy;
+    el('budget-label').hidden=!fixed;el('budget').disabled=!!locked;
+    el('live').disabled=!!s.error || terminal || (s.busy&&!s.running);
+    el('live').textContent=s.running?'暂停求解':s.runner?'继续求解':fixed?'开始稳态计算':'继续非稳态计算';
+    if(s.error){el('status').textContent='求解失败';el('help').textContent=s.error;return;}
+    el('status').textContent=terminal?statuses[s.status]:s.running?(fixed?statuses.running:s.cursor||!s.runner?'重建快照中':'非稳态推进中'):
+      s.runner?'已暂停':fixed?'稳态 · 从静止开始':'非稳态 · 原生快照';
+    el('help').textContent=fixed?
+      '固定入口。按全场速度、压力及工程量连续窗口判定。已检查 '+s.windows+' 窗。':
+      (s.running&&(!s.runner||s.cursor)?'显示已计算的原生场，WebGPU 重建进度 '+(s.replayed??0)+' / '+native.meta.step+' 步。':'可调整下一批的入口速度。切换模式会暂停并保留当前进度。')+' '+dtLabel;
+    if(fixed && s.reason)el('help').textContent+=' '+s.reason;
+  }
+  function present(s,first=false) {
+    if(s!==sessions[mode])return;
+    if(!s.field)s.field=summarizePacked(s,new Float32Array(native.mask.length*4+1));
+    reframe(s.field,first,s);chart(s);controls(s);
+  }
+  async function initialize(s) {
+    if(s.kind==='steady'){
+      if(s.runner)return;
+      const budget=el('budget').valueAsNumber;
+      if(!Number.isInteger(budget)||budget<1||budget>1000000)throw Error('稳态步数上限应为 1 到 1000000 的整数');
+      const fixed={...base,inlet_speed_m_s:s.speed};
+      const policy=ahmed?{max_steps:budget,window_s:.01}:{max_steps:budget};
+      s.runner=await mod.SteadyRun.from_json(JSON.stringify(fixed),JSON.stringify(policy));
+    }else{
+      if(!s.runner){
+        s.runner=await mod.Solver.from_case_json(JSON.stringify(base));
+        s.cursor=mod.ReplayCursor.from_json(JSON.stringify(native.meta.run));
+        s.replayed=0;
+      }
+      while(s.cursor && s.running){
+        const n=s.cursor.next_count();
+        if(!n){s.cursor.free();s.cursor=null;break;}
+        await s.runner.frames(s.cursor.speed(),Math.floor(native.dim[2]/2),s.cursor.mode()!=='baseline',n);
+        s.replayed+=n;
+        if(s.replayed%64===0)controls(s);
+      }
+    }
+  }
+  async function run(s) {
+    if(s.busy || s.status!=='running')return;
+    s.running=true;s.busy=true;controls(s);
+    try{
+      await initialize(s);
+      while(s.running){
+        if(s.kind==='steady'){
+          await s.runner.advance();
+          s.step=s.runner.accepted_steps();s.windows=s.runner.windows_checked();s.status=s.runner.status();
+          const report=JSON.parse(s.runner.report_json()).steady;
+          if(report.final_flow)record(s,s.step,report.final_flow.drag_n);
+          if(s.status==='budget_exhausted'){
+            const names={face_velocity:'速度',fluid_pressure:'流体压力',body_drag:'阻力',section_pressure_drop:'截面压降',
+              inlet_flow:'入口流量',outlet_flow:'出口流量'};
+            const failed=report.windows.at(-1)?.checks.filter(c=>!c.passed).map(c=>names[c.quantity]||c.quantity);
+            s.reason=failed?.length?'末窗仍超限的量包括'+failed.join('、')+'。':'连续通过的完整窗口数不足。';
+          }
+          if(report.error)s.error=report.error;
+          if(s.status!=='running')s.running=false;
+        }else{
+          const n=8;
+          const frames=await s.runner.frames(s.speed,Math.floor(native.dim[2]/2),base.pressure!=='baseline',n);
+          for(let k=0;k<n;k++)record(s,++s.step,frames[7*k]*span);
+        }
+        s.field=summarizePacked(s,await s.runner.volume_frame());
+        present(s);
+        if(s.running)await new Promise(r=>setTimeout(r,50));
+      }
+    }catch(e){s.error=String(e?.message||e);}
+    finally{s.running=false;s.busy=false;controls(s);}
+  }
+  el('mode').onchange=()=>{
+    sessions[mode].running=false; mode=el('mode').value;present(sessions[mode]);
+  };
+  el('inlet').oninput=()=>{sessions[mode].speed=el('inlet').valueAsNumber;controls(sessions[mode]);};
+  el('steady-reset').onclick=()=>{
+    const old=sessions.steady;
+    if(mode!=='steady'||old.busy)return;
+    old.runner?.free();
+    sessions.steady=makeSession('steady');sessions.steady.speed=old.speed;
+    present(sessions.steady);
+  };
+  el('live').onclick=()=>{
+    const s=sessions[mode];
+    if(s.running){s.running=false;controls(s);}
+    else if(mode!=='steady'||el('budget').reportValidity())void run(s);
+  };
+  present(sessions.transient,true);
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)void run(sessions.transient);
+}

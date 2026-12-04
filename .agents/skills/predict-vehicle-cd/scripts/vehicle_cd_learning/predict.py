@@ -1,4 +1,4 @@
-"""Predict mean Cd/Cl using checkpoint-owned preprocessing and fixed conditions."""
+"""Predict mean vehicle Cd using checkpoint-owned preprocessing and fixed conditions."""
 
 from __future__ import annotations
 
@@ -209,7 +209,7 @@ def predict(model, checkpoint, views, values, *, allow_geometry_extrapolation=Fa
     return result
 
 
-def prediction_warnings(checkpoint, values, profile_name=None):
+def prediction_warnings(checkpoint, values, profile_name=None, *, include_lift=True):
     """Report geometric extrapolation and source-label limitations without claiming confidence."""
     warnings = []
     condition_profiles = checkpoint.get("condition_profiles", {})
@@ -250,7 +250,8 @@ def prediction_warnings(checkpoint, values, profile_name=None):
                 f"Condition profile {profile_name} uses assumed conditions and public Cd labels"
             )
         if (
-            "cl" not in profile["labeled_targets"]
+            include_lift
+            and "cl" not in profile["labeled_targets"]
             and "cl" in checkpoint["target_names"]
         ):
             warnings.append(
@@ -266,6 +267,7 @@ def prediction_warnings(checkpoint, values, profile_name=None):
 
 
 def main():
+    """@entry Predict a single drag coefficient from a vehicle mesh and conditions."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument(
@@ -325,21 +327,10 @@ def main():
         allow_geometry_extrapolation=args.allow_geometry_extrapolation,
     )
     inference_seconds = time.perf_counter() - start
-    warnings = prediction_warnings(checkpoint, values, profile_name)
-    target_names = checkpoint["target_names"]
-    if profile_name is not None:
-        labeled_targets = condition_profiles[profile_name]["labeled_targets"]
-        unsupported_targets = [
-            name for name in target_names if name not in labeled_targets
-        ]
-        reported_targets = [name for name in target_names if name in labeled_targets]
-    else:
-        unsupported_targets = []
-        reported_targets = target_names
+    warnings = prediction_warnings(checkpoint, values, profile_name, include_lift=False)
+    # Both supported checkpoint schemas store Cd first.
     output = {
-        "coefficients": {
-            name: float(result[target_names.index(name)]) for name in reported_targets
-        },
+        "coefficients": {"cd": float(result[0])},
         "checkpoint": str(args.checkpoint.resolve()),
         "dataset_sha256": checkpoint["dataset_sha256"],
         "conditions": conditions,
@@ -354,7 +345,6 @@ def main():
     }
     if profile_name is not None:
         output["condition_profile"] = profile_name
-        output["unsupported_targets"] = unsupported_targets
     text = json.dumps(output, indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

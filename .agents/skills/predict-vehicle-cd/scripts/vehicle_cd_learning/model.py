@@ -333,7 +333,7 @@ class CoefficientModel(nn.Module):
         parameters: torch.Tensor,
         scene: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        """Encode complete views and conditions for coefficient and field heads."""
+        """Encode complete views and conditions for coefficient regression."""
         if parameters.ndim != 2 or parameters.shape[1] != self.parameter_count:
             raise ValueError(
                 f"parameters must have shape (batch, {self.parameter_count})"

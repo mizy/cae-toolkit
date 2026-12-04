@@ -1,0 +1,31 @@
+{
+  "diameter_m": 0.0002,
+  "density_kg_m3": 2000.0,
+  "gravity_m_s2": [
+    0.0,
+    -9.81,
+    0.0
+  ],
+  "sample_interval_steps": 8,
+  "seeds": [
+    {"position_m": [0.08, 0.04, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.058, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.076, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.094, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.112, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.13, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.148, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.166, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.184, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.202, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.22, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.238, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.256, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.274, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.292, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.31, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.328, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.346, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]},
+    {"position_m": [0.08, 0.364, 0.04], "velocity_m_s": [0.0, 0.0, 0.0]}
+  ]
+}

@@ -1,0 +1,192 @@
+{
+  "revision": "fnv1a64-1c79c422a4a11d95",
+  "device": "Metal \u00b7 Apple M2 Pro",
+  "checkpoint_sha256": "2ee03e611c448f0a4be6352c2a1a028bd3034110a2bac6440ee48fc08bc5c680",
+  "model_source_sha256": "f2f79d70a1072003ff8e79d55f5e894b6e92fd1e0eb6923b2f00f65696a1ca16",
+  "training_package_sha256": "5966f8f3ca422ae80af5a41a3e77f7de10686b9c903991d0e14c257d70fd0e04",
+  "training": {
+    "format": "lightweight-cfd-pressure-training-set-v1",
+    "case_schema": "ai-cfd-case-v1",
+    "geometry": "one centered rectangular splitter, fixed 96 x 40 planar discretization",
+    "training_cases": [
+      {
+        "file": "train-012.npz",
+        "sha256": "1d19dd951fd11de3e5dafeedefab05186f1e5036bd75224e23897c04b70ec3ac",
+        "pressure_pa": 0.12
+      },
+      {
+        "file": "train-020.npz",
+        "sha256": "522295f7a95f19ba49cc9b19ecf352ed094228e7b959276d2ca74a642d120dad",
+        "pressure_pa": 0.2
+      },
+      {
+        "file": "train-028.npz",
+        "sha256": "0926c4681a3c2b6c4f467adfdc337ab120509ea709cccffa7c914c70ae05dcf7",
+        "pressure_pa": 0.28
+      }
+    ],
+    "steps": [
+      0,
+      40,
+      200,
+      600,
+      1600,
+      2400
+    ],
+    "length_ref_m": 0.96,
+    "speed_ref_m_s": 0.25,
+    "labels": [
+      "ux/U",
+      "uy/U",
+      "uz/U",
+      "(p-p_out)/(rho*U^2/2)"
+    ],
+    "withheld_pressures_pa": [
+      0.145,
+      0.175,
+      0.245
+    ],
+    "source_revision": "fnv1a64-1c79c422a4a11d95"
+  },
+  "fit_seconds": 20.7065675840131,
+  "primary_native_e2e": {
+    "rest": {
+      "steps": 2000,
+      "first_ms": 649.6626249863766,
+      "wall_ms": [
+        640.9828339819796,
+        657.4542080052197,
+        677.7756670489907
+      ],
+      "median_ms": 657.4542080052197
+    },
+    "rbf": {
+      "steps": 900,
+      "first_ms": 327.74449995486066,
+      "wall_ms": [
+        369.1359999938868,
+        344.4432090036571,
+        350.2228750148788
+      ],
+      "median_ms": 350.2228750148788
+    },
+    "cubic": {
+      "steps": 700,
+      "first_ms": 286.7894590017386,
+      "wall_ms": [
+        298.34995802957565,
+        311.1930000013672,
+        303.3045419724658
+      ],
+      "median_ms": 303.3045419724658
+    },
+    "external_ai": {
+      "steps": 2200,
+      "first_ms": 2294.879957975354,
+      "wall_ms": [
+        2329.0765410056338,
+        2284.356208052486,
+        2276.824790984392
+      ],
+      "median_ms": 2284.356208052486
+    }
+  },
+  "browser_with_prepared_seed": {
+    "cold": {
+      "steps": 2000,
+      "solve_ms_single": 983.5,
+      "native_replay_outlet_delta_m3_s": 0
+    },
+    "ai": {
+      "steps": 2200,
+      "solve_ms_single": 1052.3999999761581,
+      "native_replay_outlet_delta_m3_s": 0
+    }
+  },
+  "validation": {
+    ".145": {
+      "reference_steps": 6000,
+      "reference": "same-grid FP64 sparse-direct pressure, started from rest",
+      "velocity_limit_m_s": 0.0003292755248929169,
+      "pressure_limit_pa": 0.0007360120375228058,
+      "outlet_limit_m3_s": 1.868268109324393e-06,
+      "reference_outlet_m3_s": 0.0003536536218648786,
+      "cold": {
+        "steps": 2000,
+        "max_face_velocity_error_m_s": 8.582447901128026e-05,
+        "max_pressure_error_pa": 2.0106633951966213e-06,
+        "outlet_error_m3_s": -1.6889470141456114e-09,
+        "outlet_relative_error": -4.77570964843932e-06,
+        "peak_divergence_s_inv": 0.00030074152164161205,
+        "divergence_limit_s_inv": 0.0004000000189989805
+      },
+      "ai": {
+        "steps": 3400,
+        "max_face_velocity_error_m_s": 0.00016256631352005126,
+        "max_pressure_error_pa": 2.8434195284698927e-06,
+        "outlet_error_m3_s": -1.6157802591558468e-10,
+        "outlet_relative_error": -4.568821466144046e-07,
+        "peak_divergence_s_inv": 0.00038174912333488464,
+        "divergence_limit_s_inv": 0.0004000000189989805
+      }
+    },
+    ".175": {
+      "reference_steps": 6000,
+      "reference": "same-grid FP64 sparse-direct pressure, started from rest",
+      "velocity_limit_m_s": 0.00039504029205072083,
+      "pressure_limit_pa": 0.0008862852137536866,
+      "outlet_limit_m3_s": 2.2325170066982278e-06,
+      "reference_outlet_m3_s": 0.00042650340133964555,
+      "cold": {
+        "steps": 2000,
+        "max_face_velocity_error_m_s": 0.00010929804439782816,
+        "max_pressure_error_pa": 2.8613436306168527e-06,
+        "outlet_error_m3_s": -1.965400455285291e-09,
+        "outlet_relative_error": -4.608170647905681e-06,
+        "peak_divergence_s_inv": 0.0003636116161942482,
+        "divergence_limit_s_inv": 0.0004000000189989805
+      },
+      "ai": {
+        "steps": 2200,
+        "max_face_velocity_error_m_s": 0.0003526145129684058,
+        "max_pressure_error_pa": 8.34536404134556e-06,
+        "outlet_error_m3_s": -1.3321011187021094e-09,
+        "outlet_relative_error": -3.123307140149375e-06,
+        "peak_divergence_s_inv": 0.00036777928471565247,
+        "divergence_limit_s_inv": 0.0004000000189989805
+      }
+    },
+    ".245": {
+      "reference_steps": 6000,
+      "reference": "same-grid FP64 sparse-direct pressure, started from rest",
+      "velocity_limit_m_s": 0.0005480071952537742,
+      "pressure_limit_pa": 0.0012369870855954283,
+      "outlet_limit_m3_s": 3.079732025145937e-06,
+      "reference_outlet_m3_s": 0.0005959464050291874,
+      "cold": {
+        "steps": 2000,
+        "max_face_velocity_error_m_s": 0.00016391396886713747,
+        "max_pressure_error_pa": 5.0472496322673255e-06,
+        "outlet_error_m3_s": -3.831689157044078e-09,
+        "outlet_relative_error": -6.4295868298029514e-06,
+        "peak_divergence_s_inv": 0.00038961879909038544,
+        "divergence_limit_s_inv": 0.0004000000189989805
+      },
+      "ai": {
+        "steps": 2000,
+        "max_face_velocity_error_m_s": 0.00021934586161644065,
+        "max_pressure_error_pa": 7.146679573827308e-06,
+        "outlet_error_m3_s": -4.315976885019453e-09,
+        "outlet_relative_error": -7.242223207652492e-06,
+        "peak_divergence_s_inv": 0.00036973506212234497,
+        "divergence_limit_s_inv": 0.0004000000189989805
+      }
+    }
+  },
+  "primary_initial_field": {
+    "max_divergence_per_s": 3.725290298461914e-07,
+    "momentum_transport_number": 0.24643467366695404,
+    "tolerance_per_s": 0.0004000000189989805
+  },
+  "cold_fallback_check": "cold_fallback"
+}
