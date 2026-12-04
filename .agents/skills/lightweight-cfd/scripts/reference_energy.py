@@ -94,25 +94,32 @@ class Energy:
             low = np.minimum(low, np.minimum(left, right))
             high = np.maximum(high, np.maximum(left, right))
             dl, dr = q - left, right - q
-            slopes.append(np.where(dl * dr > 0, np.sign(dl) * np.minimum(abs(dl), abs(dr)), 0.))
+            slopes.append(
+                np.where(dl * dr > 0, np.sign(dl) * np.minimum(abs(dl), abs(dr)), 0.0)
+            )
             ur = u[k] * fluid_face
             ul = np.roll(ur, 1, axis)
-            positive.append(np.maximum(ur, 0.) * self.dt / self.h)
-            negative.append(np.maximum(-ul, 0.) * self.dt / self.h)
+            positive.append(np.maximum(ur, 0.0) * self.dt / self.h)
+            negative.append(np.maximum(-ul, 0.0) * self.dt / self.h)
             if axis == 2:
                 ur[:, :, -1] = u[k, :, :, -1]
                 ul[:, :, 0] = inlet_profile
             speeds.append((ur + ul) / 2)
-            number += (np.maximum(ur, 0.) + np.maximum(-ul, 0.)) * self.dt / self.h
+            number += (np.maximum(ur, 0.0) + np.maximum(-ul, 0.0)) * self.dt / self.h
         bias = -0.5 * self.dt / self.h * np.sum(np.array(speeds) * slopes, axis=0)
         plus, minus = bias + 0.5 * np.array(slopes), bias - 0.5 * np.array(slopes)
         scale = np.ones_like(q)
         corr = np.sum(positive * plus + negative * minus, axis=0)
-        remaining = np.maximum(1. - number, 0.)
-        for amount, budget in [(np.maximum(plus, minus).max(axis=0), high-q),
-                               (-np.minimum(plus, minus).min(axis=0), q-low),
-                               (corr, remaining * (q-low)), (-corr, remaining * (high-q))]:
-            scale = np.minimum(scale, np.divide(budget, amount, out=np.ones_like(q), where=amount>0))
+        remaining = np.maximum(1.0 - number, 0.0)
+        for amount, budget in [
+            (np.maximum(plus, minus).max(axis=0), high - q),
+            (-np.minimum(plus, minus).min(axis=0), q - low),
+            (corr, remaining * (q - low)),
+            (-corr, remaining * (high - q)),
+        ]:
+            scale = np.minimum(
+                scale, np.divide(budget, amount, out=np.ones_like(q), where=amount > 0)
+            )
         return q + scale * plus, q + scale * minus
 
     def step(self, u, inlet_profile):
@@ -130,7 +137,11 @@ class Energy:
             outgoing += np.maximum(speed, 0) + np.roll(
                 np.maximum(-speed, 0), 1, axis=axis
             )
-            donor = np.where(speed >= 0, plus[k], np.roll(minus[k], -1, axis)) if self.muscl else np.where(speed >= 0, q, right)
+            donor = (
+                np.where(speed >= 0, plus[k], np.roll(minus[k], -1, axis))
+                if self.muscl
+                else np.where(speed >= 0, q, right)
+            )
             advective = self.cf * speed * donor
             flux = advective + conductive
             rate += (np.roll(flux, 1, axis=axis) - flux) / h
