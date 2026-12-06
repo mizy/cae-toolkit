@@ -1,3 +1,4 @@
+import {FRAME_STRIDE} from './run-history.js';
 import {defaultCase} from './case-form.js';
 import init, {Solver,verify_plane_channel,stl_raster_json} from './pkg/lightweight_cfd.js';
 
@@ -20,7 +21,7 @@ async function trial([name,full,learned,rbf,batch]){
     let maxDivergence=0,force=0;
     for(let step=0;step<480;step+=batch){
       const values=await solver.frames(step<240?1:1.25,4,learned,batch);
-      for(let j=0;j<values.length;j+=7){
+      for(let j=0;j<values.length;j+=FRAME_STRIDE){
         maxDivergence=Math.max(maxDivergence,values[j+4]);force=values[j];
       }
     }
@@ -60,8 +61,8 @@ async function volumeTrial(bytes,accelerated){
     let t96=0,force=0,div=0;
     for(let n=0;n<480;n+=8){
       const frames=await solver.frames(1,4,accelerated,8);
-      for(let j=0;j<frames.length;j+=7)div=Math.max(div,frames[j+4]);
-      force=frames.at(-7)*.08;
+      for(let j=0;j<frames.length;j+=FRAME_STRIDE)div=Math.max(div,frames[j+4]);
+      force=frames.at(-FRAME_STRIDE)*.08;
       if(n+8===96)t96=performance.now()-start;
     }
     if(!(div<=solver.divergence_tolerance_per_s() && Number.isFinite(force)))throw Error('三维收支或受力校验失败');

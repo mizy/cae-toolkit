@@ -10,7 +10,10 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     web = Path(__file__).resolve().parents[1] / "web"
-    template = (web / "volume-preview.html").read_text()
+    template = "".join(
+        line for line in (web / "volume-preview.html").read_text().splitlines(keepends=True)
+        if "data-workbench-style" not in line
+    )
     parts = []
     for name, source in [
         ("snapshot", web / "samples/tapered-preview.vti.gz"),

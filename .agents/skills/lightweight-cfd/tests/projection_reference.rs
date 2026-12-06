@@ -47,8 +47,8 @@ fn batched_neural_steps_agree_with_individual_steps_after_an_inlet_jump() {
         let mut used_repair = false;
         for speed in [0.1, 0.1, 1.5, 0.1, 1.25] {
             let out = batched.advance_batch(speed, 4, true, 32).await.unwrap();
-            assert_eq!(out.len(), 32 * 7);
-            for row in out.chunks_exact(7) {
+            assert_eq!(out.len(), 32 * lightweight_cfd::FRAME_FLOATS);
+            for row in out.chunks_exact(lightweight_cfd::FRAME_FLOATS) {
                 let reference = single.advance(speed, 4, true).await.unwrap();
                 assert!(row[4] <= 0.08 && row.iter().all(|v| v.is_finite()));
                 assert!((row[0] - reference[0]).abs() < 2e-4);
@@ -79,7 +79,7 @@ fn imported_skew_prism_agrees_with_independent_reference() {
                 .await
                 .unwrap();
         }
-        let m = &last[last.len() - 7..];
+        let m = &last[last.len() - lightweight_cfd::FRAME_FLOATS..];
         let (reference, tol) = (
             [0.04690934, 6.3881555, 7.413882, 1.1011416],
             [0.0001, 0.01, 0.01, 0.001],

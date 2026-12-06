@@ -88,7 +88,11 @@ fn reconstruct(@builtin(global_invocation_id) id:vec3u){
     if(rf){plus_out[a]=rc;low=min(low,r.neighbor);high=max(high,r.neighbor);}
     if(lf&&rf){
       let dl=q-l.neighbor;let dr=r.neighbor-q;
-      if(sign(dl)==sign(dr)){slope[a]=sign(dl)*min(abs(dl),abs(dr));}
+      if(sign(dl)==sign(dr)){
+        let one_sided=min(abs(dl),abs(dr));
+        let magnitude=select(one_sided,min(2.*one_sided,abs(.5*(dl+dr))),MC_LIMITER);
+        slope[a]=sign(dl)*magnitude;
+      }
     }
     velocity[a]=0.5*(r.normal_speed-l.normal_speed);
   }

@@ -1,5 +1,5 @@
 // anchor: packed MAC velocities, residual pressures, optional thermal states,
-// then two vec4s from the existing per-step diagnostics.
+// then three vec4s from the existing per-step diagnostics.
 @group(0) @binding(0) var<storage,read> faces:array<vec4f>;
 @group(0) @binding(1) var<storage,read> q:array<f32>;
 @group(0) @binding(2) var<storage,read> heat:array<f32>;
@@ -37,11 +37,11 @@ fn observe(@builtin(global_invocation_id) pos:vec3u,@builtin(local_invocation_in
     // Overwrite disjoint group extrema each step. At window close the host
     // sees signed endpoint values without losing precision by adding 300 K.
     if(THERMAL){
-      let group=14u+2u*(i/64u);
+      let group=16u+2u*(i/64u);
       atomicStore(&peaks[group],bitcast<u32>(changes[0].w));
       atomicStore(&peaks[group+1u],bitcast<u32>(-scales[0].w));
     }
-    for(var k=0u;k<3u;k++){store_max(k,changes[0][k]);store_max(7u+k,scales[0][k]);}
+    for(var k=0u;k<3u;k++){store_max(k,changes[0][k]);store_max(8u+k,scales[0][k]);}
   }
   if(i==0u){
     let a=SCALAR_OFFSET;
@@ -50,7 +50,10 @@ fn observe(@builtin(global_invocation_id) pos:vec3u,@builtin(local_invocation_in
     let units=vec4f(SPAN,1.,SPAN,SPAN);
     for(var k=0u;k<4u;k++){
       store_max(3u+k,abs(current[k]-previous[k])*units[k]);
-      store_max(10u+k,max(abs(current[k]),abs(previous[k]))*units[k]);
+      store_max(11u+k,max(abs(current[k]),abs(previous[k]))*units[k]);
     }
+    let fy=pixels[PLANE_CELLS+2u].x;let fy0=anchor[a+8u];
+    store_max(7u,abs(fy-fy0)*SPAN);
+    store_max(15u,max(abs(fy),abs(fy0))*SPAN);
   }
 }

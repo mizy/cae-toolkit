@@ -1,6 +1,7 @@
 """Optional offline importer for a constant-control, 3D voxel-body VTI trajectory."""
 
 import argparse
+import itertools
 import json
 
 import numpy as np
@@ -43,7 +44,39 @@ def faces(mask, origin, spacing, wall):
     return np.array(positions), np.array(normals), np.array(areas), np.array(tags)
 
 
-def convert(paths, length, speed, area, sample_count):
+def accepted_controls(steps, amplitudes, dims, nominal, reference):
+    """Average the native imposed inlet over each discrete step interval."""
+    nx, ny = dims[:2]
+    if nx <= 0 or nx % 96 or ny != 40 * (nx // 96):
+        raise ValueError("Expected native uniform grid dimensions 96*f by 40*f")
+    ramp = 60 * (nx // 96)
+    if any(
+        isinstance(s, bool) or not isinstance(s, (int, np.integer)) or s < 0
+        for s in steps
+    ):
+        raise ValueError("Snapshot steps must be nonnegative integers")
+    if any(b <= a for a, b in itertools.pairwise(steps)):
+        raise ValueError("Snapshot steps must increase strictly")
+    expected = np.array([nominal * min(s / ramp, 1) for s in steps])
+    if not np.isfinite(amplitudes).all() or not np.allclose(
+        amplitudes, expected, rtol=2e-6, atol=1e-7
+    ):
+        raise ValueError("Recorded accepted inlet does not match native ramp")
+
+    def cumulative(step):
+        n = min(step, ramp)
+        return n * (n + 1) / (2 * ramp) + max(step - ramp, 0)
+
+    return np.array(
+        [
+            nominal / reference * (cumulative(b) - cumulative(a)) / (b - a)
+            for a, b in itertools.pairwise(steps)
+        ]
+    )
+
+
+def convert(paths, length, speed, area, sample_count, inlet_history="accepted"):
+    """@entry Convert VTI snapshots, preserving the chosen inlet history."""
     import pyvista as pv
 
     if (
@@ -51,7 +84,9 @@ def convert(paths, length, speed, area, sample_count):
         or min(length, speed, area, sample_count) <= 0
     ):
         raise ValueError("Expected positive finite references and sample count")
-    labels, times = [], []
+    if inlet_history not in ("accepted", "nominal"):
+        raise ValueError("inlet_history must be 'accepted' or 'nominal'")
+    labels, times, steps, amplitudes = [], [], [], []
     for path in paths:
         mesh = pv.read(path)
         meta = json.loads(bytes(mesh.field_data["manifest_utf8"].ravel()))
@@ -101,9 +136,20 @@ def convert(paths, length, speed, area, sample_count):
         cp = 2 * np.asarray(mesh.cell_data["kinematic_pressure_m2_s2"])[ids] / speed**2
         labels.append(np.column_stack((u, cp)))
         times.append(meta["time_s"] * speed / length)
+        if inlet_history == "accepted":
+            try:
+                steps.append(meta["step"])
+                amplitudes.append(float(meta["accepted_inlet_m_s"]))
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("Snapshot lacks valid step or accepted inlet") from exc
     if len(times) < 2 or np.any(np.diff(times) <= 0):
         raise ValueError("Supply at least two snapshots in ascending physical time")
     incoming = source["inlet_speed_m_s"] / speed
+    controls = np.tile([incoming, 0, 0, 0, 0], (len(times) - 1, 1))
+    if inlet_history == "accepted":
+        controls[:, 0] = accepted_controls(
+            steps, amplitudes, dims, source["inlet_speed_m_s"], speed
+        )
     body = tags == 0
     return {
         "schema": "ai-cfd-case-v1",
@@ -126,7 +172,7 @@ def convert(paths, length, speed, area, sample_count):
         "volume_xyz": xyz,
         "wall_xyz": boundary[body],
         "times": times,
-        "controls": np.tile([incoming, 0, 0, 0, 0], (len(times) - 1, 1)),
+        "controls": controls,
         "volume": labels,
     }
 
@@ -139,12 +185,20 @@ def main():
     parser.add_argument("--speed-m-s", type=float, required=True)
     parser.add_argument("--area-m2", type=float, required=True)
     parser.add_argument("--samples", type=int, default=4096)
+    parser.add_argument(
+        "--inlet-history", choices=("accepted", "nominal"), default="accepted"
+    )
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     write_npz(
         args.output,
         **convert(
-            args.snapshots, args.length_m, args.speed_m_s, args.area_m2, args.samples
+            args.snapshots,
+            args.length_m,
+            args.speed_m_s,
+            args.area_m2,
+            args.samples,
+            inlet_history=args.inlet_history,
         ),
     )
 

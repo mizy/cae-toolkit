@@ -1,40 +1,91 @@
+import {FRAME_STRIDE} from './run-history.js';
+
 // @entry Independent transient and steady runs on the selected physical lattice.
-export async function mountWorkbench({readVti,summarize,reframe,selectView}) {
+export async function mountWorkbench({readVti,summarize,reframe,selectView,surfaceHash}) {
   const el=id=>document.getElementById(id);
   const params=new URLSearchParams(location.search);
   const requested=params.get('case');
-  const example=['ahmed','tapered','cylinder'].includes(requested)?requested:params.has('grid')?'tapered':'ahmed';
-  const ahmed=example==='ahmed', cylinder=example==='cylinder';
+  const example=['ahmed','ahmed-les','wind-tunnel','tapered','cylinder'].includes(requested)?requested:params.has('grid')?'tapered':'ahmed';
+  const wind=example==='wind-tunnel', les=example==='ahmed-les', ahmed=example==='ahmed'||les||wind, cylinder=example==='cylinder';
   el('example').value=example;
   el('example').onchange=()=>{const url=new URL(location.href);url.searchParams.set('case',el('example').value);location.assign(url);};
   if(cylinder){
-    el('case-title').textContent='圆柱绕流';document.title='圆柱绕流 · 三维 CFD 预览';
+    el('case-title').textContent='圆柱绕流';document.title='圆柱绕流 · 三维 CFD 工作台';
     el('case-subtitle').textContent='贯穿周期展向的圆柱 · Re 100 · 非稳态脱涡';
     el('validation').hidden=false;
     el('validation').textContent='5 mm 网格的两个尾迹探针记录到交替横流，3–6 s 内测得脱涡周期约 0.396 s。此处涡量按正负着色。';
     selectView(2,'curl');
   }
   if(ahmed){
-    el('case-title').textContent='Ahmed 体 · 25° 尾斜面';document.title='Ahmed 体 · 三维 CFD 预览';
-    el('case-subtitle').textContent='40 m/s · 车底、斜背与近尾迹局部加密 · 简化车体，未含支撑杆';
+    el('case-title').textContent=les?'Ahmed 体 · Smagorinsky LES':'Ahmed 体 · 25° 尾斜面';document.title='Ahmed 体 · 三维 CFD 工作台';
+    el('case-subtitle').textContent='40 m/s · 车底、斜背与近尾迹局部加密 · 标准 Ahmed 车体';
     el('cell-edges').checked=true;
     el('resolution').replaceChildren(new Option('局部加密 · 96 × 40 × 64','graded'));
     el('resolution').disabled=true;
     Object.assign(el('inlet'),{min:20,max:50,step:1});
     el('validation').hidden=false;
-    el('validation').textContent='40 m/s 参考工况：距车尾 80 mm 的中面上，24 个高度的平均轴向速度与风洞测量的 RMS 差为 15.5 m/s。当前粗网格适合观察结构，汽车阻力预测精度仍待验证。';
     selectView(2,'speed');
+  }
+  if(wind){
+    if(!navigator.gpu)throw Error('数值风洞需要 WebGPU。请在支持 WebGPU 的浏览器打开。');
+    el('case-title').textContent='数值风洞 · Ahmed 25°';
+    document.title='数值风洞 · 三维 CFD 工作台';
+    el('tunnel-wall-label').hidden=false;
+    const walls=el('tunnel-walls');
+    const selected=params.get('walls');
+    if([...walls.options].some(option=>option.value===selected))walls.value=selected;
+    walls.onchange=()=>{const url=new URL(location.href);url.searchParams.set('walls',walls.value);location.assign(url);};
   }
   const fine=params.get('grid')!=='10';
   const resolution=fine?'5':'10';
-  const mod=ahmed?await import('./pkg-ahmed/lightweight_cfd.js'):fine?await import('./pkg-refined/lightweight_cfd.js'):await import('./pkg/lightweight_cfd.js');
-  const sample=ahmed?'ahmed-25':example+(fine?'-refined':'-preview');
-  const [response,historyResponse]=await Promise.all([fetch('./samples/'+sample+(ahmed?'.vtr.gz':'.vti.gz')),
-    fetch('./samples/'+sample+'-drag.json'),mod.default()]);
-  if(!response.ok)throw Error('无法读取三维工况快照');
-  const native=readVti(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text());
+  const sample=les?'ahmed-les':ahmed?'ahmed-25':example+(fine?'-refined':'-preview');
+  const sampleUrl='./samples/'+sample;
+  let history, native, liveStart;
+  let rev='';
+  if(!wind){
+    const historyResponse=await fetch(sampleUrl+'-drag.json',{cache:'no-store'});
+    if(!historyResponse.ok)throw Error('无法读取配套升阻力记录');
+    history=await historyResponse.json();
+    rev='?rev='+encodeURIComponent(history.solver_revision);
+  }
+  const pkg=wind?'pkg-tunnel':ahmed?'pkg-ahmed':fine?'pkg-refined':'pkg';
+  const mod=await import('./'+pkg+'/lightweight_cfd.js'+rev);
+  if(wind){
+    const [response]=await Promise.all([fetch(sampleUrl+'.json',{cache:'no-store'}),mod.default()]);
+    if(!response.ok)throw Error('无法读取风洞算例');
+    const input=await response.json(), walls=el('tunnel-walls').value;
+    input.wind_tunnel={floor:'no_slip',ceiling:walls==='closed'?'no_slip':'slip',sides:walls==='ground-only'?'slip':'no_slip'};
+    liveStart=await mod.Solver.from_case_json(JSON.stringify(input));
+    try{
+      native=readVti(await liveStart.export_field_vti(JSON.stringify({format:'lightweight-cfd-run-v1',case:input,steps:0,changes:[],batches:[]})));
+    }catch(error){liveStart.free();throw error;}
+  }else{
+    const [response]=await Promise.all([
+      fetch(sampleUrl+(ahmed?'.vtr.gz':'.vti.gz')+rev,{cache:'no-store'}),
+      mod.default({module_or_path:'./'+pkg+'/lightweight_cfd_bg.wasm'+rev})
+    ]);
+    if(!response.ok)throw Error('无法读取三维工况快照');
+    native=readVti(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text());
+  }
   if(native.meta.solver_revision!==mod.solver_revision())throw Error('快照与当前网格的求解器版本不一致');
+  if(ahmed && (surfaceHash!=='fnv1a64-c31c93a3931ed2a2' || native.meta.run.case.source_mesh?.source_fnv1a64!==surfaceHash))
+    throw Error('Ahmed 快照与标准三角面来源不一致，请重新生成快照');
   const base=native.meta.run.case, dt=base.time_step_s, span=base.cell_edges_m?.[2].at(-1)??base.cell_size_m*native.dim[2];
+  if(wind){
+    const sizes=base.cell_edges_m.map(a=>a.at(-1).toFixed(2)).join(' × ');
+    el('case-subtitle').textContent=sizes+' m 试验段 · 固定地板 · 可配置顶壁和侧壁';
+    el('validation').textContent='这个算例用于比较试验段的壁面条件，外形使用 25° Ahmed 三角面，速度和载荷由 WebGPU 从初始状态求解。';
+  }else if(ahmed){
+    const markers=base.immersed_wall?.markers?.length;
+    el('validation').textContent=(les?'Cs = 0.12。':'')+(markers
+      ?`STL 表面上的 ${markers} 个采样点用于正则化直接施力；体素掩码仍用于标记固体区域。`
+      :'当前快照使用体素固体边界。')+(markers
+      ?`40 m/s 基准工况，尾后 80、200、500 mm 的风洞尾流三截面轴向速度面积加权 RMS 误差分别为 ${les?'17.15、16.89、16.05':'12.56、11.90、9.12'} m/s；同配置体素边界对照为 ${les?'9.78、10.34、8.08':'10.07、9.60、7.38'} m/s。同装置阻力系数尚未验证。`
+      :'速度及阻力误差待验证。');
+  }
+  const spectrum=el('snapshot-spectrum');
+  spectrum.href='./acoustics.html?volume='+encodeURIComponent(sample)+'#loading';
+  if(wind)spectrum.hidden=true;
   const statuses={running:'稳态迭代中',settled:'已满足稳态判据',failed:'求解失败',budget_exhausted:'达到步数上限，尚未收敛',cancelled:'已停止'};
   const dtLabel='时间步 '+Number((dt*1000).toPrecision(4))+' ms';
   const sessions={};
@@ -45,11 +96,16 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView}) {
   }
   sessions.transient=makeSession('transient');
   sessions.steady=makeSession('steady');
-  if(!historyResponse.ok)throw Error('无法读取配套阻力记录');
-  const history=await historyResponse.json();
-  if(history.solver_revision!==native.meta.solver_revision || history.accepted_batches_fnv1a64!==native.meta.accepted_batches_fnv1a64 ||
-      history.drag_n.length!==native.meta.step)throw Error('阻力记录与场快照不匹配');
-  sessions.transient.history=history.drag_n.map((force,i)=>[(i+1)*dt,force]);
+  if(history){
+    if(history.solver_revision!==native.meta.solver_revision || history.accepted_batches_fnv1a64!==native.meta.accepted_batches_fnv1a64 ||
+        history.drag_n.length!==native.meta.step || history.lift_n?.length!==native.meta.step)throw Error('升阻力记录与场快照不匹配');
+    sessions.transient.history=history.drag_n.slice(-640).map((drag,i,tail)=>{
+      const step=history.drag_n.length-tail.length+i+1;
+      return [step*dt,drag,history.lift_n[step-1]];
+    });
+  }else{
+    sessions.transient.runner=liveStart;
+  }
   el('resolution').value=ahmed?'graded':resolution;
   el('budget').value=ahmed||fine?8000:4000;
   el('resolution').onchange=()=>{
@@ -65,18 +121,24 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView}) {
     const meta={...native.meta,step:s.step,time_s:s.step*dt,max_abs_fluid_divergence_s_inv:packed[4*n]};
     return summarize(meta,u,p,native.mask);
   }
-  function record(s,step,newtons) {
-    s.history.push([step*dt,newtons]);
+  function record(s,step,drag,lift) {
+    s.history.push([step*dt,drag,lift]);
     if(s.history.length>640)s.history.shift();
   }
   function chart(s) {
     const points=s.history;
-    el('force').textContent=points.length?points.at(-1)[1].toPrecision(4)+' N':'—';
-    el('force-range').textContent=points.length?points[0][0].toFixed(2)+' – '+points.at(-1)[0].toFixed(2)+' s':'';
-    const values=points.map(p=>p[1]),low=Math.min(...values),high=Math.max(...values);
-    el('drag-line').setAttribute('d',points.map(([t,v],i)=>(i?'L':'M')+
-      (600*(t-points[0][0])/(points.at(-1)[0]-points[0][0]||1)).toFixed(1)+' '+
-      (high===low?24:45-42*(v-low)/(high-low)).toFixed(1)).join(' '));
+    for(const [index,valueId,lineId] of [[1,'force','drag-line'],[2,'lift','lift-line']]){
+      const values=points.map(p=>p[index]);
+      el(valueId).textContent=values.length?values.at(-1).toPrecision(4)+' N':'—';
+      const lo=Math.min(...values),hi=Math.max(...values);
+      const line=el(lineId);
+      const extent=values.length?lo.toPrecision(3)+' 至 '+hi.toPrecision(3)+' N':'';
+      el(valueId+'-bounds').textContent=extent;
+      line.setAttribute('d',points.map(([t],i)=>(i?'L':'M')+
+        (600*(t-points[0][0])/(points.at(-1)[0]-points[0][0]||1)).toFixed(1)+' '+
+        (hi===lo?24:45-42*(values[i]-lo)/(hi-lo)).toFixed(1)).join(' '));
+    }
+    el('force-range').textContent=points.length?points[0][0].toFixed(3)+' – '+points.at(-1)[0].toFixed(3)+' s':'';
   }
   function controls(s) {
     if(s!==sessions[mode])return;
@@ -134,9 +196,9 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView}) {
           await s.runner.advance();
           s.step=s.runner.accepted_steps();s.windows=s.runner.windows_checked();s.status=s.runner.status();
           const report=JSON.parse(s.runner.report_json()).steady;
-          if(report.final_flow)record(s,s.step,report.final_flow.drag_n);
+          if(report.final_flow)record(s,s.step,report.final_flow.drag_n,report.final_flow.lift_n);
           if(s.status==='budget_exhausted'){
-            const names={face_velocity:'速度',fluid_pressure:'流体压力',body_drag:'阻力',section_pressure_drop:'截面压降',
+            const names={face_velocity:'速度',fluid_pressure:'流体压力',body_drag:'阻力',body_lift:'升力',section_pressure_drop:'截面压降',
               inlet_flow:'入口流量',outlet_flow:'出口流量'};
             const failed=report.windows.at(-1)?.checks.filter(c=>!c.passed).map(c=>names[c.quantity]||c.quantity);
             s.reason=failed?.length?'末窗仍超限的量包括'+failed.join('、')+'。':'连续通过的完整窗口数不足。';
@@ -146,7 +208,7 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView}) {
         }else{
           const n=8;
           const frames=await s.runner.frames(s.speed,Math.floor(native.dim[2]/2),base.pressure!=='baseline',n);
-          for(let k=0;k<n;k++)record(s,++s.step,frames[7*k]*span);
+          for(let k=0;k<n;k++)record(s,++s.step,frames[FRAME_STRIDE*k]*span,frames[FRAME_STRIDE*k+7]*span);
         }
         s.field=summarizePacked(s,await s.runner.volume_frame());
         present(s);
@@ -172,5 +234,9 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView}) {
     else if(mode!=='steady'||el('budget').reportValidity())void run(s);
   };
   present(sessions.transient,true);
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)void run(sessions.transient);
+  // Running the transient session advances the physics itself, not merely its
+  // display, so start it unconditionally. A reduced-motion preference should
+  // mute decorative animation (particles), not freeze the solver into showing
+  // a single static snapshot forever.
+  void run(sessions.transient);
 }

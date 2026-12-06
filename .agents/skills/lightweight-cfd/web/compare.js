@@ -1,4 +1,4 @@
-import {recordBatch} from './run-history.js';
+import {FRAME_STRIDE,recordBatch} from './run-history.js';
 import {showSectionProfiles} from './sections.js';
 import {columnsFor,thermalColumns,thermalSummary} from './thermal.js';
 import init,{Solver,solver_revision,compare_rasters_json} from './pkg/lightweight_cfd.js';
@@ -83,14 +83,14 @@ async function simulate({config,steps},tail,label,measureSections){
     const dt=config.time_step_s, end=steps*dt;
     const learned=config.pressure!=='baseline',speed=config.inlet_speed_m_s;
     const batches=[];
-    let completed=0,integral=0,low=Infinity,high=-Infinity,worst=0,force=0;
+    let completed=0,integral=0,low=Infinity,high=-Infinity,worst=0,force=0,lift=0;
     while(completed<steps){
       if(cancelled)throw Error('比较已停止');
       const n=Math.min(16,steps-completed);
       const frames=await s.frames(speed,4,learned,n);
       if(measureSections)recordBatch(batches,n);
       for(let i=0;i<n;i++){
-        const m=7*i;force=frames[m];worst=Math.max(worst,frames[m+4]);
+        const m=FRAME_STRIDE*i;force=frames[m];lift=frames[m+7];worst=Math.max(worst,frames[m+4]);
         const time=(++completed)*dt;
         const overlap=Math.min(dt,Math.max(0,time-(end-tail)));
         if(overlap>0){integral+=force*overlap;low=Math.min(low,force);high=Math.max(high,force);}
@@ -100,7 +100,7 @@ async function simulate({config,steps},tail,label,measureSections){
     if(cancelled)throw Error('比较已停止');
     const [dp,qin,qout]=s.flow_metrics();
     const span=8*config.cell_size_m;
-    const total=config.geometry.type==='voxel_body'?{span_length_m:span,drag_n:force*span,mean_drag_n:integral/tail*span,drag_range_n:(high-low)*span,inlet_flow_m3_s:qin*span,outlet_flow_m3_s:qout*span}:{};
+    const total=config.geometry.type==='voxel_body'?{span_length_m:span,drag_n:force*span,lift_n:lift*span,mean_drag_n:integral/tail*span,drag_range_n:(high-low)*span,inlet_flow_m3_s:qin*span,outlet_flow_m3_s:qout*span}:{};
     if(config.inlet==='pressure'){
       Object.assign(total,{inlet_flow_m3_s:qin*span,outlet_flow_m3_s:qout*span,
         prescribed_pressure_drop_pa:config.inlet_pressure_pa-config.outlet_pressure_pa,momentum_transport_number:s.momentum_transport_number()});
@@ -117,7 +117,7 @@ async function simulate({config,steps},tail,label,measureSections){
       const t=performance.now();
       measured={section_run:JSON.parse(await s.export_flow_sections(JSON.stringify(run))),section_measurement_ms:performance.now()-t};
     }
-    return {...total,...heat,...measured,case:config,steps,initial_condition:config.initial_flow?'streamfunction_seed':'rest',inlet_ramp_steps:config.inlet==='pressure'?0:60,time_s:end,drag_n_per_m:force,mean_drag_n_per_m:integral/tail,
+    return {...total,...heat,...measured,case:config,steps,initial_condition:config.initial_flow?'streamfunction_seed':config.wake_pulse?'wake_pulse':'rest',inlet_ramp_steps:config.inlet==='pressure'?0:60,time_s:end,drag_n_per_m:force,lift_n_per_m:lift,mean_drag_n_per_m:integral/tail,
       drag_range_n_per_m:high-low,pressure_drop_pa:dp,inlet_flow_m2_s:qin,outlet_flow_m2_s:qout,
       flow_imbalance_m2_s:qout-qin,max_divergence_s_inv:worst,tolerance_s_inv:s.divergence_tolerance_per_s(),
       pressure_path:s.pressure_path(learned),raster:JSON.parse(Solver.raster_info_json(JSON.stringify(config))),
@@ -126,7 +126,7 @@ async function simulate({config,steps},tail,label,measureSections){
 }
 const rows=[
   ['末段平均阻力 (N/m)','mean_drag_n_per_m'],['末段阻力极差 (N/m)','drag_range_n_per_m'],
-  ['最终瞬时阻力 (N/m)','drag_n_per_m'],['最终截面静压差 (Pa)','pressure_drop_pa'],
+  ['最终瞬时阻力 (N/m)','drag_n_per_m'],['最终瞬时升力 (+y, N/m)','lift_n_per_m'],['最终截面静压差 (Pa)','pressure_drop_pa'],
   ['入口流量 (m²/s)','inlet_flow_m2_s'],['出口流量 (m²/s)','outlet_flow_m2_s'],
   ['出口减入口流量 (m²/s)','flow_imbalance_m2_s'],['最大散度 (s⁻¹)','max_divergence_s_inv'],['散度容差 (s⁻¹)','tolerance_s_inv'],
 ['含初始化耗时 (ms)','elapsed_ms']
@@ -142,7 +142,7 @@ function showReport(a,b){
   }
   if(!volumeA||!volumeB)compared.push(['截面积误差 (%)',r=>Number.isFinite(r.raster.area_error_fraction)?100*r.raster.area_error_fraction:null]);
   if(volumeA||volumeB){
-    compared.unshift(['末段平均总阻力 (N)',r=>r.mean_drag_n??null],['最终总阻力 (N)',r=>r.drag_n??null],
+    compared.unshift(['末段平均总阻力 (N)',r=>r.mean_drag_n??null],['最终总阻力 (N)',r=>r.drag_n??null],['最终总升力 (+y, N)',r=>r.lift_n??null],
       ['入口体积流量 (m³/s)',r=>r.inlet_flow_m3_s??null],['出口体积流量 (m³/s)',r=>r.outlet_flow_m3_s??null]);
     compared.push(['体积误差 (%)',r=>Number.isFinite(r.raster.volume_error_fraction)?100*r.raster.volume_error_fraction:null]);
   }

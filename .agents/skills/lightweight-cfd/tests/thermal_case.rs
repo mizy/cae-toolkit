@@ -277,7 +277,7 @@ fn mixed_convection_matches_direct_pressure_reference_under_gravity_reversal() {
             let mut solver = create(&raw).await;
             advance(&mut solver, 224, 0.25).await;
             let steps = solver.advance_batch(0.25, 4, true, 16).await.unwrap();
-            let f = &steps[steps.len() - 7..];
+            let f = &steps[steps.len() - lightweight_cfd::FRAME_FLOATS..];
             let dp = solver.flow_metrics()[0];
             let q = solver.thermal_metrics()[8];
             close(variant, f[0], force, 0.00004);
@@ -305,7 +305,7 @@ fn stationary_composite_diffuses_and_buoyant_composite_starts_circulating() {
             let mut solver = create(&raw).await;
             advance(&mut solver, 224, 0.).await;
             let frames = solver.advance_batch(0., 4, true, 16).await.unwrap();
-            let f = &frames[frames.len() - 7..];
+            let f = &frames[frames.len() - lightweight_cfd::FRAME_FLOATS..];
             let m = solver.thermal_metrics();
             assert_eq!(
                 solver.pressure_path(true) == "quiescent-conduction",

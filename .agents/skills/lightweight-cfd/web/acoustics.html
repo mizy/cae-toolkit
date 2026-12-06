@@ -1,10 +1,33 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><title>轴向辐射声 · 轻量 CFD</title></head><body><main>
-<header><div><div class="kicker">低马赫数 / 载荷噪声</div><h1>轴向辐射声</h1><p>由固定三维实体的总阻力时序，估算均匀自由场中轴线接收点的紧致偶极声压。</p></div><a href="./">返回求解器</a></header>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><title>载荷频谱与辐射声 · 轻量 CFD</title></head><body><main>
+<header><div><div class="kicker">低马赫数 / 载荷噪声</div><h1>载荷频谱与辐射声</h1><p>查看非稳态 CFD 计算的升阻力，或用有限三维实体的合力估算均匀自由场中的辐射声压。</p></div><a href="./">返回求解器</a></header>
+<section id="loading"><h2>升阻力时序与频谱</h2>
+<p id="load-description">示例为平面圆柱绕流，直径 0.08 m，入口 1 m/s，Re 100。载荷取作用于物体的力，阻力沿 +x，升力沿 +y。默认窗口跳过前 2.56 s 的启动阶段。</p>
+<form id="load-form"><div class="toolbar">
+<label>导入 CFD 运行 <input id="load-file" type="file" accept=".json,application/json"></label>
+<label>起始步<input id="load-first" type="number" value="1025" min="1" step="1" required></label>
+<label>样本数<select id="load-samples"><option>64</option><option>128</option><option>256</option><option>512</option><option>1024</option><option selected>2048</option><option>4096</option><option>8192</option></select></label>
+<button id="load-analyze" type="submit" disabled>计算载荷频谱</button>
+<button id="load-save" type="button" disabled>导出 JSON</button>
+<button id="load-csv" type="button" disabled>下载时序 CSV</button>
+</div></form>
+<p id="load-status" role="status"></p>
+<div id="load-output" hidden>
+<div class="metrics"><div>阻力谱峰<strong id="drag-peak"></strong></div><div>升力谱峰<strong id="lift-peak"></strong></div><div>频率间隔<strong id="load-df"></strong></div></div>
+<label>频谱显示上限 (Hz)<input id="load-max-hz" type="number" min="0.1" step="any" value="20"></label>
+<div class="fields">
+<article><h3>阻力时序 <small id="drag-unit"></small></h3><canvas id="drag-history" aria-label="阻力时间序列"></canvas></article>
+<article><h3>升力时序 <small id="lift-unit"></small></h3><canvas id="lift-history" aria-label="升力时间序列"></canvas></article>
+<article><h3>阻力功率谱 <small id="drag-psd-unit"></small></h3><canvas id="drag-spectrum" aria-label="阻力单边功率谱密度"></canvas></article>
+<article><h3>升力功率谱 <small id="lift-psd-unit"></small></h3><canvas id="lift-spectrum" aria-label="升力单边功率谱密度"></canvas></article>
+</div><p id="load-audit"></p><p>单边谱在去均值后使用周期 Hann 窗。改变起始步和样本数可检查谱峰对取样窗口的敏感性。</p>
+</div></section>
+<section id="receiver"><h2>紧致偶极接收点</h2>
 <form id="form"><div class="toolbar">
 <label>导入三维运行或声学记录 <input id="file" type="file" accept=".json,application/json"></label>
 <label>示例压力设置<select id="source-projection"><option value="resolved" selected>受力时序 · 2×10⁻⁶</option><option value="standard">原迭代 · 2×10⁻⁴</option></select></label>
-<label>轴向偏移 (m)<input id="offset" type="number" step="any" value="100" required></label>
+<label>沿流向 x 偏移 (m)<input id="offset" type="number" step="any" value="100" required></label>
+<label>沿升力 y 偏移 (m)<input id="offset-y" type="number" step="any" value="0" required></label>
 <label>声速 (m/s)<input id="sound-speed" type="number" min="0" step="any" value="343" required></label>
 <label>参考声压 (Pa)<input id="ref" type="number" min="0" step="any" value="0.00002" required></label>
 <label>声源起始步<input id="first" type="number" min="3" step="1" value="257" required></label>
@@ -15,7 +38,7 @@
 <p id="source">示例在 1 m/s 入口的三维锥形体上计算受力。压力设置中的数值为每步单元体积不平衡上限。导入文件使用其记录的设置。</p><p role="status" id="status"></p>
 <section id="output" hidden><div class="metrics"><div>传播时延<strong id="delay"></strong></div><div>声压脉动 RMS<strong id="rms"></strong></div><div>无计权声压级<strong id="spl"></strong></div><div>谱峰频点<strong id="peak"></strong></div></div>
 <div class="fields"><article><h2>接收点声压 <small>Pa</small></h2><canvas id="wave" aria-label="接收点声压随到达时间变化"></canvas></article><article><h2>单边功率谱密度 <small>Pa²/Hz</small></h2><canvas id="spectrum" aria-label="Hann 窗声压功率谱"></canvas></article></div><p id="band-result"></p><p id="resolution"></p><p id="validity"></p><p id="load-quality"></p></section>
-<p>正向偏移沿下游。该估算把一个周期展长的合力当作单个紧致声源，忽略阵列干涉、风洞壁反射及体积声源。用于比较声学趋势前，还需核对载荷对网格、时间步和取样窗口的敏感性。</p>
+<p>偏移以体素包围盒中心为原点。声压取物体受力反向后的沿接收方向投影，使用迟滞时间和四阶中心差分。离轴计算适用于离开周期展向边界的有限实体，模型忽略周期副本、风洞壁反射和体积声源。圆柱平面示例用于分析脱涡载荷频率。</p></section>
 <section id="microphones"><h2>风洞麦克风验证 · FLOW-01</h2>
 <p>直径 6 mm 的圆柱，名义来流 25.8 m/s，接收半径 0.61 m。用 50° 和 130° 的同步实测声压推算平面偶极子的两个分量，预测其余八个方向。此处检验紧致声源的方向性；上方 CFD 载荷的绝对声级仍需轴向实验对照。</p>
 <label>对照麦克风 <select id="mic-angle" disabled></select></label>

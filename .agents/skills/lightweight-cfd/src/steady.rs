@@ -1,10 +1,12 @@
 //! Fixed-condition settling checks with per-step, whole-field window envelopes.
-use crate::{replay::Batch, FlowCase, Inlet, Pressure, Solver, SLICE_BYTES};
+use crate::{
+    replay::Batch, FlowCase, Inlet, Pressure, Solver, FRAME_FLOATS, FRAME_LIFT, SLICE_BYTES,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use wgpu::BufferUsages as U;
 
-const CHANNELS: usize = 7;
+const CHANNELS: usize = 8;
 const BYTES: u64 = (2 * CHANNELS * 4) as u64;
 const HISTORY: usize = 64;
 
@@ -31,7 +33,7 @@ impl Probe {
         let scalar_offset = s.velocity.size() + s.pressure.size() + state.map_or(0, |b| b.size());
         let anchor = make(
             "steady window start",
-            scalar_offset + 32,
+            scalar_offset + 48,
             U::STORAGE | U::COPY_DST,
         );
         let cells = s.velocity.size() / 16;
@@ -111,7 +113,7 @@ impl Probe {
             e.copy_buffer_to_buffer(b, 0, &self.anchor, offset, b.size());
             offset += b.size();
         }
-        e.copy_buffer_to_buffer(&s.pixels, SLICE_BYTES, &self.anchor, offset, 32);
+        e.copy_buffer_to_buffer(&s.pixels, SLICE_BYTES, &self.anchor, offset, 48);
         e.clear_buffer(&self.peaks, 0, None);
         s.queue.submit([e.finish()]);
     }
@@ -210,6 +212,7 @@ impl Policy {
             self.pressure_absolute_pa,
             self.flow_absolute_m3_s,
             self.flow_absolute_m3_s,
+            self.drag_absolute_n,
         ]
     }
 }
@@ -353,8 +356,9 @@ impl Gate {
             "section_pressure_drop",
             "inlet_flow",
             "outlet_flow",
+            "body_lift",
         ];
-        let units = ["m/s", "Pa", "K", "N", "Pa", "m3/s", "m3/s"];
+        let units = ["m/s", "Pa", "K", "N", "Pa", "m3/s", "m3/s", "N"];
         let complete = end - self.start == self.steps;
         let after_ramp = self.start >= ramp;
         let mut checks = Vec::new();
@@ -423,14 +427,17 @@ impl Gate {
                 "outlet_flow",
                 "thermal_state_max",
                 "thermal_state_min",
+                "body_lift",
             ];
-            let units = ["m/s", "N", "Pa", "m3/s", "m3/s", "K", "K"];
+            let units = ["m/s", "N", "Pa", "m3/s", "m3/s", "K", "K", "N"];
             let abs = self.policy.absolute();
-            for (i, absolute) in [abs[0], abs[3], abs[4], abs[5], abs[6], abs[2], abs[2]]
-                .into_iter()
-                .enumerate()
+            for (i, absolute) in [
+                abs[0], abs[3], abs[4], abs[5], abs[6], abs[2], abs[2], abs[7],
+            ]
+            .into_iter()
+            .enumerate()
             {
-                if i >= 5 && !thermal {
+                if (5..=6).contains(&i) && !thermal {
                     continue;
                 }
                 let x = std::array::from_fn(|j| self.endpoints[j].observables[i]);
@@ -480,6 +487,7 @@ pub struct SteadyRun {
     status: &'static str,
     error: Option<String>,
     last_drag: f32,
+    last_lift: f32,
     peak_divergence: f32,
 }
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
@@ -551,6 +559,7 @@ impl SteadyRun {
             status: "running",
             error: None,
             last_drag: 0.,
+            last_lift: 0.,
             peak_divergence: 0.,
         })
     }
@@ -594,6 +603,7 @@ impl SteadyRun {
         let final_flow = (s.step > 0).then(|| {
             serde_json::json!({
                 "drag_n": f64::from(self.last_drag)*span,
+                "lift_n": f64::from(self.last_lift)*span,
                 "section_pressure_drop_pa": f[0],
                 "inlet_flow_m3_s": f64::from(f[1])*span,
                 "outlet_flow_m3_s": f64::from(f[2])*span
@@ -614,7 +624,7 @@ impl SteadyRun {
             "error": self.error,
             "policy": self.gate.policy,
             "initial_flow_audit": s.initial_flow_audit(),
-            "initial_condition": if s.case.initial_flow.is_some(){"streamfunction_seed"}else{"rest"},
+            "initial_condition": if s.case.initial_flow.is_some(){"streamfunction_seed"}else if s.case.wake_pulse.is_some(){"wake_pulse"}else{"rest"},
             "window_steps": self.gate.steps,
             "effective_window_s": f64::from(self.gate.steps)*f64::from(s.case.time_step_s),
             "windows_checked": self.gate.count,
@@ -659,9 +669,10 @@ impl SteadyRun {
             )
             .await?;
         Batch::append(&mut self.batches, count);
-        for f in frames.chunks_exact(7) {
+        for f in frames.chunks_exact(FRAME_FLOATS) {
             self.peak_divergence = self.peak_divergence.max(f[4]);
             self.last_drag = f[0];
+            self.last_lift = f[FRAME_LIFT];
         }
         if s.step - self.gate.start == self.gate.steps || s.step == budget {
             let probe = s.steady.as_ref().unwrap();
@@ -674,13 +685,14 @@ impl SteadyRun {
             let span = f64::from(s.case.domain_size_m()[2]);
             let flow = s.flow_metrics();
             let mut end = [
-                f64::from(frames[frames.len() - 4]),
+                f64::from(frames[frames.len() - FRAME_FLOATS + 3]),
                 f64::from(self.last_drag) * span,
                 f64::from(flow[0]),
                 f64::from(flow[1]) * span,
                 f64::from(flow[2]) * span,
                 0.,
                 0.,
+                f64::from(self.last_lift) * span,
             ];
             if s.thermal.is_some() {
                 let groups = &values[2 * CHANNELS..];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createVolumeTracers} from '../web/volume-tracers.js';
+import {createVolumeTracers, sampleVelocity} from '../web/volume-tracers.js';
 
 function field(velocity, solid = () => false) {
   const dim = [16, 8, 6], n = dim.reduce((a,b)=>a*b,1);
@@ -37,6 +37,25 @@ test('periodic span wraps motion and breaks the visible trail at the seam',()=>{
   close(cloud.positions[2],.3);
   assert.deepEqual(cloud.positions,cloud.previous);
   assert.deepEqual(cloud.positions,cloud.tails);
+});
+
+test('sealed wind-tunnel walls do not sample across the span seam',()=>{
+  const flow=field((x,y,z)=>[z,0,0]);
+  flow.meta.run={case:{wind_tunnel:{sides:'slip'}}};
+  const velocity=new Float64Array(3);
+  sampleVelocity(flow,8,4,.1,velocity);
+  close(velocity[0],.5);
+  sampleVelocity(flow,8,4,5.9,velocity);
+  close(velocity[0],5.5);
+});
+
+test('a display substep budget limits tracer time without tunneling through cells',()=>{
+  const flow=field(()=>[10000,0,0]);
+  const cloud=createVolumeTracers(flow,1);
+  cloud.positions.set([6,3,2]);
+  assert.equal(cloud.advance(flow,tick,4),true);
+  close(cloud.positions[0],6+4*.45);
+  close(cloud.positions[1],3);
 });
 
 test('seed and recycle in fluid cells, with no trail across walls or the outlet',()=>{

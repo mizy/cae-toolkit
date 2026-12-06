@@ -1,0 +1,21 @@
+{
+  "port": 50620,
+  "transient": {
+    "bundles": "C-wake-accuracy-20261206/bundles-bounded",
+    "checkpoint_sha256": "878be742ade40e256058951bec1c6c7b9ea0ab543e3c56fbb2c171c85ce815a8",
+    "cases": [
+      "cylinder-1.0",
+      "hex-prism-1.0"
+    ],
+    "physicalDecoder": "field-decoder",
+    "decoder_weights_sha256": "3cfe74597c08e3141fed748fb6a6b577d5151459a7a51a89440539a2df26bb82"
+  },
+  "steady": {
+    "model": "assets/mac-steady-v1",
+    "corrector": "steady-diffusion-webgpu-20261205",
+    "cases": [
+      "block_validation",
+      "plate_validation"
+    ]
+  }
+}

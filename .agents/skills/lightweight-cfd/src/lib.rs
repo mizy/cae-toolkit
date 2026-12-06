@@ -2,25 +2,34 @@
 use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt;
 mod field_export;
+mod immersed_boundary;
 mod mac_faces;
 mod particles;
+mod pressure_fallback;
 mod sections;
 mod steady;
+mod wake_pulse;
 mod warm;
+pub use immersed_boundary::ImmersedWall;
 pub use particles::dispersed_run_json;
 pub use steady::SteadyRun;
+pub use wake_pulse::WakePulse;
 pub use warm::{predicted_case_json, warm_case_json, InitialFlow, InitialFlowAudit};
 mod acoustics;
 mod boundary_model;
-pub use acoustics::{axial_sound_json, pressure_welch_psd};
+pub use acoustics::{axial_sound_json, loading_history_json, pressure_welch_psd};
 mod case;
+mod cut_geometry;
+pub use cut_geometry::{CutGeometry, CutGeometryDiagnostics};
 mod thermal_config;
 pub use case::{
-    compare_rasters_json, FlowCase, Geometry, Inlet, MeshSource, Pressure, Span, Wall, WallFlux,
+    compare_rasters_json, FlowCase, Geometry, Inlet, MeshSource, Pressure, Span, Turbulence, Wall,
+    TunnelWall, TurbulentWall, WallFlux, WindTunnel,
 };
 pub use thermal_config::{BuoyancyCase, MeltingCase, ThermalAdvection, ThermalCase};
 mod stl;
 mod thermal;
+mod turbulent_wall;
 pub use stl::{voxelize_stl, voxelize_stl_centered, StlRaster};
 mod channel_check;
 mod provenance;
@@ -50,9 +59,21 @@ const SLICE_BYTES: u64 = (NX * NY * 16) as u64;
 const DIV_TOL: f32 = 0.08;
 const SWEEPS: usize = 6;
 const MAX_SWEEPS: usize = 600;
+const PCG_RETRY_ITERATIONS: usize = 192;
+const WIND_TUNNEL_RELAXATION_BUDGET: usize = 48;
 pub const MAX_BATCH: u32 = 32;
-const METRIC_FLOATS: usize = 9;
+/// Number of scalar frame values returned per accepted physical step.
+pub const FRAME_FLOATS: usize = 8;
+/// Index of the force on the body along calculation +y, in N per meter of span.
+pub const FRAME_LIFT: usize = 7;
+const METRIC_FLOATS: usize = 10;
 const METRIC_BYTES: u64 = (METRIC_FLOATS * 4) as u64;
+
+#[derive(Clone, Copy)]
+enum ProjectionWork {
+    Relax(usize),
+    Pcg(usize),
+}
 
 #[derive(Clone, Copy)]
 #[repr(usize)]
@@ -76,9 +97,13 @@ enum Kernel {
     BoundaryJumps,
     ApplyLift,
     RefineRhs,
+    PrepareSgs,
+    AxialFluxError,
+    AxialIntegrate,
+    AxialCorrect,
 }
 
-const ENTRY_POINTS: [&str; 19] = [
+const ENTRY_POINTS: [&str; 23] = [
     "predict",
     "rhs",
     "red",
@@ -98,7 +123,163 @@ const ENTRY_POINTS: [&str; 19] = [
     "boundary_jumps",
     "apply_lift",
     "refine_rhs",
+    "prepare_sgs",
+    "axial_flux_error",
+    "axial_integrate",
+    "axial_correct",
 ];
+
+struct ImmersedBoundaryGpu {
+    bind: wgpu::BindGroup,
+    interpolate: wgpu::ComputePipeline,
+    spread: wgpu::ComputePipeline,
+    reaction: wgpu::ComputePipeline,
+    marker_groups: u32,
+    face_groups: u32,
+}
+
+impl ImmersedBoundaryGpu {
+    fn new(
+        device: &wgpu::Device,
+        coupling: immersed_boundary::Coupling,
+        predicted: &wgpu::Buffer,
+        pixels: &wgpu::Buffer,
+        reaction_per_impulse: f32,
+    ) -> Result<Self, String> {
+        const GROUP_SIZE: usize = 64;
+        use wgpu::BufferUsages as U;
+        let limits = device.limits();
+        let marker_groups = coupling.marker_rows.len().div_ceil(GROUP_SIZE);
+        let face_groups = coupling.face_rows.len().div_ceil(GROUP_SIZE);
+        let group_limit = limits.max_compute_workgroups_per_dimension as usize;
+        if marker_groups == 0 || face_groups == 0 || marker_groups.max(face_groups) > group_limit {
+            return Err("immersed boundary exceeds GPU dispatch dimensions".into());
+        }
+        let scratch_bytes = ((coupling.marker_rows.len() + 2 * face_groups) * 4) as u64;
+        let coupling_data = [
+            (
+                "immersed marker rows",
+                bytemuck::cast_slice(&coupling.marker_rows),
+            ),
+            (
+                "immersed marker weights",
+                bytemuck::cast_slice(&coupling.marker_entries),
+            ),
+            (
+                "immersed face rows",
+                bytemuck::cast_slice(&coupling.face_rows),
+            ),
+            (
+                "immersed face weights",
+                bytemuck::cast_slice(&coupling.face_entries),
+            ),
+        ];
+        let binding_limit = limits
+            .max_buffer_size
+            .min(limits.max_storage_buffer_binding_size);
+        if scratch_bytes > binding_limit
+            || coupling_data
+                .iter()
+                .any(|(_, bytes)| bytes.is_empty() || bytes.len() as u64 > binding_limit)
+        {
+            return Err("immersed boundary exceeds GPU storage limits".into());
+        }
+        if !reaction_per_impulse.is_finite() || reaction_per_impulse <= 0. {
+            return Err("immersed boundary reaction scale is outside GPU precision".into());
+        }
+        let [markers, marker_weights, faces, face_weights] = coupling_data.map(|(label, bytes)| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents: bytes,
+                usage: U::STORAGE,
+            })
+        });
+        let impulses = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("immersed marker impulses and partial face reactions"),
+            size: scratch_bytes,
+            usage: U::STORAGE,
+            mapped_at_creation: false,
+        });
+        let buffers = [
+            predicted,
+            &markers,
+            &marker_weights,
+            &faces,
+            &face_weights,
+            &impulses,
+            pixels,
+        ];
+        let entries = std::array::from_fn::<_, 7, _>(|i| wgpu::BindGroupLayoutEntry {
+            binding: i as u32,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage {
+                    read_only: (1..=4).contains(&i),
+                },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("immersed boundary storage"),
+            entries: &entries,
+        });
+        let bindings = std::array::from_fn::<_, 7, _>(|i| wgpu::BindGroupEntry {
+            binding: i as u32,
+            resource: buffers[i].as_entire_binding(),
+        });
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("immersed boundary coupling"),
+            layout: &layout,
+            entries: &bindings,
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let force_index = pixels.size() / 16 - 1;
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("immersed boundary impulses"),
+            source: wgpu::ShaderSource::Wgsl(
+                format!(
+                    "const FORCE_INDEX:u32={force_index}u; const FACE_GROUPS:u32={face_groups}u; const REACTION_PER_IMPULSE:f32={reaction_per_impulse:e};\n{}",
+                    include_str!("immersed_boundary.wgsl"),
+                )
+                .into(),
+            ),
+        });
+        let pipeline = |entry| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                layout: Some(&pipeline_layout),
+                module: &shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        Ok(Self {
+            bind,
+            interpolate: pipeline("wall_impulse"),
+            spread: pipeline("spread_impulse"),
+            reaction: pipeline("summarize_reaction"),
+            marker_groups: marker_groups as u32,
+            face_groups: face_groups as u32,
+        })
+    }
+
+    fn apply(&self, pass: &mut wgpu::ComputePass) {
+        pass.set_bind_group(0, &self.bind, &[]);
+        pass.set_pipeline(&self.interpolate);
+        pass.dispatch_workgroups(self.marker_groups, 1, 1);
+        pass.set_pipeline(&self.spread);
+        pass.dispatch_workgroups(self.face_groups, 1, 1);
+        pass.set_pipeline(&self.reaction);
+        pass.dispatch_workgroups(1, 1, 1);
+    }
+}
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub struct Solver {
@@ -131,11 +312,17 @@ pub struct Solver {
     quiescent: bool,
     particles: Option<particles::Particles>,
     steady: Option<steady::Probe>,
+    immersed_boundary: Option<ImmersedBoundaryGpu>,
     mask_buffer: wgpu::Buffer,
+    cut_mesh: Option<cut_geometry::PreparedCutGeometry>,
     span_groups: u32,
     case: FlowCase,
     velocity: wgpu::Buffer,
+    #[cfg(test)]
+    test_predicted: wgpu::Buffer,
     pressure: wgpu::Buffer,
+    pressure_fallback: Option<pressure_fallback::PressureFallback>,
+    pressure_fallback_steps: u32,
     checkpoint: wgpu::Buffer,
     last_sweeps: usize,
 }
@@ -168,16 +355,24 @@ impl Solver {
     /// @entry Materialize a validated case on the selected GPU.
     pub async fn from_case(case: &FlowCase) -> Result<Self, String> {
         case.validate()?;
+        let coupling = immersed_boundary::Coupling::from_case(case)?;
+        let immersed = coupling.is_some();
+        let axial_duct = case.uses_axial_duct();
+        let profiled_inlet = case.axial_inlet_profile.is_some();
         let full_span = case.span == Span::Full;
         let obstacle = !matches!(case.geometry, Geometry::Empty);
         let reference_square = case.is_reference_square();
-        let volumetric = case.is_volumetric();
+        let volumetric = case.is_volumetric() || case.wind_tunnel.is_some();
         let no_slip = case.wall == Wall::NoSlip;
         let ports = case.inlet == Inlet::Pressure;
         let drive_drop = case.kinematic_drive_drop();
         let parabolic = case.inlet == Inlet::Parabolic;
         let density = case.density_kg_m3;
         let nu = case.kinematic_viscosity_m2_s;
+        let smagorinsky_cs_squared = match case.turbulence {
+            Some(Turbulence::Smagorinsky { coefficient }) => coefficient * coefficient,
+            None => 0.,
+        };
         let p_out = case.outlet_pressure_pa;
         let dx = case.cell_size_m;
         let dt = case.time_step_s;
@@ -217,7 +412,12 @@ impl Solver {
         let velocity = buffer("MAC face velocities", 16 * n, U::STORAGE | checkpoint_usage);
         // A volumetric case also reduces each spanwise column to integrated
         // traction and volume extrema. Displayed slice selection stays independent.
-        let pixel_bytes = SLICE_BYTES + 32 + if volumetric { SLICE_BYTES } else { 0 };
+        let lift_tile_bytes = SLICE_BYTES / 32;
+        let pixel_bytes = SLICE_BYTES
+            + 48
+            + lift_tile_bytes
+            + if volumetric { SLICE_BYTES } else { 0 }
+            + if immersed { 16 } else { 0 };
         let checkpoint = buffer(
             "batch recovery point",
             20 * n + pixel_bytes,
@@ -227,10 +427,14 @@ impl Solver {
         let predicted = buffer(
             "predicted face velocities",
             16 * (n + inlet_faces),
-            U::STORAGE,
+            U::STORAGE | if cfg!(test) { U::COPY_SRC } else { U::empty() },
         );
         let pressure = buffer("kinematic pressure", 4 * n, U::STORAGE | checkpoint_usage);
-        let divergence = buffer("Poisson RHS", 4 * n, U::STORAGE);
+        let divergence = buffer(
+            "Poisson RHS and optional SGS viscosity",
+            4 * n * if case.turbulence.is_some() { 2 } else { 1 },
+            U::STORAGE,
+        );
         let pixels = buffer(
             "slice and surface traction",
             pixel_bytes,
@@ -256,6 +460,10 @@ impl Solver {
         } else {
             case.solid_mask()
         };
+        let cut_mesh = case.cut_geometry.as_ref().map(|geometry| {
+            geometry.prepare([NX as usize, NY as usize, NZ as usize], &raster, case.cell_edges_m.as_ref().unwrap())
+        }).transpose()?;
+        let raster = cut_mesh.as_ref().map_or(raster, |geometry| geometry.mask.clone());
         let custom_links = if !ports && !full_span && obstacle && !reference_square {
             raster_lift::links(&raster)
         } else {
@@ -269,7 +477,9 @@ impl Solver {
         };
         let coarse = buffer(
             "pressure operator workspace",
-            if full_span || ports {
+            if axial_duct {
+                u64::from(NX.max(120)) * 4
+            } else if full_span || ports {
                 480
             } else {
                 (3840 + face_count.max(32) as u64) * 4
@@ -291,6 +501,12 @@ impl Solver {
         } else {
             include_bytes!("coarse_weights.f32").to_vec()
         };
+        let cut_offset = model.len() / 4;
+        let cut_cells = cut_mesh.is_some();
+        if let Some(geometry) = &cut_mesh {
+            model[4 * (cut_offset - 1)..].copy_from_slice(&(geometry.diagnostics.inlet_open_area_m2 as f32).to_ne_bytes());
+            model.extend_from_slice(bytemuck::cast_slice(&geometry.packed));
+        }
         if !ports && !full_span {
             if reference_square {
                 boundary_model::append(&mut model);
@@ -381,19 +597,38 @@ impl Solver {
         });
         let refine = case.refine_projection();
         let rect = case.cell_edges_m.is_some();
+        let pulsed = case.wake_pulse.is_some();
         let quadratic_wall = case.wall_flux == WallFlux::Quadratic;
         let diffusion_factor = case.diffusion_number_factor();
         let [_, height, span] = case.domain_size_m();
         let ground = case.wall == Wall::Ground;
+        let sealed_span = case.wind_tunnel.is_some();
+        let bottom_no_slip = case.wind_tunnel.map_or(no_slip || ground, |t| t.floor == TunnelWall::NoSlip);
+        let top_no_slip = case.wind_tunnel.map_or(no_slip, |t| t.ceiling == TunnelWall::NoSlip);
+        let side_no_slip = case.wind_tunnel.is_some_and(|t| t.sides == TunnelWall::NoSlip);
+        let equilibrium_wall = case.turbulent_wall.is_some();
+        let equilibrium_floor_only = case.turbulent_wall.is_some_and(|wall| wall.floor_only);
+        let wall_roughness_m = case.turbulent_wall.map_or(0., |t| t.roughness_m);
+        let immersed_boundary = coupling
+            .map(|coupling| {
+                let impulse_unit = f64::from(density) * f64::from(dx).powi(3)
+                    / (f64::from(dt) * f64::from(span));
+                ImmersedBoundaryGpu::new(&device, coupling, &predicted, &pixels, impulse_unit as f32)
+            })
+            .transpose()?;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("square cylinder"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "const QUADRATIC_WALL:bool={quadratic_wall};const DIFFUSION_FACTOR:f32={diffusion_factor:e};const RECT:bool={rect};const GROUND:bool={ground};const HEIGHT:f32={height:e};const SPAN:f32={span:e};const GRID_X:u32={NX}u; const GRID_Y:u32={NY}u; const BLOCK:u32=8u*{GRID_FACTOR}u; const PRESSURE_PORTS:bool={ports}; const drive_drop:f32={drive_drop:e}; const REFINE:bool={refine}; const MASK_VECS:u32={mask_vecs}u; const VOLUMETRIC:bool={volumetric}; const FACE_COUNT:u32={face_count}u; const REFERENCE_SQUARE:bool={reference_square}; const NO_SLIP:bool={no_slip}; const PARABOLIC:bool={parabolic}; const rho:f32={density:e}; const nu:f32={nu:e}; const p_out:f32={p_out:e}; const dx:f32={dx:e}; const dt:f32={dt:e}; const DEPTH:i32={depth}; const WORKGROUP_Z:u32={workgroup_z};\n{}",
+                    "const IMMERSED:bool={immersed};const AXIAL_DUCT:bool={axial_duct};const PROFILED_INLET:bool={profiled_inlet};const EQUILIBRIUM_WALL:bool={equilibrium_wall};const EQUILIBRIUM_FLOOR_ONLY:bool={equilibrium_floor_only};const WALL_ROUGHNESS_M:f32={wall_roughness_m:e};const CUT_CELLS:bool={cut_cells};const CUT_OFFSET:u32={cut_offset}u;const SEALED_SPAN:bool={sealed_span};const BOTTOM_NO_SLIP:bool={bottom_no_slip};const TOP_NO_SLIP:bool={top_no_slip};const SIDE_NO_SLIP:bool={side_no_slip};const PULSED:bool={pulsed};const QUADRATIC_WALL:bool={quadratic_wall};const DIFFUSION_FACTOR:f32={diffusion_factor:e};const RECT:bool={rect};const SMAGORINSKY_CS_SQUARED:f32={smagorinsky_cs_squared:e};const GROUND:bool={ground};const HEIGHT:f32={height:e};const SPAN:f32={span:e};const GRID_X:u32={NX}u; const GRID_Y:u32={NY}u; const BLOCK:u32=8u*{GRID_FACTOR}u; const PRESSURE_PORTS:bool={ports}; const drive_drop:f32={drive_drop:e}; const REFINE:bool={refine}; const MASK_VECS:u32={mask_vecs}u; const VOLUMETRIC:bool={volumetric}; const FACE_COUNT:u32={face_count}u; const REFERENCE_SQUARE:bool={reference_square}; const NO_SLIP:bool={no_slip}; const PARABOLIC:bool={parabolic}; const rho:f32={density:e}; const nu:f32={nu:e}; const p_out:f32={p_out:e}; const dx:f32={dx:e}; const dt:f32={dt:e}; const DEPTH:i32={depth}; const WORKGROUP_Z:u32={workgroup_z};\n{}",
                     concat!(
                         include_str!("flow.wgsl"),
                         "\n",
-                        include_str!("spectral.wgsl")
+                        include_str!("spectral.wgsl"),
+                        "\n",
+                        include_str!("rect_les.wgsl"), "\n", include_str!("turbulent_wall.wgsl"), "\n", include_str!("cut_cells.wgsl"),
+                        "\n",
+                        include_str!("pressure_fallback.wgsl")
                     ),
                 )
                 .into(),
@@ -401,8 +636,12 @@ impl Solver {
         });
         let kernels = ENTRY_POINTS
             .iter()
-            .take(if refine {
+            .take(if axial_duct {
                 ENTRY_POINTS.len()
+            } else if case.turbulence.is_some() {
+                Kernel::AxialFluxError as usize
+            } else if refine {
+                Kernel::PrepareSgs as usize
             } else {
                 Kernel::RefineRhs as usize
             })
@@ -417,6 +656,14 @@ impl Solver {
                 })
             })
             .collect();
+        let pressure_fallback = (axial_duct || sealed_span).then(|| {
+            pressure_fallback::PressureFallback::new(
+                &device,
+                &shader,
+                depth,
+                [&pressure, &divergence, &params, &weights, &mask_buffer],
+            )
+        });
         let thermal = case.thermal.as_ref().map(|t| {
             thermal::Thermal::new(
                 &device,
@@ -488,12 +735,18 @@ impl Solver {
             initial_flow_audit: None,
             particles: None,
             steady: None,
+            immersed_boundary,
             mask_buffer,
+            cut_mesh,
             quiescent: !ports && case.thermal.as_ref().is_some_and(|t| t.buoyancy.is_none()),
             span_groups: depth / workgroup_z,
             case: case.clone(),
             velocity,
+            #[cfg(test)]
+            test_predicted: predicted,
             pressure,
+            pressure_fallback,
+            pressure_fallback_steps: 0,
             checkpoint,
             last_sweeps: SWEEPS,
         };
@@ -513,14 +766,22 @@ impl Solver {
                 .sum::<f64>() as f32
                 / NY as f32;
         }
+        if let Some(pulse) = &case.wake_pulse {
+            solver.queue.write_buffer(
+                &solver.velocity,
+                0,
+                bytemuck::cast_slice(&pulse.faces(case)?),
+            );
+            solver.invariant_initial_velocity = false;
+        }
         if !solver.conduction_only(case.inlet_speed_m_s) {
             solver.prepare_lift(case.pressure != Pressure::Baseline);
         }
         solver.select_rbf(case.pressure == Pressure::Rbf)?;
-        if ports || solver.thermal.is_some() {
+        if ports || solver.thermal.is_some() || case.wake_pulse.is_some() || immersed || axial_duct {
             solver.select_slice(0)?;
         }
-        if case.initial_flow.is_some() {
+        if case.has_initial_velocity() {
             let mut e = solver.device.create_command_encoder(&Default::default());
             e.clear_buffer(&solver.error, 0, None);
             {
@@ -589,6 +850,8 @@ impl Solver {
             Kernel::BoundaryJumps => (1, 1, 1),
             Kernel::Slice => (NX / 8, NY / 4, 1),
             Kernel::Restrict => (NX / (8 * GRID_FACTOR), NY / (8 * GRID_FACTOR), 1),
+            Kernel::AxialFluxError => (NX, 1, 1),
+            Kernel::AxialIntegrate => (1, 1, 1),
             Kernel::Infer | Kernel::CoarseIterate | Kernel::Summarize => (1, 1, 1),
             _ => (NX / 8, NY / 4, self.span_groups),
         };
@@ -665,23 +928,44 @@ impl Solver {
         enc: &mut wgpu::CommandEncoder,
         first_cycle: bool,
         learned: bool,
-        cycles: usize,
+        work: ProjectionWork,
         offset: u64,
     ) -> usize {
         let direct = first_cycle && self.spectral(learned);
-        let relaxations = if direct || (first_cycle && self.invariant_pressure_duct(learned)) {
-            0
-        } else {
-            cycles
+        let relaxations = match work {
+            ProjectionWork::Relax(cycles)
+                if !(direct || (first_cycle && self.invariant_pressure_duct(learned))) => cycles,
+            _ => 0,
         };
-        enc.clear_buffer(&self.error, 0, None);
+        // Preserve the predictor's explicit transport bound during pressure-only retries.
+        let sgs = self.case.turbulence.is_some();
+        let rect_transport = self.case.cell_edges_m.is_some()
+            && (self.case.wall_flux == WallFlux::Quadratic || self.immersed_boundary.is_some() || self.case.axial_inlet_profile.is_some() || self.case.wind_tunnel.is_some() || self.case.turbulent_wall.is_some());
+        enc.clear_buffer(
+            &self.error,
+            0,
+            if (sgs || rect_transport) && !first_cycle {
+                Some(4)
+            } else {
+                None
+            },
+        );
         {
             let mut p = enc.begin_compute_pass(&Default::default());
             p.set_bind_group(0, &self.bind, &[]);
             if first_cycle {
+                if sgs {
+                    self.dispatch(&mut p, Kernel::PrepareSgs);
+                }
                 self.dispatch(&mut p, Kernel::Predict);
                 if let Some(t) = &self.thermal {
                     t.apply_buoyancy(&mut p, &self.bind);
+                }
+                // Pressure retries retain the originally forced predictor and
+                // its reaction. Only a new physical step reapplies the wall.
+                if let Some(wall) = &self.immersed_boundary {
+                    wall.apply(&mut p);
+                    p.set_bind_group(0, &self.bind, &[]);
                 }
                 self.dispatch(&mut p, Kernel::Rhs);
             } else if self.case.refine_projection() {
@@ -699,26 +983,36 @@ impl Solver {
                     self.dispatch(&mut p, k);
                 }
             }
+            if let ProjectionWork::Pcg(iterations) = work {
+                self.pressure_fallback.as_ref().unwrap().encode(&mut p, iterations);
+                p.set_bind_group(0, &self.bind, &[]);
+            }
             for cycle in 0..relaxations {
                 if cycle > 0 && self.case.refine_projection() {
                     self.dispatch(&mut p, Kernel::Project);
                     self.dispatch(&mut p, Kernel::RefineRhs);
                 }
-                for k in [
-                    Kernel::Restrict,
-                    if learned
-                        && (!self.obstacle
-                            || self.reference_square
-                            || self.case.is_volumetric()
-                            || self.case.inlet == Inlet::Pressure)
-                    {
-                        Kernel::Infer
-                    } else {
-                        Kernel::CoarseIterate
-                    },
-                    Kernel::Prolong,
-                ] {
-                    self.dispatch(&mut p, k);
+                if self.case.uses_axial_duct() {
+                    for k in [Kernel::AxialFluxError, Kernel::AxialIntegrate, Kernel::AxialCorrect] {
+                        self.dispatch(&mut p, k);
+                    }
+                } else {
+                    for k in [
+                        Kernel::Restrict,
+                        if learned
+                            && (!self.obstacle
+                                || self.reference_square
+                                || self.case.is_volumetric()
+                                || self.case.inlet == Inlet::Pressure)
+                        {
+                            Kernel::Infer
+                        } else {
+                            Kernel::CoarseIterate
+                        },
+                        Kernel::Prolong,
+                    ] {
+                        self.dispatch(&mut p, k);
+                    }
                 }
                 for _ in 0..SWEEPS {
                     self.dispatch(&mut p, Kernel::Red);
@@ -733,7 +1027,11 @@ impl Solver {
         enc.copy_buffer_to_buffer(&self.pixels, SLICE_BYTES, &self.read, offset, 16);
         enc.copy_buffer_to_buffer(&self.error, 0, &self.read, offset + 16, 4);
         enc.copy_buffer_to_buffer(&self.pixels, SLICE_BYTES + 16, &self.read, offset + 20, 16);
-        relaxations * SWEEPS
+        enc.copy_buffer_to_buffer(&self.pixels, SLICE_BYTES + 32, &self.read, offset + 36, 4);
+        match work {
+            ProjectionWork::Relax(_) => relaxations * SWEEPS,
+            ProjectionWork::Pcg(iterations) => iterations,
+        }
     }
     fn metric_width(&self) -> usize {
         METRIC_FLOATS
@@ -823,6 +1121,7 @@ impl Solver {
         let checkpoint = (
             self.step,
             self.last_sweeps,
+            self.pressure_fallback_steps,
             self.last_flow_metrics,
             self.last_momentum_transport,
             self.last_thermal,
@@ -840,6 +1139,7 @@ impl Solver {
             (
                 self.step,
                 self.last_sweeps,
+                self.pressure_fallback_steps,
                 self.last_flow_metrics,
                 self.last_momentum_transport,
                 self.last_thermal,
@@ -912,7 +1212,7 @@ impl Solver {
             .copy_from_slice(&tail[..thermal::METRICS]);
         self.step += count;
         let p = self.case.outlet_pressure_pa;
-        Ok([0., p, p, 0., 0., 0., 0.].repeat(count as usize))
+        Ok([0., p, p, 0., 0., 0., 0., 0.].repeat(count as usize))
     }
 
     async fn advance_validated_batch(
@@ -945,7 +1245,7 @@ impl Solver {
                     &mut enc,
                     true,
                     learned,
-                    cycles,
+                    ProjectionWork::Relax(cycles),
                     u64::from(i) * self.metric_bytes(),
                 );
                 if let Some(p) = &self.particles {
@@ -982,13 +1282,14 @@ impl Solver {
                 {
                     self.last_sweeps = self.last_sweeps.saturating_sub(SWEEPS).max(SWEEPS);
                 }
-                let mut result = Vec::with_capacity(count as usize * 7);
+                let mut result = Vec::with_capacity(count as usize * FRAME_FLOATS);
                 for (m, step_params) in metrics.chunks_exact(self.metric_width()).zip(&params) {
                     self.record_metrics(m);
                     result.extend(&m[..5]);
                     result.extend([
                         fine_sweeps as f32,
                         self.measured_inlet(m[6], f32::from_bits(step_params[0])),
+                        m[9],
                     ]);
                 }
                 return Ok(result);
@@ -997,7 +1298,7 @@ impl Solver {
             self.save_or_restore(&mut restore, true);
             self.queue.submit([restore.finish()]);
         }
-        let mut result = Vec::with_capacity(count as usize * 7);
+        let mut result = Vec::with_capacity(count as usize * FRAME_FLOATS);
         let mut peak = SWEEPS;
         for _ in 0..count {
             result.extend(
@@ -1030,27 +1331,37 @@ impl Solver {
         self.queue
             .write_buffer(&self.params, 0, bytemuck::cast_slice(&params));
         let mut sweeps = 0;
-        let mut cycles = 1;
+        let mut work = ProjectionWork::Relax(1);
         let mut first = true;
+        let mut used_fallback = false;
         loop {
             let mut enc = self.device.create_command_encoder(&Default::default());
             if first && save {
                 self.save_or_restore(&mut enc, false);
             }
-            sweeps += self.encode(&mut enc, first, learned, cycles, 0);
+            used_fallback |= matches!(work, ProjectionWork::Pcg(_));
+            sweeps += self.encode(&mut enc, first, learned, work, 0);
             if let Some(t) = &self.thermal {
                 t.trial(&mut enc, &self.read, METRIC_BYTES, true);
             }
             first = false;
             self.queue.submit([enc.finish()]);
             let mut values = self.read_floats(self.metric_bytes()).await?;
+            if self.case.turbulence.is_some() && values[8] > 1. {
+                return Err(format!("momentum transport limit exceeded at step {}: CFL plus molecular and SGS diffusion = {}; reduce time_step_s",self.step+1,values[8]));
+            }
             let err = values[4];
             if !err.is_finite() {
                 return Err("non-finite divergence".into());
             }
             if sweeps >= MAX_SWEEPS && err > self.divergence_tolerance_per_s() {
+                let work = if self.pressure_fallback.is_some() {
+                    "pressure iterations"
+                } else {
+                    "sweeps"
+                };
                 return Err(format!(
-                    "projection at step {} exceeded {sweeps} sweeps: divergence {err} s^-1, tolerance {} s^-1", self.step+1,self.divergence_tolerance_per_s()
+                    "projection at step {} exceeded {sweeps} {work}: divergence {err} s^-1, tolerance {} s^-1", self.step+1,self.divergence_tolerance_per_s()
                 ));
             }
             if err <= self.divergence_tolerance_per_s() {
@@ -1078,21 +1389,31 @@ impl Solver {
                     self.queue.submit([enc.finish()]);
                 }
                 self.record_metrics(&values);
+                let lift = values[9];
                 values.truncate(5);
-                values.extend([sweeps as f32, inlet]);
+                values.extend([sweeps as f32, inlet, lift]);
                 self.last_sweeps = sweeps;
+                self.pressure_fallback_steps += u32::from(used_fallback);
                 self.step += 1;
                 return Ok(values);
             }
             // Group strict residual corrections before synchronizing with the host.
             // Near the target, check each cycle again to avoid excess sweeps.
-            if self.case.refine_projection() {
-                let next = if err > 4. * self.divergence_tolerance_per_s() {
-                    (cycles * 2).min(8)
-                } else {
-                    1
-                };
-                cycles = next.min((MAX_SWEEPS - sweeps) / SWEEPS);
+            if self.pressure_fallback.is_some()
+                && (self.case.uses_axial_duct() || sweeps >= WIND_TUNNEL_RELAXATION_BUDGET)
+            {
+                // Restarting CG before its long-wavelength modes converge
+                // loses the search directions needed on strongly graded grids.
+                work = ProjectionWork::Pcg(PCG_RETRY_ITERATIONS.min(MAX_SWEEPS - sweeps));
+            } else if let ProjectionWork::Relax(cycles) = work {
+                if self.case.refine_projection() {
+                    let next = if err > 4. * self.divergence_tolerance_per_s() {
+                        (cycles * 2).min(8)
+                    } else {
+                        1
+                    };
+                    work = ProjectionWork::Relax(next.min((MAX_SWEEPS - sweeps) / SWEEPS));
+                }
             }
         }
     }
@@ -1154,6 +1475,10 @@ impl Solver {
     pub fn divergence_tolerance_per_s(&self) -> f32 {
         self.case.divergence_tolerance_per_s()
     }
+    /// Number of accepted physical steps corrected by the FP32 pressure fallback.
+    pub fn pressure_fallback_steps(&self) -> u32 {
+        self.pressure_fallback_steps
+    }
     /// Latest accepted step: static section pressure drop (Pa), inlet and outlet
     /// volume flux per unit span (m²/s). Positive flux points downstream.
     pub fn flow_metrics(&self) -> Vec<f32> {
@@ -1172,6 +1497,10 @@ impl Solver {
     pub fn pressure_path_for(&self, learned: bool, speed: f32) -> String {
         if self.conduction_only(speed) {
             "quiescent-conduction"
+        } else if self.case.uses_axial_duct() {
+            "axial-section-flux-with-pcg-fallback"
+        } else if self.pressure_fallback.is_some() {
+            "volume-coarse-inverse-with-pcg-fallback"
         } else if self.spectral(learned) {
             if !self.obstacle {
                 "empty-channel-spectral"
@@ -1265,6 +1594,61 @@ impl Solver {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn immersed_wall_reaction_matches_applied_mac_impulse() {
+        pollster::block_on(async {
+            use wgpu::BufferUsages as U;
+            let adapter = wgpu::Instance::default()
+                .request_adapter(&Default::default())
+                .await
+                .unwrap();
+            let (device, queue) = adapter.request_device(&Default::default()).await.unwrap();
+            let prior = [2f32, -2., 0., 9., -1., 0., 0., 7.];
+            let predicted = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: bytemuck::cast_slice(&prior),
+                usage: U::STORAGE | U::COPY_SRC,
+            });
+            let buffer = |size, usage| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: None,
+                    size,
+                    usage,
+                    mapped_at_creation: false,
+                })
+            };
+            let pixels = buffer(16, U::STORAGE | U::COPY_SRC);
+            let read = buffer(predicted.size() + pixels.size(), U::COPY_DST | U::MAP_READ);
+            let bits = f32::to_bits;
+            let coupling = immersed_boundary::Coupling {
+                marker_rows: vec![[0, 2, bits(0.5), 0], [2, 3, bits(0.25), 0]],
+                marker_entries: vec![[0, bits(0.75)], [4, bits(0.25)], [1, bits(1.)]],
+                face_rows: vec![[0, 0, 1, bits(2.)], [1, 1, 2, bits(0.5)], [4, 2, 3, bits(1.)]],
+                face_entries: vec![[0, bits(0.75)], [1, bits(1.)], [0, bits(0.25)]],
+            };
+            let wall = ImmersedBoundaryGpu::new(&device, coupling, &predicted, &pixels, 8.).unwrap();
+            let mut enc = device.create_command_encoder(&Default::default());
+            wall.apply(&mut enc.begin_compute_pass(&Default::default()));
+            enc.copy_buffer_to_buffer(&predicted, 0, &read, 0, predicted.size());
+            enc.copy_buffer_to_buffer(&pixels, 0, &read, predicted.size(), pixels.size());
+            queue.submit([enc.finish()]);
+            let slice = read.slice(..);
+            let (tx, rx) = futures_channel::oneshot::channel();
+            slice.map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            rx.await.unwrap().unwrap();
+            let mapped = slice.get_mapped_range().unwrap();
+            let values: &[f32] = bytemuck::cast_slice(&mapped);
+            assert_eq!(&values[..8], &[1.0625, -1.75, 0., 9., -1.15625, 0., 0., 7.]);
+            let impulse_x = 0.5 * (values[0] - prior[0]) + (values[4] - prior[4]);
+            let impulse_y = 2. * (values[1] - prior[1]);
+            assert_eq!(&values[8..10], &[-8. * impulse_x, -8. * impulse_y]);
+        });
+    }
+
     async fn snapshot(solver: &Solver) -> Vec<[f32; 4]> {
         let read = solver.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("test slice"),
@@ -1367,8 +1751,11 @@ mod tests {
             for _ in 0..4 {
                 let a = outer.advance_batch(0.7, 0, true, 4).await.unwrap();
                 let b = inner.advance_batch(0.7, 3, true, 4).await.unwrap();
-                for (u, v) in a.chunks_exact(7).zip(b.chunks_exact(7)) {
-                    for j in 0..4 {
+                for (u, v) in a
+                    .chunks_exact(FRAME_FLOATS)
+                    .zip(b.chunks_exact(FRAME_FLOATS))
+                {
+                    for j in [0, 1, 2, 3, FRAME_LIFT] {
                         assert!(
                             (u[j] - v[j]).abs() < 3e-6,
                             "global metric {j} varies by slice"
@@ -1410,42 +1797,112 @@ mod tests {
     #[test]
     fn voxel_traction_integrates_pressure_and_viscosity_on_all_faces() {
         pollster::block_on(async {
-            let case = block_3d();
-            let solver = Solver::from_case(&case).await.unwrap();
-            // Manufactured diagnostic fields exercise the reduction independently of time stepping.
-            let press: Vec<f32> = (0..NX * NY * NZ)
-                .map(|i| -(i.rem_euclid(NX) as f32))
+            let uniform = block_3d();
+            let quadratic = FlowCase {
+                wall_flux: WallFlux::Quadratic,
+                ..uniform.clone()
+            };
+            let h = uniform.cell_size_m;
+            let [hx, hy, hz] = [1.5 * h, 2. * h, 3. * h];
+            let rectilinear = FlowCase {
+                cell_edges_m: Some(std::array::from_fn(|axis| {
+                    let spacing = [hx, hy, hz][axis];
+                    (0..=[NX, NY, NZ][axis])
+                        .map(|j| j as f32 * spacing)
+                        .collect()
+                })),
+                ..uniform.clone()
+            };
+            let mu = uniform.density_kg_m3 * uniform.kinematic_viscosity_m2_s;
+            // A linear kinematic pressure drops by one unit per x cell and
+            // increases by two per y cell. Separate manufactured velocities
+            // exercise each shear contribution, including the z caps.
+            let pressure: Vec<f32> = (0..NX * NY * NZ)
+                .map(|i| -((i % NX) as f32) + 2. * ((i / NX) % NY) as f32)
                 .collect();
-            let velocity = vec![[1f32, 0., 0., 0.]; press.len()];
-            solver
-                .queue
-                .write_buffer(&solver.pressure, 0, bytemuck::cast_slice(&press));
-            solver
-                .queue
-                .write_buffer(&solver.velocity, 0, bytemuck::cast_slice(&velocity));
-            solver.queue.write_buffer(
-                &solver.params,
-                0,
-                bytemuck::cast_slice(&solver.parameters(1., 0, 60, false)),
-            );
-            let mut enc = solver.device.create_command_encoder(&Default::default());
-            {
-                let mut pass = enc.begin_compute_pass(&Default::default());
-                pass.set_bind_group(0, &solver.bind, &[]);
-                solver.dispatch(&mut pass, Kernel::Slice);
-                solver.dispatch(&mut pass, Kernel::Summarize);
+            let velocity = vec![[1f32, -0.5, 0., 0.]; pressure.len()];
+            for (case, pressure_load, shear_load) in [
+                (
+                    uniform,
+                    [6. * 4. * 3. * h * h, -2. * 5. * 5. * 3. * h * h],
+                    [4. * (5. * 3. + 5. * 4.) * h, -2. * (4. * 3. + 4. * 5.) * h],
+                ),
+                (
+                    quadratic,
+                    [6. * 4. * 3. * h * h, -2. * 5. * 5. * 3. * h * h],
+                    // A tangential row of n panels has n-1 full strips
+                    // (gradient 3u/h) and two half strips (gradient 2u/h).
+                    [
+                        2. * (3. * 5. - 1.) * (3. + 4.) * h,
+                        -(3. * 4. - 1.) * (3. + 5.) * h,
+                    ],
+                ),
+                (
+                    rectilinear.clone(),
+                    [6. * 4. * 3. * hy * hz, -2. * 5. * 5. * 3. * hx * hz],
+                    [
+                        4. * (5. * 3. * hx * hz / hy + 5. * 4. * hx * hy / hz),
+                        -2. * (4. * 3. * hy * hz / hx + 4. * 5. * hx * hy / hz),
+                    ],
+                ),
+                (
+                    FlowCase {
+                        wall_flux: WallFlux::Quadratic,
+                        ..rectilinear
+                    },
+                    [6. * 4. * 3. * hy * hz, -2. * 5. * 5. * 3. * hx * hz],
+                    [
+                        2. * (3. * 5. - 1.) * (3. * hx * hz / hy + 4. * hx * hy / hz),
+                        -(3. * 4. - 1.) * (3. * hy * hz / hx + 5. * hx * hy / hz),
+                    ],
+                ),
+            ] {
+                let solver = Solver::from_case(&case).await.unwrap();
+                let span = case.domain_size_m()[2];
+                solver.queue.write_buffer(
+                    &solver.params,
+                    0,
+                    bytemuck::cast_slice(&solver.parameters(1., 0, 60, false)),
+                );
+                // Keep pressure and shear contributions independent so errors
+                // in one term cannot cancel errors in the other.
+                for (p, u, expected) in [
+                    (
+                        &pressure,
+                        vec![[0f32; 4]; pressure.len()],
+                        pressure_load.map(|x| x * case.density_kg_m3 / span),
+                    ),
+                    (
+                        &vec![100.; pressure.len()],
+                        velocity.clone(),
+                        shear_load.map(|x| x * mu / span),
+                    ),
+                ] {
+                    solver
+                        .queue
+                        .write_buffer(&solver.pressure, 0, bytemuck::cast_slice(p));
+                    solver
+                        .queue
+                        .write_buffer(&solver.velocity, 0, bytemuck::cast_slice(&u));
+                    let mut enc = solver.device.create_command_encoder(&Default::default());
+                    {
+                        let mut pass = enc.begin_compute_pass(&Default::default());
+                        pass.set_bind_group(0, &solver.bind, &[]);
+                        solver.dispatch(&mut pass, Kernel::Slice);
+                        solver.dispatch(&mut pass, Kernel::Summarize);
+                    }
+                    enc.copy_buffer_to_buffer(&solver.pixels, SLICE_BYTES, &solver.read, 0, 4);
+                    enc.copy_buffer_to_buffer(&solver.pixels, SLICE_BYTES + 32, &solver.read, 4, 4);
+                    solver.queue.submit([enc.finish()]);
+                    let measured = solver.read_floats(8).await.unwrap();
+                    for (axis, (actual, target)) in measured.into_iter().zip(expected).enumerate() {
+                        assert!(
+                            (actual - target).abs() < 2e-6,
+                            "axis {axis}: {actual} vs {target}"
+                        );
+                    }
+                }
             }
-            enc.copy_buffer_to_buffer(&solver.pixels, SLICE_BYTES, &solver.read, 0, 16);
-            solver.queue.submit([enc.finish()]);
-            let measured = solver.read_floats(16).await.unwrap();
-            let front_back = 6. * case.cell_size_m * 4. * 3.;
-            let tangential = 2. * case.kinematic_viscosity_m2_s * (2. * 5. * 3. + 2. * 5. * 4.);
-            let expected = case.density_kg_m3 * (front_back + tangential) / NZ as f32;
-            assert!(
-                (measured[0] - expected).abs() < 1e-6,
-                "force {} vs {expected}",
-                measured[0]
-            );
         });
     }
 
@@ -1474,7 +1931,7 @@ mod tests {
                 assert!(solver.select_rbf(true).is_err());
                 let speed = case.inlet_speed_m_s;
                 let steps = solver.advance_batch(speed, 4, true, 3).await.unwrap();
-                for m in steps.chunks_exact(7) {
+                for m in steps.chunks_exact(FRAME_FLOATS) {
                     assert!(m[4] <= solver.divergence_tolerance_per_s());
                 }
                 let slice = snapshot(&solver).await;
@@ -1522,7 +1979,10 @@ mod tests {
             for _ in 0..12 {
                 let results_a = a.advance_batch(1., 4, true, 8).await.unwrap();
                 let results_b = b.advance_batch(2., 4, true, 8).await.unwrap();
-                for (m, n) in results_a.chunks_exact(7).zip(results_b.chunks_exact(7)) {
+                for (m, n) in results_a
+                    .chunks_exact(FRAME_FLOATS)
+                    .zip(results_b.chunks_exact(FRAME_FLOATS))
+                {
                     assert!((16. * m[0] - n[0]).abs() < 3e-4);
                     for i in 1..=2 {
                         assert!((4. * m[i] - n[i]).abs() < 3e-4);
@@ -1551,7 +2011,10 @@ mod tests {
             let mut two = Solver::from_case(&doubled).await.unwrap();
             let a = one.advance_batch(1., 4, true, 8).await.unwrap();
             let b = two.advance_batch(1., 4, true, 8).await.unwrap();
-            for (m, n) in a.chunks_exact(7).zip(b.chunks_exact(7)) {
+            for (m, n) in a
+                .chunks_exact(FRAME_FLOATS)
+                .zip(b.chunks_exact(FRAME_FLOATS))
+            {
                 assert!((n[0] - 2. * m[0]).abs() < 2e-5);
                 for i in 1..=2 {
                     assert!((n[i] - 2. * m[i] - 12.5).abs() < 2e-5);
@@ -1575,7 +2038,7 @@ mod tests {
             for _ in 0..80 {
                 frame = solver.advance(1., 4, true).await.unwrap();
             }
-            assert!(frame[0].abs() < 1e-6);
+            assert!(frame[0].abs() < 1e-6 && frame[FRAME_LIFT] == 0.);
             assert!((frame[3] - 1.).abs() < 0.005, "peak velocity {}", frame[3]);
             assert!(frame[4] <= DIV_TOL);
             assert!(

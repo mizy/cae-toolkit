@@ -47,8 +47,17 @@ fn signed_pressure_step_solves_the_inlet_and_outlet_and_preserves_a_uniform_datu
                 let m = solver.advance_batch(0., 4, true, 8).await.unwrap();
                 let expected =
                     8. * (n + 1) as f32 * c.time_step_s * (pin - pout) / (0.96 * c.density_kg_m3);
-                assert!((m[m.len() - 1] - expected).abs() < 2e-6);
-                assert!(m.chunks_exact(7).all(|r| r[4] == 0. && r[5] == 0.));
+                assert!(
+                    (m.rchunks_exact(lightweight_cfd::FRAME_FLOATS)
+                        .next()
+                        .unwrap()[6]
+                        - expected)
+                        .abs()
+                        < 2e-6
+                );
+                assert!(m
+                    .chunks_exact(lightweight_cfd::FRAME_FLOATS)
+                    .all(|r| r[4] == 0. && r[5] == 0.));
                 let f = solver.flow_metrics();
                 assert!((f[0] - (pin - pout) * 95. / 96.).abs() < 1e-6);
                 assert!((f[1] - 0.4 * expected).abs() < 1e-6 && (f[1] - f[2]).abs() < 1e-8);
@@ -101,7 +110,16 @@ fn viscous_startup_matches_transient_plane_poiseuille_mean() {
                             * -(-f64::from(c.kinematic_viscosity_m2_s) * k * k * time).exp_m1()
                     })
                     .sum::<f64>();
-                assert!((f64::from(last[last.len() - 1]) / exact - 1.).abs() < 0.005);
+                assert!(
+                    (f64::from(
+                        last.rchunks_exact(lightweight_cfd::FRAME_FLOATS)
+                            .next()
+                            .unwrap()[6]
+                    ) / exact
+                        - 1.)
+                        .abs()
+                        < 0.005
+                );
             }
         }
     });

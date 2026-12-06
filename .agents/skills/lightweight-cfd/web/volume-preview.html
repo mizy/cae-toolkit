@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><title>锥形体绕流 · 三维 CFD 预览</title>
+<link rel="icon" href="data:,"><title>三维 CFD 工作台</title>
 <style>
 :root{font-family:"Instrument Sans",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#172e31;background:#f4f5f1;color-scheme:light;--muted:#576b6a;--line:#d8dfd8;--accent:#147061}
 *{box-sizing:border-box}body{margin:0}main{max-width:1550px;margin:auto;padding:0 clamp(14px,3.4vw,60px) 28px}button,select,input{font:inherit}button,select{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible,summary:focus-visible{outline:3px solid #e88b41;outline-offset:3px}h1,h2,p{margin:0}.topbar{display:flex;align-items:center;gap:12px;height:54px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}.brand{display:inline-grid;grid-template-columns:repeat(3,4px);gap:3px;align-items:center;height:25px}.brand i{height:13px;background:#188577;transform:skewY(-24deg)}.brand i:nth-child(2){height:23px}.brand i:nth-child(3){height:17px}.topbar b{font-size:15px;color:#203634}.sep{color:#a1ada7}.intro{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:22px 0 19px}h1{font-size:clamp(25px,3vw,40px);letter-spacing:-.055em;font-weight:710}.intro p{font-size:13px;color:var(--muted);margin-top:7px}.state{font-size:12px;display:inline-flex;gap:8px;align-items:center;background:#e3ece4;border:1px solid #cbdccc;border-radius:20px;padding:7px 12px;white-space:nowrap}.state:before{content:"";height:7px;width:7px;background:#278373;border-radius:50%}.layout{display:grid;grid-template-columns:minmax(0,1fr) 262px;border:1px solid #cbd5cd;border-radius:14px;overflow:hidden;background:#fafbf7}.viewport{position:relative;background:radial-gradient(ellipse at 56% 48%,#1e353c 0%,#14292f 58%,#101f26 100%);color:#e7efed;min-width:0}.stage{height:clamp(400px,58vh,720px);position:relative}.stage canvas{width:100%;height:100%;display:block;position:absolute;inset:0;touch-action:none;cursor:grab}.stage canvas:active{cursor:grabbing}.vhead,.vfoot{position:absolute;left:20px;right:20px;display:flex;justify-content:space-between;pointer-events:none;gap:12px}.vhead{top:17px;align-items:flex-start}.vhead strong{font-size:14px;display:block;font-weight:560}.vhead small{font:11px ui-monospace,monospace;color:#a5bcbd;display:block;margin-top:4px}.vfoot{bottom:16px;align-items:flex-end;font-size:11px;color:#b4c8c8}.vfoot span{background:#152a2ee8;border:1px solid #375053;border-radius:4px;padding:4px 7px}.camera{pointer-events:auto;background:#1d3438;color:#d2e5e1;border:1px solid #486066;border-radius:6px;font-size:12px;padding:6px 9px}.legend{padding:14px 21px 16px;background:#13252b;border-top:1px solid #2b4146;display:flex;align-items:center;gap:17px}.legend strong{font-size:12px;min-width:68px;font-weight:550}.scale{max-width:420px;flex:1}.gradient{height:6px;border-radius:2px}.ticks{display:flex;justify-content:space-between;font:10px ui-monospace,monospace;color:#b9cecc;margin-top:5px}.side{padding:22px 19px;display:flex;flex-direction:column;gap:17px;color:#263e3d}.group{border-bottom:1px solid var(--line);padding-bottom:17px}.group h2,.group label.title{display:block;font-size:13px;font-weight:680;margin:0 0 10px}.segments{display:flex;gap:3px;padding:3px;background:#e8ece6;border-radius:7px}.segments button{flex:1;border:0;border-radius:5px;background:transparent;padding:6px 2px;color:#526662;font-size:13px}.segments button[aria-pressed="true"]{background:#fff;color:#135c50;box-shadow:0 1px 4px #142f281a;font-weight:650}.sliderline{display:flex;align-items:center;gap:9px;margin-top:11px}input[type="range"]{min-width:30px;flex:1;accent-color:var(--accent)}output,.mono{font-family:ui-monospace,"SFMono-Regular",monospace;font-variant-numeric:tabular-nums}output{font-size:11px;min-width:52px;text-align:right}.toggle{display:flex;align-items:center;justify-content:space-between;font-size:13px;margin-top:10px}.toggle input{width:16px;height:16px;accent-color:var(--accent);margin:0}.control{margin-top:auto}.live{border:0;background:#146455;color:white;width:100%;padding:9px;border-radius:7px;font-weight:640;font-size:14px}.live:disabled{opacity:.6}.help{display:block;color:#526663;font-size:11px;line-height:1.55;margin-top:7px;overflow-wrap:anywhere}.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:14px 0 12px;border:1px solid var(--line);border-radius:10px;background:#fafbf7;padding:14px 0}.stats>div{padding:0 clamp(10px,2vw,30px);border-right:1px solid var(--line)}.stats>div:last-child{border:0}.stats small{color:var(--muted);font-size:12px;display:block}.stats strong{font-size:clamp(17px,1.9vw,26px);font-weight:560;letter-spacing:-.045em;display:inline-block;margin-top:4px}.stats em{font-style:normal;color:#536863;font-size:11px;margin-left:4px}details{font-size:12px;color:var(--muted);line-height:1.7}summary{cursor:pointer;width:fit-content}details p{margin:8px 0;max-width:90ch}.error{color:#b55023}
@@ -13,26 +13,75 @@
 .solver-bar input{width:88px}.restart{font-size:12px;color:var(--accent);background:transparent;border:1px solid var(--line);border-radius:5px;padding:5px 8px}.project .chart-panel{display:flex;gap:22px;align-items:center;border-top:1px solid var(--line);padding:12px 4px;margin-top:8px}.chart-panel strong{font-size:17px}.chart-panel small{display:block;color:var(--muted);font-size:12px}.chart-panel svg{flex:1;min-width:0;height:48px}.chart-panel time{font:12px ui-monospace,monospace;color:var(--muted)}
 .project label.grid-toggle{display:flex}.project [hidden]{display:none!important}.project .vhead,.project .vfoot{pointer-events:none}.project .vhead button{pointer-events:auto}
 .view-actions{display:flex;align-items:flex-start;gap:5px}.view-actions button{white-space:nowrap}.camera:disabled{opacity:.5}
-</style></head><body><main>
-<div class="topbar"><span class="brand" aria-hidden="true"><i></i><i></i><i></i></span><b>轻量风洞</b><span class="sep">/</span><span>三维 CFD 预览</span></div>
-<header class="intro"><div><h1 id="case-title">锥形体绕流</h1><p id="case-subtitle">有限展向实体 · 三维不可压缩流 · 规则体网格</p></div><span class="state" role="status" id="status">读取 CFD 全场</span></header>
+</style>
+<link rel="stylesheet" href="./volume-workbench.css?layout=2&wall=1" data-workbench-style>
+<link rel="stylesheet" href="./viewer/nav-cube.css" data-workbench-style>
+</head><body><main>
+<div class="topbar"><span class="brand" aria-hidden="true"><i></i><i></i><i></i></span><b>轻量风洞</b><span class="sep">/</span><span>三维 CFD 工作台</span></div>
+<div class="casebar"><header class="intro"><div><h1 id="case-title">锥形体绕流</h1><p id="case-subtitle">有限展向实体 · 三维不可压缩流 · 规则体网格</p></div><span class="state" role="status" id="status">读取 CFD 全场</span></header>
 <div class="solver-bar" data-project>
-<label>算例 <select id="example"><option value="ahmed">Ahmed 体 · 25°</option><option value="tapered">有限展向锥形体</option><option value="cylinder">圆柱涡街 · Re 100</option></select></label>
+<label>算例 <select id="example"><option value="ahmed">Ahmed 体 · 25°</option><option value="wind-tunnel">数值风洞 · Ahmed 25°</option><option value="ahmed-les">Ahmed 体 · Smagorinsky LES</option><option value="tapered">有限展向锥形体</option><option value="cylinder">圆柱涡街 · Re 100</option></select></label>
+<label id="tunnel-wall-label" hidden>试验段壁面 <select id="tunnel-walls"><option value="closed">固定壁面</option><option value="slip-ceiling">固定地板、侧壁 · 滑移顶壁</option><option value="ground-only">固定地板 · 滑移顶壁、侧壁</option></select></label>
 <label>求解模式 <select id="mode"><option value="transient">非稳态 · 时间推进</option><option value="steady">稳态 · 收敛判定</option></select></label>
 <label>求解网格 <select id="resolution" title="切换网格会重新载入该档工况"><option value="5">5 mm · 加密</option><option value="10">10 mm · 标准</option></select></label>
 <label id="budget-label" hidden>稳态步数上限 <input type="number" id="budget" min="1" max="1000000" step="1" value="8000"></label>
 <button id="steady-reset" class="restart" hidden>重设稳态工况</button>
-</div>
-<section class="layout"><section class="viewport" aria-label="三维流场"><div class="stage" id="stage">
+</div></div>
+<section id="workspace" class="layout inspector-closed" aria-label="仿真工作区"><section class="viewport" aria-label="三维流场"><div class="stage" id="stage">
 <canvas id="scene" tabindex="0" aria-label="三维流场，拖动或使用方向键旋转，滚轮或加减键缩放"></canvas>
-<div class="vhead"><div><strong id="field-title">三维速度场</strong><small id="grid">96 × 40 × 8</small></div><div class="view-actions"><button class="camera" id="particle-motion" disabled>暂停粒子</button><button class="camera" id="home">复位视角</button></div></div>
-<div class="vfoot"><span>拖动旋转 · 滚轮缩放</span><span id="step">读取中</span></div></div>
-<div class="legend"><strong id="legend-title">速度 · m/s</strong><div class="scale"><div class="gradient" id="gradient"></div><div class="ticks"><span id="low">—</span><span id="mid">—</span><span id="high">—</span></div></div></div></section>
-<aside class="side"><div class="group"><h2>显示物理量</h2><div class="segments" id="quantity" aria-label="显示物理量"><button data-value="speed" aria-pressed="true">速度</button><button data-value="pressure" aria-pressed="false">压力</button><button data-value="curl" aria-pressed="false">涡量</button><button data-value="w" aria-pressed="false">展向速度</button></div></div>
+<div class="vhead">
+  <div class="view-title"><strong id="field-title">三维速度场</strong><small id="grid">96 × 40 × 8</small></div>
+  <div class="view-actions">
+    <button class="camera" id="particle-motion" disabled>暂停粒子</button>
+    <button class="camera" id="home">复位视角</button>
+    <button class="camera" id="view-wall" data-project hidden>斜背近景</button>
+    <button class="camera" id="view-fit" data-project title="适配计算域">适配</button>
+    <button class="camera" id="view-options" data-project aria-haspopup="menu" aria-controls="view-menu" aria-expanded="false">视图</button>
+    <button class="camera" id="view-inspector" data-project aria-controls="inspector" aria-expanded="false">展开配置</button>
+    <button class="camera" id="view-fullscreen" data-project aria-pressed="false">全屏</button>
+  </div>
+</div>
+<div id="view-navigation" data-project>
+  <div id="navCube" class="navcube" tabindex="0" role="group" aria-label="导航立方体。点击面、棱或角切换视角，拖动或按方向键旋转。数字 1 到 6 选择六面，Home 回到等轴视图。">
+    <div class="cube"></div>
+    <svg class="axis-overlay" aria-hidden="true" focusable="false">
+      <line class="axis-edge axis-x"/><line class="axis-edge axis-y"/><line class="axis-edge axis-z"/>
+      <circle class="axis-dot axis-x" r="2.6"/><circle class="axis-dot axis-y" r="2.6"/><circle class="axis-dot axis-z" r="2.6"/>
+      <text class="axis-label axis-x">X</text><text class="axis-label axis-y">Y</text><text class="axis-label axis-z">Z</text>
+    </svg>
+  </div>
+</div>
+<div id="view-menu" class="view-menu" role="menu" aria-label="视口命令" data-project hidden>
+  <button type="button" role="menuitem" data-action="fit">适配计算域</button>
+  <button type="button" role="menuitem" data-action="reset">复位视角</button>
+  <button type="button" role="menuitem" data-action="normal">垂直查看当前切面</button>
+  <button type="button" role="menuitem" data-action="iso">等轴视图</button>
+  <button type="button" role="menuitemcheckbox" data-action="orthographic">正交投影</button>
+  <div role="separator"></div>
+  <button type="button" role="menuitemcheckbox" data-toggle="slice">流场切面</button>
+  <button type="button" role="menuitemcheckbox" data-toggle="cell-edges">切面网格线</button>
+  <button type="button" role="menuitemcheckbox" id="wall-points-menu" data-toggle="wall-points" hidden>切割交点和壁面求解点</button>
+  <button type="button" role="menuitemcheckbox" data-toggle="body">实体</button>
+  <button type="button" role="menuitemcheckbox" data-toggle="lines">瞬时流线</button>
+  <button type="button" role="menuitemcheckbox" data-toggle="particles">示踪粒子</button>
+  <div role="separator"></div>
+  <button type="button" role="menuitemcheckbox" data-action="fullscreen">全屏视口</button>
+</div>
+<div class="vfoot"><span>拖动旋转 · 滚轮缩放<span class="desktop-hint" data-project> · 右键单击打开菜单</span></span><span id="step">读取中</span></div></div>
+<div class="legend">
+  <strong id="legend-title">速度 · m/s</strong>
+  <div class="scale"><div class="gradient" id="gradient"></div><div class="ticks"><span id="low">—</span><span id="mid">—</span><span id="high">—</span></div></div>
+  <span id="slice-intersection-key" class="wall-point-key intersection-key" hidden>STL 截线 × 网格线</span>
+  <span id="slice-wall-key" class="wall-point-key solver-point-key" hidden>壁面求解点 · 当前网格层</span>
+  <span id="slice-sampling-note" class="slice-sampling-note" hidden>格心在实体内时，流体侧颜色由邻近场值重建</span>
+</div></section>
+<aside id="inspector" class="side" aria-label="仿真配置"><div class="group"><h2>显示物理量</h2><div class="segments" id="quantity" aria-label="显示物理量"><button data-value="speed" aria-pressed="true">速度</button><button data-value="pressure" aria-pressed="false">压力</button><button data-value="curl" aria-pressed="false">涡量</button><button data-value="w" aria-pressed="false">展向速度</button></div></div>
 <div class="group"><h2>测量切面</h2><div class="segments" id="axis" aria-label="切面方向"><button data-value="0" aria-pressed="true">YZ</button><button data-value="1" aria-pressed="false">XZ</button><button data-value="2" aria-pressed="false">XY</button></div><div class="sliderline"><input id="position" type="range" aria-label="切面位置" min="0" max="95" value="34"><output id="plane-position" for="position">—</output></div><label class="toggle">扫动切面<input id="sweep" type="checkbox"></label></div>
-<div class="group"><h2>三维图层</h2><label class="toggle">瞬时流线<input id="lines" type="checkbox" checked></label><label class="toggle">示踪粒子<input id="particles" type="checkbox" checked></label><label class="toggle">流场切面<input id="slice" type="checkbox" checked></label><label class="toggle">体素实体<input id="body" type="checkbox" checked></label><label class="toggle grid-toggle" data-project>切面网格线<input id="cell-edges" type="checkbox"></label></div>
+<div class="group"><h2>三维图层</h2><label class="toggle">瞬时流线<input id="lines" type="checkbox" checked></label><label class="toggle">示踪粒子<input id="particles" type="checkbox" checked></label><label class="toggle">流场切面<input id="slice" type="checkbox" checked></label><label class="toggle">实体<input id="body" type="checkbox" checked></label><label id="body-representation-label" hidden>实体表面<select id="body-representation"><option value="surface">原始三角面</option><option value="voxel">体素掩码表面</option></select></label><label class="toggle grid-toggle" data-project>切面网格线<input id="cell-edges" type="checkbox"></label><label class="toggle" id="wall-points-label" hidden>切割交点和壁面求解点<input id="wall-points" type="checkbox" checked></label></div>
 <div class="control"><label class="title" for="inlet">目标入口速度</label><div class="sliderline"><input type="range" id="inlet" min=".4" max="1.4" step=".1" value="1"><output id="inlet-label">1.0 m/s</output></div><button class="live" id="live" disabled>开始实时求解</button><small class="help" id="help">正在读取原生 CFD 求解快照。</small></div></aside></section>
-<section class="stats" aria-label="流场数据"><div><small>物理时间</small><strong class="mono" id="time">—</strong><em>s</em></div><div><small>最大中心速度</small><strong class="mono" id="max-speed">—</strong><em>m/s</em></div><div><small>截面静压降</small><strong class="mono" id="drop">—</strong><em>Pa</em></div><div><small>最大局部散度</small><strong class="mono" id="div">—</strong><em>s⁻¹</em></div></section>
-<div class="chart-panel" data-project><div><small>三维总阻力</small><strong id="force">—</strong></div><svg viewBox="0 0 600 48" preserveAspectRatio="none" role="img" aria-label="当前模式阻力随物理时间变化"><path id="drag-line" fill="none" stroke="#197c69" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><time id="force-range"></time></div>
-<details><summary>工况与数据来源</summary><p id="source"></p><p id="validation" hidden></p><p>实体显示求解网格上的固体边界。示踪粒子沿当前三维速度场慢速播放，颜色对应所选物理量。暂停求解会冻结速度场，粒子仍可独立播放。每批新时间步更新切面。拖动位置滑块可固定切面，勾选「扫动切面」可沿法向往返观察。瞬时流线与粒子可独立显示。展向涡量取 ∂v/∂x − ∂u/∂y，正负对应相反的旋转方向。展向采用周期边界。此粗网格用于查看流动结构。</p></details>
+<div class="results-dock"><section class="stats" aria-label="流场数据"><div><small>物理时间</small><strong class="mono" id="time">—</strong><em>s</em></div><div><small>最大中心速度</small><strong class="mono" id="max-speed">—</strong><em>m/s</em></div><div><small>截面静压降</small><strong class="mono" id="drop">—</strong><em>Pa</em></div><div><small>最大局部散度</small><strong class="mono" id="div">—</strong><em>s⁻¹</em></div></section>
+<div class="force-charts"><div class="chart-panel" data-project><div><small>阻力 Fx</small><strong id="force">—</strong></div><svg viewBox="0 0 600 48" preserveAspectRatio="none" role="img" aria-label="总阻力随时间变化"><path id="drag-line" fill="none" stroke="#197c69" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><small id="force-bounds"></small></div>
+<div class="chart-panel" data-project><div><small>升力 Fy</small><strong id="lift">—</strong></div><svg viewBox="0 0 600 48" preserveAspectRatio="none" role="img" aria-label="总升力随时间变化"><path id="lift-line" fill="none" stroke="#98572b" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><small id="lift-bounds"></small></div>
+</div><div class="solver-bar results-footer" data-project><time id="force-range"></time><a id="snapshot-spectrum" href="./acoustics.html#loading">分析原生快照的升阻力频谱</a></div>
+<details><summary>工况与数据来源</summary><p id="source"></p><p id="validation" hidden></p><p>Ahmed 案例可切换显示原始三角面和固体体素掩码的表面。示踪粒子沿当前三维速度场播放。暂停求解后，粒子仍可独立播放。拖动位置滑块可固定切面，勾选「扫动切面」可沿法向往返观察。瞬时流线与粒子可独立显示。</p></details></div>
 </main><script type="module" src="./volume-preview.js"></script></body></html>

@@ -7,7 +7,8 @@ class Energy:
     def __init__(self, case, solid, dx, dt):
         material = case["thermal"]
         self.h, self.dt = dx, dt
-        self.muscl = material.get("advection_scheme", "upwind") == "muscl_minmod"
+        self.scheme = material.get("advection_scheme", "upwind")
+        self.muscl = self.scheme in ("muscl_minmod", "muscl_mc")
         self.solid = solid
         self.t0 = material["initial_temperature_k"]
         self.inlet = material["inlet_temperature_k"] - self.t0
@@ -94,9 +95,10 @@ class Energy:
             low = np.minimum(low, np.minimum(left, right))
             high = np.maximum(high, np.maximum(left, right))
             dl, dr = q - left, right - q
-            slopes.append(
-                np.where(dl * dr > 0, np.sign(dl) * np.minimum(abs(dl), abs(dr)), 0.0)
-            )
+            magnitude = np.minimum(abs(dl), abs(dr))
+            if self.scheme == "muscl_mc":
+                magnitude = np.minimum(2 * magnitude, abs(dl + dr) / 2)
+            slopes.append(np.where(dl * dr > 0, np.sign(dl) * magnitude, 0.0))
             ur = u[k] * fluid_face
             ul = np.roll(ur, 1, axis)
             positive.append(np.maximum(ur, 0.0) * self.dt / self.h)

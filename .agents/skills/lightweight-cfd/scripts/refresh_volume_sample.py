@@ -1,4 +1,4 @@
-"""@entry Generate a matched native volume snapshot and total drag history for the selected case."""
+"""@entry Generate a matched native volume snapshot and total drag/lift histories for the selected case."""
 
 import argparse
 import base64
@@ -62,7 +62,9 @@ def main():
     data = {
         "solver_revision": meta["solver_revision"],
         "steps": steps,
+        "run": meta["run"],
         "accepted_batches_fnv1a64": meta["accepted_batches_fnv1a64"],
+        "lift_n": [float(r["lift_N_per_m"]) * span for r in rows],
         "drag_n": [float(r["drag_N_per_m"]) * span for r in rows],
     }
     (samples / f"{stem}-drag.json").write_text(

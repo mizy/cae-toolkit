@@ -9,10 +9,12 @@ function widthAt(field,a,i){
   const e=field.meta.cell_edges_m?.[a];
   return e?e[i+1]-e[i]:field.meta.spacing_m[a];
 }
+const sealedSpan = field => Boolean(field.meta.run?.case?.wind_tunnel);
+const clampIndex = (i,n) => Math.max(0,Math.min(n-1,i));
 // Convert a short displacement in metres to logical cell coordinates. A CFL
 // substep can cross one edge. Periodic z uses the opposite end's cell width.
 function moved(field,a,x,delta){
-  const n=field.dim[a], i=Math.floor(x), wrapIndex=k=>a===2?(k+n)%n:Math.max(0,Math.min(n-1,k));
+  const n=field.dim[a], i=Math.floor(x), wrapIndex=k=>a===2&&!sealedSpan(field)?(k+n)%n:clampIndex(k,n);
   const h=widthAt(field,a,wrapIndex(i)), local=(x-i)*h+delta;
   if(local<0)return i+local/widthAt(field,a,wrapIndex(i-1));
   if(local>h)return i+1+(local-h)/widthAt(field,a,wrapIndex(i+1));
@@ -21,14 +23,14 @@ function moved(field,a,x,delta){
 function interpolationIndex(field,a,x) {
   if(!field.meta.cell_edges_m)return x-.5;
   const n=field.dim[a],i=Math.min(n-1,Math.max(0,Math.floor(x))),h=widthAt(field,a,i);
-  const side=x<i+.5?-1:1,k=a===2?(i+side+n)%n:Math.min(n-1,Math.max(0,i+side));
+  const side=x<i+.5?-1:1,k=a===2&&!sealedSpan(field)?(i+side+n)%n:clampIndex(i+side,n);
   return i+(x-i-.5)*2*h/(h+widthAt(field,a,k));
 }
 const wrap = (z, nz) => z < 0 ? z + nz : z >= nz ? z - nz : z;
 
 function fluid(field, x, y, z) {
   const [nx, ny, nz] = field.dim;
-  if (x < 0 || x >= nx || y < 0 || y >= ny) return false;
+  if (x < 0 || x >= nx || y < 0 || y >= ny || (sealedSpan(field) && (z < 0 || z >= nz))) return false;
   return !field.mask[Math.floor(x) + nx * (Math.floor(y) + ny * Math.floor(wrap(z, nz)))];
 }
 
@@ -36,12 +38,13 @@ export function sampleVelocity(field, x, y, z, out) {
   const [nx, ny, nz] = field.dim;
   x = Math.max(0, Math.min(nx - 1, interpolationIndex(field,0,x)));
   y = Math.max(0, Math.min(ny - 1, interpolationIndex(field,1,y)));
-  z = wrap(interpolationIndex(field,2,wrap(z,nz)), nz);
+  const sealed=sealedSpan(field);
+  z = sealed?clampIndex(interpolationIndex(field,2,z),nz):wrap(interpolationIndex(field,2,wrap(z,nz)), nz);
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   const fx = x - ix, fy = y - iy, fz = z - iz;
   out.fill(0);
   for (let k = 0; k < 2; k++) {
-    const rowZ = nx * ny * ((iz + k) % nz);
+    const rowZ = nx * ny * (sealed?clampIndex(iz+k,nz):((iz+k)%nz));
     for (let j = 0; j < 2; j++) {
       const row = rowZ + nx * Math.min(iy + j, ny - 1);
       const wyz = (k ? fz : 1 - fz) * (j ? fy : 1 - fy);
@@ -102,11 +105,14 @@ export function createVolumeTracers(initialField, count) {
 
   for(let i=0;i<count;i++)seedParticle(initialField,3*i,false);
 
-  function step(field) {
+  function step(field, maxSubsteps) {
     const [hx, hy, hz] = field.meta.spacing_m;
     const nz = field.dim[2];
-    const steps = Math.max(1, Math.ceil(field.max * tickSeconds / (.45 * Math.min(hx,hy,hz))));
-    const dt = tickSeconds / steps;
+    const distance = .45 * Math.min(hx,hy,hz);
+    const required = Math.max(1, Math.ceil(field.max * tickSeconds / distance));
+    const steps = Math.min(maxSubsteps, required);
+    // If the display budget is reached, advance less tracer time at the same CFL.
+    const dt = steps < required ? distance / field.max : tickSeconds / steps;
     tails.set(previous); previous.set(positions);
     for(let i=0;i<positions.length;i+=3) {
       let x=positions[i], y=positions[i+1], z=positions[i+2];
@@ -124,7 +130,7 @@ export function createVolumeTracers(initialField, count) {
         const dz=rect?moved(field,2,z,dt*velocity[2])-z:dt*velocity[2]/hz;
         if(!openSegment(field,x,y,z,dx,dy,dz)){lost=true;break;}
         x=Math.fround(x+dx); y=Math.fround(y+dy); z=Math.fround(z+dz);
-        if(z<0 || z>=nz){z=wrap(z,nz);split=true;}
+        if(z<0 || z>=nz){if(sealedSpan(field)){lost=true;break;}z=wrap(z,nz);split=true;}
         if(!fluid(field,x,y,z)){lost=true;break;}
       }
       if(lost){
@@ -137,12 +143,12 @@ export function createVolumeTracers(initialField, count) {
     }
   }
 
-  function advance(field, seconds) {
+  function advance(field, seconds, maxSubsteps = Infinity) {
     if(field.max===0)return false;
     carry+=seconds;
     const steps=Math.floor(carry/tickSeconds);
     carry-=steps*tickSeconds;
-    for(let n=0;n<steps;n++)step(field);
+    for(let n=0;n<steps;n++)step(field,maxSubsteps);
     return steps>0;
   }
   return {count,positions,previous,tails,advance};

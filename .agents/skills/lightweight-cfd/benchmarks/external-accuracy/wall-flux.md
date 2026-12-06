@@ -1,5 +1,7 @@
 # 均匀 MAC 网格上的窄缝流量和壁面力
 
+本文的 Ahmed 测量对照使用历史解析外形（无支撑杆）。新版公开源模型、四支撑杆与当前算例见[几何来源](ahmed-source.md)。
+
 2026-12-04，Apple M2 Pro。比较同一 Rust/wgpu 求解器的线性和二次壁面黏性通量。两个三维方块均从静止启动，通过压力投影接受每一批时间步。原始工况、分项误差、采样窗与计时数据可供复查。[可运行工况](../../web/samples/laminar-gap.json) · [数值结果](wall-flux.json) · [基准几何、FEM 方法和风洞数据来源](README.md)
 
 ## 方块与窄缝
@@ -99,8 +101,9 @@ python scripts/external-accuracy/block_fem.py "$out/offset-fem" .022 .0034 --blo
 python scripts/external-accuracy/verify_wall.py "$out/quadratic-10" "$out/fem"
 python scripts/external-accuracy/verify_wall.py "$out/offset-quadratic" "$out/offset-fem"
 node scripts/external-accuracy/wall_browser.mjs "$out/linear-10.json" "$out/web-10.json" 4
-python scripts/ahmed_case.py --align-clearance "$out/clearance.json"
-cargo run --release --features wide-span --example validation_windows -- web/samples/ahmed-25.json "$out/control/ahmed" 8000 50 80
+python scripts/ahmed_case.py --legacy-analytic --align-clearance "$out/clearance.json"
+python3 scripts/ahmed_case.py --legacy-analytic "$out/ahmed-historical.json"
+cargo run --release --features wide-span --example validation_windows -- "$out/ahmed-historical.json" "$out/control/ahmed" 8000 50 80
 cargo run --release --features wide-span --example validation_windows -- "$out/clearance.json" "$out/aligned/ahmed" 8000 50 80
 ```
 

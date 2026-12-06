@@ -6,11 +6,11 @@ pub(super) fn streamwise_faces(raw: &[f32], case: &FlowCase, inlet: f32, depth: 
     let mut x = Vec::with_capacity((nx + 1) * ny * nz);
     for k in 0..nz {
         for j in 0..ny {
-            let eta = (j as f32 + 0.5) / ny as f32;
-            x.push(match case.inlet {
-                Inlet::Pressure => raw[4 * nx * (j + ny * (k % depth)) + 3],
-                Inlet::Uniform => inlet,
-                Inlet::Parabolic => 6. * inlet * eta * (1. - eta),
+            x.push(match (&case.axial_inlet_profile, case.inlet) {
+                (Some(profile), _) => inlet * profile[j + ny * k],
+                (None, Inlet::Pressure) => raw[4 * nx * (j + ny * (k % depth)) + 3],
+                (None, Inlet::Uniform) => inlet,
+                (None, Inlet::Parabolic) => case.parabolic_inlet_speed(j, inlet),
             });
             x.extend((0..nx).map(|i| raw[4 * (i + nx * (j + ny * (k % depth)))]));
         }
@@ -18,7 +18,7 @@ pub(super) fn streamwise_faces(raw: &[f32], case: &FlowCase, inlet: f32, depth: 
     x
 }
 
-/// Complete staggered faces including prescribed normals and both periodic endpoints.
+/// Complete staggered faces including physical boundary normals.
 pub(super) struct FaceGrid {
     pub x: Vec<f32>,
     pub y: Vec<f32>,
@@ -26,8 +26,8 @@ pub(super) struct FaceGrid {
 }
 
 impl FaceGrid {
-    pub(super) fn cell_values(&self, c: usize, case: &FlowCase) -> ([f32; 3], f32) {
-        let (nx, ny) = (NX as usize, NY as usize);
+    pub(super) fn cell_values(&self, c: usize, case: &FlowCase, cut: Option<&crate::cut_geometry::PreparedCutGeometry>) -> ([f32; 3], f32) {
+        let (nx, ny, nz) = (NX as usize, NY as usize, NZ as usize);
         let (i, j, k) = (c % nx, (c / nx) % ny, c / (nx * ny));
         let x = i + (nx + 1) * (j + ny * k);
         let y = i + nx * (j + (ny + 1) * k);
@@ -36,6 +36,18 @@ impl FaceGrid {
             0.5 * (self.y[y + nx] + self.y[y]),
             0.5 * (self.z[c + nx * ny] + self.z[c]),
         ];
+        if let Some(mesh) = cut {
+            let [ax, ay, az, volume] = mesh.packed[c];
+            if volume == 0. { return (center, 0.); }
+            let plane = nx * ny;
+            let mx = if i == 0 { mesh.packed[plane * nz + j + ny * k][0] } else { mesh.packed[c - 1][0] };
+            let my = if j == 0 { 0. } else { mesh.packed[c - nx][1] };
+            let mz = mesh.packed[(c + plane * (nz - 1)) % (plane * nz)][2];
+            let flux_rate = (ax * self.x[x + 1] - mx * self.x[x]) / case.width(0, i)
+                + (ay * self.y[y + nx] - my * self.y[y]) / case.width(1, j)
+                + (az * self.z[c + plane] - mz * self.z[c]) / case.width(2, k);
+            return (center, flux_rate / volume);
+        }
         if case.cell_edges_m.is_some() {
             return (
                 center,
@@ -65,6 +77,10 @@ impl FaceGrid {
             }
         }
         for k in 0..=nz {
+            if k == 0 && case.wind_tunnel.is_some() {
+                z.extend(std::iter::repeat_n(0., nx * ny));
+                continue;
+            }
             let previous = (k + nz - 1) % nz;
             for j in 0..ny {
                 z.extend((0..nx).map(|i| face(i, j, previous, 2)));

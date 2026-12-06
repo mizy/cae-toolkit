@@ -1,0 +1,60 @@
+/* Native mz-3d-viewer cube geometry and axis guides. The workbench positions the widget. */
+.navcube {
+  position:relative;
+  width:108px;
+  height:108px;
+  perspective:500px;
+  touch-action:none;
+  cursor:grab;
+  border-radius:16px;
+}
+.navcube:active { cursor:grabbing; }
+.navcube .cube {
+  position:absolute;
+  width:56px;
+  height:56px;
+  top:calc(50% - 28px);
+  left:calc(50% - 28px);
+  pointer-events:none;
+  transform-style:preserve-3d;
+}
+.navcube .cube-region {
+  position:absolute;
+  top:50%;
+  left:50%;
+  display:grid;
+  place-items:center;
+  min-height:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:#253934;
+  color:#d1e5de;
+  box-shadow:inset 0 0 0 .5px #ffffff2b;
+  font-size:11px;
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  touch-action:none;
+  user-select:none;
+  pointer-events:auto;
+}
+.navcube .edge-region { background:#435b53; }
+.navcube .corner-region { background:#62776d; clip-path:polygon(50% 0, 100% 100%, 0 100%); }
+.navcube .cube-region:hover, .navcube .cube-region:active { background:#8dcbb0; color:#142a22; }
+.navcube .axis-overlay { position:absolute; inset:0; overflow:visible; pointer-events:none; }
+.navcube .axis-edge { stroke-width:1.7; stroke-linecap:round; }
+.navcube .axis-x { --axis-color:#ff8080; }
+.navcube .axis-y { --axis-color:#8ee6a8; }
+.navcube .axis-z { --axis-color:#7fb0ff; }
+.navcube .axis-edge, .navcube .axis-dot { stroke:var(--axis-color); fill:var(--axis-color); }
+.navcube .axis-label {
+  fill:var(--axis-color);
+  font-size:9px;
+  font-weight:700;
+  text-anchor:middle;
+  dominant-baseline:middle;
+}
+
+@media (max-width:600px), (max-height:500px) {
+  .navcube { width:96px; height:96px; }
+}

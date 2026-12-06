@@ -112,13 +112,13 @@ impl Particles {
             let [vx, vy, vz] = seed.velocity_m_s.map(f64::from);
             let re = vx.hypot(vy).hypot(vz) * f64::from(c.diameter_m)
                 / f64::from(case.kinematic_viscosity_m2_s);
-            if case.initial_flow.is_none() && re > 1. {
+            if !case.has_initial_velocity() && re > 1. {
                 return Err(format!(
                     "seed {i}: Stokes regime exceeded at release (Re_p = {re})"
                 ));
             }
             initial.extend(seed.position_m);
-            initial.push(if case.initial_flow.is_some() { -1. } else { 0. });
+            initial.push(if case.has_initial_velocity() { -1. } else { 0. });
             initial.extend(seed.velocity_m_s);
             initial.push(re as f32);
         }
@@ -165,7 +165,7 @@ impl Particles {
             pipeline,
             count: c.seeds.len() as u32,
         };
-        if case.initial_flow.is_some() {
+        if case.has_initial_velocity() {
             let mut enc = s.device.create_command_encoder(&Default::default());
             particles.step(&mut enc);
             s.queue.submit([enc.finish()]);

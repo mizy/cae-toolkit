@@ -71,6 +71,11 @@ PyTorch surrogate for fixed-geometry unsteady flow. It evolves a high-dimensiona
 latent field, decodes point, slice and wall queries, and reads aerodynamic
 coefficients directly. Time-window means are computed from the decoded outputs.
 
+The released transient model advances one latent state per time step and decodes velocity and pressure with single-frame conditional diffusion. The steady and transient cases share the [local 3D workbench](http://127.0.0.1:50620/).
+From the repository root, start it with `node .agents/skills/ai-cfd-solver/scripts/trajectory_webgpu/serve_workbench.mjs`.
+
+See the [development journey and measurements](.agents/skills/ai-cfd-solver/references/journey.md).
+
 ## Structural analysis
 
 ### structural-solver

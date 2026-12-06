@@ -35,11 +35,11 @@ async function browserTrials(bytes64,settings,includeFitted,steps,rounds){
         let last,peak=0,sweeps=0;
         for(let step=0;step<steps;step+=8){
           last=await solver.frames(settings.inlet_speed_m_s,4,accelerated,8);
-          for(let p=0;p<last.length;p+=7){
+          for(let p=0;p<last.length;p+=last.length/8){
             peak=Math.max(peak,last[p+4]);sweeps+=last[p+5];
           }
         }
-        const drop=solver.flow_metrics()[0],drag=last.at(-7)*8*settings.cell_size_m;
+        const drop=solver.flow_metrics()[0],drag=last.at(-last.length/8)*8*settings.cell_size_m;
         const wallMs=performance.now()-t0;
         if(!(peak<=solver.divergence_tolerance_per_s() && Number.isFinite(drag)))throw Error('invalid flow result');
         rows.push({round,method,wall_ms:wallMs,setup_ms:setupMs,accepted_mean_sweeps:sweeps/steps,

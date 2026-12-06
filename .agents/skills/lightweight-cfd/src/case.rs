@@ -81,6 +81,33 @@ pub enum Wall {
     Ground,
 }
 
+/// Tangential boundary condition on the sealed test-section faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TunnelWall {
+    Slip,
+    NoSlip,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindTunnel {
+    pub floor: TunnelWall,
+    pub ceiling: TunnelWall,
+    pub sides: TunnelWall,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurbulentWall {
+    /// Equivalent sand-grain roughness. Zero specifies a hydraulically smooth wall.
+    #[serde(default)]
+    pub roughness_m: f32,
+    /// Apply the wall law only to the physical floor of a wind tunnel.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub floor_only: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Inlet {
@@ -104,7 +131,7 @@ pub enum Pressure {
     Baseline,
 }
 
-/// Viscous wall flux on a uniform MAC grid. Legacy replays use linear reflection.
+/// Molecular viscous wall flux on the Cartesian MAC grid. Legacy replays use linear reflection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WallFlux {
@@ -119,6 +146,13 @@ impl WallFlux {
     }
 }
 
+/// Subgrid-scale stress for the graded, isothermal MAC momentum equation.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "model", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Turbulence {
+    Smagorinsky { coefficient: f32 },
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowCase {
@@ -129,6 +163,8 @@ pub struct FlowCase {
     pub cell_edges_m: Option<[Vec<f32>; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_flow: Option<crate::InitialFlow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_pulse: Option<crate::WakePulse>,
     #[serde(default = "default_dx")]
     pub cell_size_m: f32,
     #[serde(default = "default_dt")]
@@ -140,13 +176,27 @@ pub struct FlowCase {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_mesh: Option<MeshSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub immersed_wall: Option<crate::ImmersedWall>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal: Option<ThermalCase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turbulence: Option<Turbulence>,
     pub density_kg_m3: f32,
     pub kinematic_viscosity_m2_s: f32,
     #[serde(default)]
     pub inlet_speed_m_s: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inlet_pressure_pa: Option<f32>,
+    /// Prescribed inlet velocity multipliers in y-fast (y,z) order.
+    /// Open faces have area-weighted mean one. Closed duct faces have zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axial_inlet_profile: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wind_tunnel: Option<WindTunnel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turbulent_wall: Option<TurbulentWall>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_geometry: Option<crate::CutGeometry>,
     pub wall: Wall,
     #[serde(default, skip_serializing_if = "WallFlux::is_linear")]
     pub wall_flux: WallFlux,
@@ -176,7 +226,7 @@ pub fn compare_rasters_json(a: &str, b: &str) -> Result<String, String> {
             .filter(|(left, right)| **left != *right)
             .count()
     });
-    Ok(serde_json::json!({"same_physical_lattice":matched,"input_geometry_differs":a.geometry!=b.geometry || a.source_mesh!=b.source_mesh,
+    Ok(serde_json::json!({"same_physical_lattice":matched,"input_geometry_differs":a.geometry!=b.geometry || a.source_mesh!=b.source_mesh || a.immersed_wall!=b.immersed_wall || a.cut_geometry!=b.cut_geometry,
         "changed_solid_cells":changed,"physical_cell_count":NX*NY*NZ}).to_string())
 }
 
@@ -187,8 +237,11 @@ impl Default for FlowCase {
             cell_edges_m: None,
             grid_cells: ([NX, NY, NZ] != [96, 40, 8]).then_some([NX, NY, NZ]),
             initial_flow: None,
+            wake_pulse: None,
             source_mesh: None,
+            immersed_wall: None,
             thermal: None,
+            turbulence: None,
             cell_size_m: default_dx(),
             time_step_s: default_dt(),
             max_fractional_volume_imbalance_per_step: default_imbalance_limit(),
@@ -202,6 +255,10 @@ impl Default for FlowCase {
             kinematic_viscosity_m2_s: 0.0008,
             inlet_speed_m_s: 1.,
             inlet_pressure_pa: None,
+            axial_inlet_profile: None,
+            wind_tunnel: None,
+            turbulent_wall: None,
+            cut_geometry: None,
             wall: Wall::Slip,
             wall_flux: WallFlux::Linear,
             inlet: Inlet::Uniform,
@@ -331,6 +388,10 @@ impl Geometry {
 }
 
 impl FlowCase {
+    pub(crate) fn uses_axial_duct(&self) -> bool {
+        self.axial_inlet_profile.is_some() && self.wind_tunnel.is_none()
+    }
+
     pub fn divergence_tolerance_per_s(&self) -> f32 {
         self.max_fractional_volume_imbalance_per_step / self.time_step_s
     }
@@ -359,6 +420,9 @@ impl FlowCase {
             .iter()
             .zip([22., 30., 17., 25.])
             .all(|(&v, k)| (v / self.cell_size_m - k).abs() < 1e-4)
+    }
+    pub(crate) fn has_initial_velocity(&self) -> bool {
+        self.initial_flow.is_some() || self.wake_pulse.is_some()
     }
     pub fn is_volumetric(&self) -> bool {
         matches!(self.geometry, Geometry::VoxelBody { .. })
@@ -471,10 +535,26 @@ impl FlowCase {
             }
     }
 
+    pub(crate) fn parabolic_inlet_speed(&self, row: usize, mean: f32) -> f32 {
+        if let Some(edges) = &self.cell_edges_m {
+            let y = &edges[1];
+            let height = y[NY as usize];
+            let a = y[row] / height;
+            let b = y[row + 1] / height;
+            let mid = 0.5 * (a + b);
+            // Strip average of 6 η (1 − η) over the rectilinear inlet face.
+            return mean * (6. * mid * (1. - mid) - 0.5 * (b - a).powi(2));
+        }
+        let eta = (row as f32 + 0.5) / NY as f32;
+        6. * mean * eta * (1. - eta)
+    }
+
     /// Explicit inlet advection plus viscous diffusion screening for this dt/h.
     /// Local speeds around an obstruction can exceed the prescribed inlet.
     pub fn max_inlet_speed(&self) -> f32 {
-        let peak = if self.inlet == Inlet::Parabolic {
+        let peak = if let Some(profile) = &self.axial_inlet_profile {
+            profile.iter().copied().fold(1., f32::max)
+        } else if self.inlet == Inlet::Parabolic {
             1.5
         } else {
             1.
@@ -483,7 +563,7 @@ impl FlowCase {
         ((h / f64::from(self.time_step_s)
             - f64::from(self.diffusion_number_factor()) * f64::from(self.kinematic_viscosity_m2_s)
                 / h)
-            / peak) as f32
+            / f64::from(peak)) as f32
     }
     pub(crate) fn kinematic_drive_drop(&self) -> f32 {
         self.inlet_pressure_pa.map_or(0., |p| {
@@ -530,8 +610,48 @@ impl FlowCase {
             return Err("refined lattice supports isothermal full-span voxel bodies with a uniform velocity inlet from rest".into());
         }
         self.validate_metric()?;
-        if self.wall_flux == WallFlux::Quadratic && self.cell_edges_m.is_some() {
-            return Err("quadratic wall flux requires uniform cell spacing".into());
+        if self.wind_tunnel.is_some()
+            && !(self.cell_edges_m.is_some()
+                && self.wake_pulse.is_none()
+                && self.inlet == Inlet::Uniform)
+        {
+            return Err("wind_tunnel requires a rectilinear full-span case with a prescribed velocity inlet".into());
+        }
+        if let Some(wall) = self.turbulent_wall {
+            if self.cell_edges_m.is_none() || self.immersed_wall.is_some() {
+                return Err("turbulent_wall requires rectilinear wall fluxes and no immersed direct forcing".into());
+            }
+            if wall.floor_only
+                && !self.wind_tunnel.is_some_and(|tunnel| tunnel.floor == TunnelWall::NoSlip)
+            {
+                return Err("turbulent_wall.floor_only requires a no-slip wind-tunnel floor".into());
+            }
+            crate::turbulent_wall::validate_roughness(wall.roughness_m, 0.5 * self.cell_size_m)?;
+        }
+        if self.cut_geometry.is_some() && (!self.uses_axial_duct() || self.turbulence.is_some()) {
+            return Err("cut_geometry requires a rectilinear axial duct with inlet apertures and supports molecular or wall-modeled transport".into());
+        }
+        if self.uses_axial_duct()
+            && !(self.cell_edges_m.is_some()
+                && self.inlet == Inlet::Uniform
+                && self.wall == Wall::NoSlip
+                && self.immersed_wall.is_none()
+                && self.wake_pulse.is_none())
+        {
+            return Err("axial duct openings require an isothermal rectilinear voxel case with a prescribed inlet and no-slip walls".into());
+        }
+        if let (Some(_), Some(profile)) = (self.wind_tunnel, &self.axial_inlet_profile) {
+            crate::rectilinear::validate_axial_inlet(self, profile, None)?;
+        }
+        if let Some(Turbulence::Smagorinsky { coefficient }) = self.turbulence {
+            if self.cell_edges_m.is_none() {
+                return Err("Smagorinsky turbulence requires the rectilinear volume solver".into());
+            }
+            if !(coefficient > 0. && coefficient <= 1. && (coefficient * coefficient).is_normal()) {
+                return Err(
+                    "Smagorinsky coefficient must be greater than zero and at most one".into(),
+                );
+            }
         }
         if self.wall == Wall::Ground && self.cell_edges_m.is_none() {
             return Err("ground-only wall requires the rectilinear volume solver".into());
@@ -590,13 +710,21 @@ impl FlowCase {
         if self.is_volumetric() && self.span != Span::Full {
             return Err("voxel_body requires full span".into());
         }
+        if let Some(wall) = &self.immersed_wall {
+            wall.validate(self)?;
+        }
         if let Some(source) = &self.source_mesh {
             let [lo, hi] = source.bounds_m;
+            let domain = if self.cell_edges_m.is_some() {
+                self.domain_size_m().map(f64::from)
+            } else {
+                [NX, NY, NZ].map(|n| f64::from(n) * f64::from(dx))
+            };
             let physical_bounds = lo
                 .into_iter()
                 .zip(hi)
-                .zip([NX, NY, NZ])
-                .all(|((a, b), n)| a >= 0. && a < b && b <= f64::from(n) * f64::from(dx));
+                .zip(domain)
+                .all(|((a, b), extent)| a >= 0. && a < b && b <= extent);
             let fingerprint = source
                 .source_fnv1a64
                 .strip_prefix("fnv1a64-")
@@ -643,6 +771,9 @@ impl FlowCase {
         if let Some(thermal) = &self.thermal {
             thermal.validate(self)?;
         }
+        if let Some(pulse) = &self.wake_pulse {
+            pulse.faces(self)?;
+        }
         if let Some(seed) = &self.initial_flow {
             seed.faces(self)?;
         }
@@ -657,27 +788,45 @@ impl FlowCase {
         };
         let nx = NX as usize;
         let ny = NY as usize;
+        if let Some(cut) = &self.cut_geometry {
+            let edges = self.cell_edges_m.as_ref().unwrap();
+            let prepared = cut.prepare([nx, ny, nz], &mask, edges)?;
+            if prepared.mask[..nx * ny].contains(&0)
+                || prepared.mask[prepared.mask.len() - nx * ny..].contains(&0)
+            {
+                return Err("cut geometry must be separated from the periodic z seam by solid cells".into());
+            }
+            return prepared.validate_inlet_profile(self.axial_inlet_profile.as_ref().unwrap(), edges);
+        }
         let solid_count = mask.iter().filter(|&&v| v != 0).count();
         if solid_count == 0 {
             return Err(format!(
                 "obstacle has no occupied cells at {dx} m resolution"
             ));
         }
-        if mask.iter().enumerate().any(|(i, &v)| {
-            v != 0
-                && (i % (nx * ny) < nx
-                    || i % (nx * ny) >= nx * (ny - 1)
-                    || i % nx == 0
-                    || i % nx == nx - 1)
-        }) {
-            return Err(
-                "rasterized obstacle touches an exterior boundary; leave a fluid-cell clearance"
-                    .into(),
-            );
-        }
+        let start = if self.uses_axial_duct() {
+            crate::rectilinear::validate_axial_inlet(
+                self,
+                self.axial_inlet_profile.as_ref().unwrap(),
+                Some(&mask),
+            )?
+        } else {
+            let ground_contact = self.cell_edges_m.is_some()
+                && self.wind_tunnel.map_or(self.wall == Wall::Ground, |t| t.floor == TunnelWall::NoSlip);
+            if mask.iter().enumerate().any(|(i, &v)| {
+                let x = i % nx;
+                let y = i / nx % ny;
+                let z = i / (nx * ny);
+                v != 0 && ((y == 0 && !ground_contact) || y == ny - 1 || x == 0 || x == nx - 1
+                    || (self.wind_tunnel.is_some() && (z == 0 || z + 1 == nz)))
+            }) {
+                return Err("rasterized obstacle touches an exterior boundary; leave a fluid-cell clearance".into());
+            }
+            0
+        };
         let mut visited = vec![false; mask.len()];
-        visited[0] = true;
-        let mut todo = VecDeque::from([0_usize]);
+        visited[start] = true;
+        let mut todo = VecDeque::from([start]);
         let mut reached = 0;
         while let Some(i) = todo.pop_front() {
             reached += 1;
@@ -689,8 +838,10 @@ impl FlowCase {
                 (x + 1 < nx).then_some(i + 1),
                 (y > 0).then(|| i - nx),
                 (y + 1 < ny).then_some(i + nx),
-                (nz > 1).then(|| (i + plane) % mask.len()),
-                (nz > 1).then(|| (i + mask.len() - plane) % mask.len()),
+                (nz > 1 && (self.wind_tunnel.is_none() || i / plane + 1 < nz))
+                    .then(|| (i + plane) % mask.len()),
+                (nz > 1 && (self.wind_tunnel.is_none() || i >= plane))
+                    .then(|| (i + mask.len() - plane) % mask.len()),
             ];
             for j in neighbors.into_iter().flatten() {
                 if mask[j] == 0 && !visited[j] {

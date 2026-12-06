@@ -286,6 +286,19 @@ def ahmed(root, measurements):
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "area_m2": float(weights.sum() * 1e-6),
             "area_weighted_rms_UVW_m_s": weighted_rms(pred - obs, norm),
+            "half_window_rms_U_m_s": [
+                weighted_rms(a - obs, norm)[0] for a in pred_halves
+            ],
+            # Each band's contribution uses the full plane area in the denominator.
+            # The three values sum to the squared area-weighted U error.
+            "u_mse_contribution_m2_s2": {
+                label: float(np.sum((norm * (pred[..., 0] - obs[..., 0]) ** 2)[rows]))
+                for label, rows in (
+                    ("below_100mm", height < 100),
+                    ("100_to_250mm", (height >= 100) & (height < 250)),
+                    ("250mm_and_above", height >= 250),
+                )
+            },
             "sample_rms_UVW_m_s": np.sqrt(
                 np.mean((pred - obs) ** 2, axis=(0, 1))
             ).tolist(),
@@ -339,7 +352,11 @@ def ahmed(root, measurements):
     raw = np.loadtxt(path)
     summary["centerplane_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     summary["selected_centerplane_profiles"] = {}
-    for station in [-1442, -1062, 38, 188, 538]:
+    solid = np.zeros(halves[0].shape[:3], dtype=bool)
+    for start, length in run["case"]["geometry"]["solid_runs"]:
+        solid.ravel()[start : start + length] = True
+    solid_fraction = RegularGridInterpolator(axes[::-1], solid.astype(float))
+    for station in [-1442, -1062, -962, -862, -562, -262, -162, -112, -62, -12, 38, 188, 538]:
         profile = raw[raw[:, 0] == station]
         assert np.all(profile[:, 1] == 0)
         pts = np.column_stack(
@@ -349,14 +366,21 @@ def ahmed(root, measurements):
                 3.132 + profile[:, 0] / 1000,
             )
         )
-        axial = 0.5 * (interps[0](pts)[:, 0] + interps[1](pts)[:, 0])
-        near_ground = np.flatnonzero(profile[:, 2] == 28).item()
-        summary["selected_centerplane_profiles"][str(station)] = {
+        half_u = np.stack([interp(pts)[:, 0] for interp in interps])
+        axial = half_u.mean(axis=0)
+        lowest = np.argmin(profile[:, 2])
+        metrics = {
             "sites": len(axial),
+            "sites_with_solid_in_stencil": int(np.count_nonzero(solid_fraction(pts) > 1e-8)),
             "rms_u_m_s": float(np.sqrt(np.mean((axial - profile[:, 3]) ** 2))),
-            "height_28mm_experiment_u_m_s": float(profile[near_ground, 3]),
-            "height_28mm_mac_u_m_s": float(axial[near_ground]),
+            "lowest_height_mm": float(profile[lowest, 2]),
+            "lowest_experiment_u_m_s": float(profile[lowest, 3]),
+            "lowest_mac_halves_u_m_s": half_u[:, lowest].tolist(),
         }
+        if profile[lowest, 2] == 28:
+            metrics["height_28mm_experiment_u_m_s"] = float(profile[lowest, 3])
+            metrics["height_28mm_mac_u_m_s"] = float(axial[lowest])
+        summary["selected_centerplane_profiles"][str(station)] = metrics
     q_area = (
         0.5
         * run["case"]["density_kg_m3"]
@@ -378,11 +402,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("root", type=Path)
     ap.add_argument("measurements", type=Path)
+    ap.add_argument("--case", choices=("ahmed","block","both"), default="both")
     args = ap.parse_args()
-    for name, result in (
-        ("block", block(args.root)),
-        ("ahmed", ahmed(args.root, args.measurements)),
-    ):
-        (args.root / f"{name}-comparison.json").write_text(
-            json.dumps(result, indent=2, allow_nan=False) + "\n"
+    if args.case in ("block", "both"):
+        (args.root / "block-comparison.json").write_text(
+            json.dumps(block(args.root), indent=2, allow_nan=False) + "\n"
+        )
+    if args.case in ("ahmed", "both"):
+        (args.root / "ahmed-comparison.json").write_text(
+            json.dumps(ahmed(args.root, args.measurements), indent=2, allow_nan=False) + "\n"
         )

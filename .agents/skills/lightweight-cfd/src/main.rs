@@ -1,6 +1,6 @@
 use lightweight_cfd::{
     voxelize_stl, voxelize_stl_centered, FlowCase, Geometry, MeshSource, Pressure, ReplayCursor,
-    ReplayPlan, Solver, Span, NX, NY, NZ, REPLAY_FORMAT,
+    ReplayPlan, Solver, Span, FRAME_FLOATS, FRAME_LIFT, NX, NY, NZ, REPLAY_FORMAT,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -75,6 +75,9 @@ fn import_stl(args: &[String]) -> Result<(FlowCase, u32, Output, bool), String> 
     } else {
         FlowCase::default()
     };
+    if case.cell_edges_m.is_some() {
+        return Err("STL import uses a uniform grid; provide a pre-rasterized voxel case for rectilinear cell edges".into());
+    }
     let rasterize = if center {
         voxelize_stl_centered
     } else {
@@ -181,7 +184,7 @@ async fn execute(run: ReplayPlan, output: Output) -> Result<(), String> {
     let mut pressure_paths = Vec::new();
     let mut last_pressure: Option<String> = None;
     if output == Output::Csv {
-        println!("step,time_s,drag_N_per_m,max_div_per_s,sweeps,inlet_m_per_s");
+        println!("step,time_s,drag_N_per_m,max_div_per_s,sweeps,inlet_m_per_s,lift_N_per_m");
     }
     loop {
         let count = cursor.next_count();
@@ -201,25 +204,26 @@ async fn execute(run: ReplayPlan, output: Output) -> Result<(), String> {
         let frames = solver
             .advance_batch(speed, 4, mode != Pressure::Baseline, count)
             .await?;
-        for f in frames.chunks_exact(7) {
+        for f in frames.chunks_exact(FRAME_FLOATS) {
             step += 1;
             peak_div = peak_div.max(f[4]);
             if output == Output::Csv {
                 println!(
-                    "{step},{:.5},{:.7},{:.6},{},{}",
+                    "{step},{:.5},{:.7},{:.6},{},{},{:.7}",
                     step as f32 * dt,
                     f[0],
                     f[4],
                     f[5],
-                    f[6]
+                    f[6],
+                    f[FRAME_LIFT]
                 );
             }
         }
         if output == Output::Json && step == cursor.plan().steps() {
-            let f = &frames[frames.len() - 7..];
+            let f = &frames[frames.len() - FRAME_FLOATS..];
             final_metrics = Some(json!({"time_s":step as f32*dt, "drag_n_per_m":f[0],
                     "pressure_min_pa":f[1],"pressure_max_pa":f[2],"velocity_max_m_s":f[3],
-                    "max_divergence_per_s":f[4],"fine_sweeps":f[5],"inlet_speed_m_s":f[6]}));
+                    "max_divergence_per_s":f[4],"fine_sweeps":f[5],"inlet_speed_m_s":f[6],"lift_n_per_m":f[FRAME_LIFT]}));
         }
     }
     if matches!(output, Output::Vti | Output::Vtr | Output::Sections) {
@@ -254,6 +258,7 @@ async fn execute(run: ReplayPlan, output: Output) -> Result<(), String> {
             "raster":case.raster_info(),"dt_s":dt,"final":final_metrics,
             "pressure_paths":pressure_paths,"projection_acceptance":{"metric":"max_abs_discrete_velocity_divergence",
             "tolerance_per_s":solver.divergence_tolerance_per_s(),"comparison":"less_than_or_equal",
+            "fallback_steps":solver.pressure_fallback_steps(),
             "max_fractional_volume_imbalance_per_step":case.max_fractional_volume_imbalance_per_step},
             "final_flow":final_flow,"peak_divergence_per_s":peak_div});
         if let Some(check) = solver.initial_flow_audit() {
@@ -261,7 +266,11 @@ async fn execute(run: ReplayPlan, output: Output) -> Result<(), String> {
         }
         if step > 0
             && (case.inlet_pressure_pa.is_some()
-                || case.wall_flux == lightweight_cfd::WallFlux::Quadratic)
+                || case.wall_flux == lightweight_cfd::WallFlux::Quadratic
+                || case.turbulence.is_some()
+                || case.turbulent_wall.is_some()
+                || case.wind_tunnel.is_some()
+                || case.wake_pulse.is_some())
         {
             report["final_flow"]["momentum_transport_number"] =
                 json!(solver.momentum_transport_number());
@@ -328,6 +337,8 @@ async fn execute(run: ReplayPlan, output: Output) -> Result<(), String> {
             report["span_length_m"] = json!(length);
             report["final"]["drag_n"] =
                 json!(length * report["final"]["drag_n_per_m"].as_f64().unwrap());
+            report["final"]["lift_n"] =
+                json!(length * report["final"]["lift_n_per_m"].as_f64().unwrap());
             report["final_flow"]["inlet_flow_m3_s"] = json!(length * f64::from(flow[1]));
             report["final_flow"]["outlet_flow_m3_s"] = json!(length * f64::from(flow[2]));
         }
@@ -424,6 +435,17 @@ fn main() -> Result<(), String> {
         );
         return Ok(());
     }
+    if args.first().is_some_and(|a| a == "--loading") {
+        if args.len() != 3 {
+            return Err("usage: --loading RUN.json WINDOW.json".into());
+        }
+        let result = pollster::block_on(lightweight_cfd::loading_history_json(
+            &fs::read_to_string(&args[1]).map_err(|e| e.to_string())?,
+            &fs::read_to_string(&args[2]).map_err(|e| e.to_string())?,
+        ))?;
+        println!("{result}");
+        return Ok(());
+    }
     if args.first().is_some_and(|a| a == "--sound") {
         if args.len() != 3 {
             return Err("usage: --sound RUN.json OBSERVER.json".into());
@@ -436,7 +458,7 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
     if args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h") {
-        println!("{USAGE}\nlightweight-cfd --steady CASE.json [POLICY.json]\nlightweight-cfd --steady-seed CASE.json [POLICY.json]\nlightweight-cfd --steady-warm TARGET.json SOURCE_OR_BANK.json METHOD [POLICY.json]\nlightweight-cfd --warm-case TARGET.json SOURCE_OR_BANK.json reuse|scaled|linear|cubic|rbf\nlightweight-cfd --sound RUN.json OBSERVER.json\nlightweight-cfd --particles RUN.json CLOUD.json");
+        println!("{USAGE}\nlightweight-cfd --steady CASE.json [POLICY.json]\nlightweight-cfd --steady-seed CASE.json [POLICY.json]\nlightweight-cfd --steady-warm TARGET.json SOURCE_OR_BANK.json METHOD [POLICY.json]\nlightweight-cfd --warm-case TARGET.json SOURCE_OR_BANK.json reuse|scaled|linear|cubic|rbf\nlightweight-cfd --loading RUN.json WINDOW.json\nlightweight-cfd --sound RUN.json OBSERVER.json\nlightweight-cfd --particles RUN.json CLOUD.json");
         return Ok(());
     }
     let (run, output) = if args.first().is_some_and(|arg| arg == "--stl") {

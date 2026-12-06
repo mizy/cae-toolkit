@@ -47,6 +47,7 @@ def compare(experiment, runs, end):
         "arrival_threshold_m": 0.02,
         "experiment_arrival_s_H1_H2_H3": ref_arrival,
         "experiment_P1_peak_pa": float(max(sensors[:, 4])),
+        "experiment_P1_peak_time_s": float(t[np.argmax(sensors[:, 4])]),
         "experiment_P1_pressure_impulse_pa_s": float(np.trapezoid(sensors[:, 4], t)),
         "runs": [],
     }
@@ -60,12 +61,15 @@ def compare(experiment, runs, end):
         pressure -= np.interp(t[t < 0.12], tt, pressure).mean()
         pred = np.stack([np.interp(t, tt, c) for c in (*height.T, pressure)], axis=1)
         events = [arrival(t, pred[:, j], 0.02) for j in range(3)]
+        scheme = cfg.get("momentum_scheme", "upwind")
+        label = " × ".join(map(str, cfg["grid"])) + (" MUSCL" if scheme == "muscl_minmod" else " upwind")
         for ax, j in zip(axes, plotted):
-            ax.plot(t, pred[:, j], label=" × ".join(map(str, cfg["grid"])), lw=1.4)
+            ax.plot(t, pred[:, j], label=label, lw=1.4)
         result["runs"].append(
             {
                 "revision": run["revision"],
                 "grid": cfg["grid"],
+                "momentum_scheme": scheme,
                 "dt_s": cfg["dt_s"],
                 "completed_s": float(tt[-1]),
                 "wall_s": run["wall_s"],
@@ -83,6 +87,7 @@ def compare(experiment, runs, end):
                     for m, e in zip(events, ref_arrival)
                 ],
                 "P1_peak_pa": float(max(pred[:, 4])),
+                "P1_peak_time_s": float(t[np.argmax(pred[:, 4])]),
                 "P1_pressure_impulse_pa_s": float(np.trapezoid(pred[:, 4], t)),
                 "P1_rms_pa": float(np.sqrt(np.mean((pred[:, 4] - sensors[:, 4]) ** 2))),
                 "max_abs_water_budget_error": max(

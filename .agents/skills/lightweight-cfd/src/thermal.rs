@@ -80,8 +80,9 @@ impl Thermal {
             .count()
             .max(1);
         defs+=&format!("const PCM:bool={};const TS:f32={:e};const INTERVAL:f32={interval:e};const LATENT_EQ:f32={latent:e};const F0:f32={f0:e};const PCM_COUNT:f32={occupied}.0;\n",t.melting.is_some(),ts-zero);
-        let muscl = t.advection_scheme == super::ThermalAdvection::MusclMinmod;
-        defs += &format!("const MUSCL:bool={muscl};\n");
+        let muscl = t.advection_scheme != super::ThermalAdvection::Upwind;
+        let mc = t.advection_scheme == super::ThermalAdvection::MusclMc;
+        defs += &format!("const MUSCL:bool={muscl}; const MC_LIMITER:bool={mc};\n");
         defs.push_str(include_str!("thermal.wgsl"));
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("cell energy transport"),
@@ -320,6 +321,7 @@ mod tests {
             for (scheme, width_range) in [
                 (crate::ThermalAdvection::Upwind, 13.5..15.5),
                 (crate::ThermalAdvection::MusclMinmod, 6.5..8.0),
+                (crate::ThermalAdvection::MusclMc, 4.3..5.1),
             ] {
                 case.thermal.as_mut().unwrap().advection_scheme = scheme;
                 let mut solver = Solver::from_case(&case).await.unwrap();
@@ -427,8 +429,8 @@ mod tests {
                 if quick.step <= 9 {
                     assert_eq!(plan, "quiescent-conduction");
                     assert!(a
-                        .chunks_exact(7)
-                        .all(|m| m == [0., 42., 42., 0., 0., 0., 0.]));
+                        .chunks_exact(crate::FRAME_FLOATS)
+                        .all(|m| m == [0., 42., 42., 0., 0., 0., 0., 0.]));
                 } else {
                     assert_ne!(plan, "quiescent-conduction");
                     assert_eq!(a, b);
@@ -479,7 +481,10 @@ mod tests {
             for _ in 0..12 {
                 let a = passive.advance_batch(1., 4, true, 8).await.unwrap();
                 let b = active.advance_batch(1., 4, true, 8).await.unwrap();
-                for (u, v) in a.chunks_exact(7).zip(b.chunks_exact(7)) {
+                for (u, v) in a
+                    .chunks_exact(crate::FRAME_FLOATS)
+                    .zip(b.chunks_exact(crate::FRAME_FLOATS))
+                {
                     assert!((u[3] - v[3]).abs() < 0.0001);
                 }
             }

@@ -56,8 +56,9 @@ async function create(config,Class,steadyInlet=false) {
           speed*=Math.min(1,next*dt/.3)/Math.min(1,next/60);
         }
         const metrics=await solver.frames(speed,layer,true,count);
+        const stride=metrics.length/count;
         for(let j=0;j<count;j++) {
-          maxDiv=Math.max(maxDiv,metrics[j*7+4]);sweeps+=metrics[j*7+5];
+          maxDiv=Math.max(maxDiv,metrics[j*stride+4]);sweeps+=metrics[j*stride+5];
         }
         step+=count;
       }

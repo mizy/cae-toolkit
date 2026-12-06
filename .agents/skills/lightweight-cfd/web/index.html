@@ -35,7 +35,7 @@
     <label id="draft-speed-label">应用后的入口速度 (m/s)<input id="draft-speed" type="number" step="any" value="1" required></label>
     <label id="inlet-pressure-label" hidden>入口静压 (Pa)<input id="inlet-pressure" type="number" step="any" value="0.18"></label>
     <label>出口参考压力 (Pa)<input id="outlet" type="number" value="0" step="any" required></label></div></fieldset>
-  <fieldset><legend>热传递</legend><label class="check-thermal"><input type="checkbox" id="thermal-enabled">求解流体传热与固体导热</label><div id="thermal-inputs" class="inputs" hidden><label>热平流格式<select id="thermal-scheme"><option value="muscl_minmod">二阶 MUSCL · Minmod</option><option value="upwind">一阶迎风</option></select></label></div>
+  <fieldset><legend>热传递</legend><label class="check-thermal"><input type="checkbox" id="thermal-enabled">求解流体传热与固体导热</label><div id="thermal-inputs" class="inputs" hidden><label>热平流格式<select id="thermal-scheme"><option value="muscl_minmod">二阶 MUSCL · Minmod</option><option value="muscl_mc">二阶 MUSCL · MC</option><option value="upwind">一阶迎风</option></select></label></div>
     <div id="buoyancy-options" hidden><label class="check-thermal"><input type="checkbox" id="melting-enabled">封装相变材料（固定区域导热）</label>
     <div id="melting-inputs" class="inputs" hidden><label>固相线 (K)<input id="solidus" type="number" step="any" required></label>
     <label>液相线 (K)<input id="liquidus" type="number" step="any" required></label><label>潜热 (J/kg)<input id="latent-heat" type="number" step="any" required></label></div><label class="check-thermal"><input type="checkbox" id="thermal-rest">应用时从零入口速度启动 (0 m/s)</label><label class="check-thermal"><input type="checkbox" id="buoyancy-enabled">计算热浮力（Boussinesq，小密度变化）</label>
@@ -54,7 +54,7 @@
 <p id="raster" class="raster" hidden></p>
 <p id="archive-warning" class="raster" role="status" hidden>本地存储空间受限，导出将保留完整工况与操作记录，部分较早的数值需重放恢复。</p>
 <p role="alert" id="case-error" hidden></p>
-<div class="metrics"><div>物理时间<strong id="time">0.0000 s</strong></div><div><span id="inlet-label">入口速度</span><strong id="inlet">0.000 m/s</strong></div><div><span id="drag-label">单位展长阻力</span><strong id="drag">— N/m</strong></div><div>最大速度散度<strong id="div">— s⁻¹</strong><small id="div-limit"></small></div></div>
+<div class="metrics"><div>物理时间<strong id="time">0.0000 s</strong></div><div><span id="inlet-label">入口速度</span><strong id="inlet">0.000 m/s</strong></div><div><span id="drag-label">单位展长阻力</span><strong id="drag">— N/m</strong></div><div><span id="lift-label">单位展长升力 (+y)</span><strong id="lift">— N/m</strong></div><div>最大速度散度<strong id="div">— s⁻¹</strong><small id="div-limit"></small></div></div>
 <div class="balance">
 <span id="port-pressure-result" hidden>端面给定压差 <b id="port-dp"></b> · 对流与扩散稳定数 <b id="transport-number"></b></span><span>首末截面静压差 <b id="dp">— Pa</b></span><span>入口流量 <b id="qin">— m²/s</b></span><span>出口流量 <b id="qout">— m²/s</b></span>
 </div>
@@ -72,5 +72,5 @@
 </div></section>
 <section id="section-results" class="section-profile" hidden></section>
 <section class="chart"><h2>阻力历史 <small id="drag-unit">压力与黏性贡献 · N/m</small></h2><canvas id="history" aria-label="单位展长阻力随物理时间变化"></canvas></section>
-<footer><span id="case-summary">方柱边长 0.08 m · 密度 1 kg/m³ · 运动黏度 0.0008 m²/s</span><span id="iters">时间步 0.0025 s</span><a href="steady.html?example=splitter">求至稳态</a><a href="warm.html">初场加速对照</a><a href="compare.html">比较两个工况</a><a href="compare.html?example=splitter">比较分流风道</a><a href="compare.html?example=pressure-splitter">定压差流量比较</a><a href="particles.html">稀疏颗粒轨迹</a><a href="acoustics.html">轴向声压与频谱</a><a href="benchmark.html">运行基准测试</a></footer>
+<footer><span id="case-summary">方柱边长 0.08 m · 密度 1 kg/m³ · 运动黏度 0.0008 m²/s</span><span id="iters">时间步 0.0025 s</span><a href="steady.html?example=splitter">求至稳态</a><a href="warm.html">初场加速对照</a><a href="compare.html">比较两个工况</a><a href="compare.html?example=splitter">比较分流风道</a><a href="compare.html?example=pressure-splitter">定压差流量比较</a><a href="particles.html">稀疏颗粒轨迹</a><a href="acoustics.html">载荷频谱与辐射声</a><a href="benchmark.html">运行基准测试</a></footer>
 </main><script type="module" src="app.js"></script></body></html>

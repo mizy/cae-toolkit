@@ -3,7 +3,7 @@ import init,{Solver,ReplayCursor,solver_revision,stl_raster_json} from './pkg/li
 import * as wasm from './pkg/lightweight_cfd.js';
 import {fieldViews,dragChart} from './render.js';
 import {defaultCase,downloadFile,isDefaultBlock,readCaseForm,showCaseForm,showInletInputs,showGeometryInputs,showDomainSize,setVoxelDraft} from './case-form.js';
-import {RunHistory} from './run-history.js';
+import {FRAME_STRIDE,RunHistory} from './run-history.js';
 import {showSectionProfiles} from './sections.js';
 
 const el = id => document.getElementById(id);
@@ -91,8 +91,8 @@ async function tick(){
     el('archive-warning').hidden=!history.truncated;
     const volumeBody=history.config.geometry.type==='voxel_body';
     const forceScale=volumeBody?8*history.config.cell_size_m:1;
-    for(let i=0;i<count;i++)samples.push({time:(start+i+1)*history.config.time_step_s,force:frames[i*7]*forceScale});
-    const [force,minP,maxP,maxV,div,sweeps,inlet]=frames.subarray(frames.length-7);
+    for(let i=0;i<count;i++)samples.push({time:(start+i+1)*history.config.time_step_s,force:frames[i*FRAME_STRIDE]*forceScale});
+    const [force,minP,maxP,maxV,div,sweeps,inlet,lift]=frames.subarray(frames.length-FRAME_STRIDE);
     const reference=history.config.outlet_pressure_pa;
     vmax=Math.max(.01,maxV);pmax=Math.max(.001,Math.abs(minP-reference),Math.abs(maxP-reference));
     if(layer!==frameLayer)solver.select_slice(layer);
@@ -125,6 +125,7 @@ async function tick(){
     el('time').textContent=(history.steps*history.config.time_step_s).toFixed(4)+' s';
     el('inlet').textContent=(history.config.inlet==='pressure'?Number(inlet.toPrecision(5)):inlet.toFixed(3))+' m/s';
     el('drag').textContent=(force*forceScale).toFixed(4)+(volumeBody?' N':' N/m');el('div').textContent=div.toFixed(4)+' s⁻¹';
+    el('lift').textContent=(lift*forceScale).toFixed(4)+(volumeBody?' N':' N/m');
     el('dp').textContent=section[0].toFixed(4)+' Pa';
     const volumeFlow=volumeBody || history.config.inlet==='pressure', flowScale=volumeFlow?8*history.config.cell_size_m:1;
     el('qin').textContent=Number((section[1]*flowScale).toPrecision(5))+(volumeFlow?' m³/s':' m²/s');
@@ -155,7 +156,7 @@ function configureView(config,raster,rbfAllowed){
     el('transport-number').textContent='—';
   }
   const path=solver.pressure_path(true);
-  const names={'pressure-ports-coarse-inverse':'双压力端面粗层修正','pressure-invariant-channel':'压差驱动直通道','empty-channel-spectral':'空通道谱投影','volume-coarse-inverse':'三维粗层直接修正','quiescent-conduction':'自动 · 静止导热','learned-square-lift':'谱投影＋学习壁面修正','rbf-square-lift':'谱投影＋学习壁面修正','learned-coarse-iterative':'学习型粗层修正','numerical-iterative':'自动 · 数值迭代','raster-green-spectral':'随形壁面谱投影（数值）'};
+  const names={'pressure-ports-coarse-inverse':'双压力端面粗层修正','pressure-invariant-channel':'压差驱动直通道','empty-channel-spectral':'空通道谱投影','volume-coarse-inverse':'三维粗层直接修正','axial-section-flux-with-pcg-fallback':'轴向通量校正，必要时用 PCG','volume-coarse-inverse-with-pcg-fallback':'三维粗层修正，必要时用 PCG','quiescent-conduction':'自动 · 静止导热','learned-square-lift':'谱投影＋学习壁面修正','rbf-square-lift':'谱投影＋学习壁面修正','learned-coarse-iterative':'学习型粗层修正','numerical-iterative':'自动 · 数值迭代','raster-green-spectral':'随形壁面谱投影（数值）'};
   el('mode').options[0].textContent=names[path]||path;
   el('raster').hidden=false;
   el('raster').textContent='已应用网格 · 固体 '+raster.solid_cells+' 格，流体 '+raster.fluid_cells+' 格'+
@@ -165,6 +166,7 @@ function configureView(config,raster,rbfAllowed){
       (Number.isFinite(raster.volume_error_fraction)?' · 体积误差 '+(100*raster.volume_error_fraction).toFixed(1)+'%':'');
   }
   el('drag-label').textContent=voxel?'总阻力':'单位展长阻力';
+  el('lift-label').textContent=voxel?'总升力 (+y)':'单位展长升力 (+y)';
   el('drag-unit').textContent='压力与黏性贡献 · '+(voxel?'N':'N/m');
   el('slice-control').hidden=plane;
   setLayer(plane?4:layer);
@@ -233,7 +235,7 @@ async function start(raw, importedReplay=null){
     el('replay-revision').hidden=!recorded||recorded===solver_revision();
     el('replay-revision').textContent=recorded?'记录使用 '+recorded+'，当前版本 '+solver_revision():'';
     el('time').textContent='0.0000 s';el('heat-closure-note').textContent='';
-    for(const id of ['inlet','drag','div','dp','qin','qout','pmin','pmax','vmax','tmin','tmax','tout','heat-source','heat-cond','heat-adv','heat-storage','heat-error','heat-interface','solid-storage'])el(id).textContent='—';
+    for(const id of ['inlet','drag','lift','div','dp','qin','qout','pmin','pmax','vmax','tmin','tmax','tout','heat-source','heat-cond','heat-adv','heat-storage','heat-error','heat-interface','solid-storage'])el(id).textContent='—';
     el('iters').textContent='第 0 步';
     dragChart([]);
     if(replay?.plan.steps===0){

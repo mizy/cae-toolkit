@@ -21,8 +21,9 @@ async function createMac(config) {
           speed*=Math.min(1,next*config.time_step_s/.3)/Math.min(1,next/60);
         }
         const frames=await solver.frames(speed,4,true,n);
+        const stride=frames.length/n;
         step+=n;
-        for(let i=0;i<n;i++){sweeps+=frames[7*i+5];peakDiv=Math.max(peakDiv,frames[7*i+4]);}
+        for(let i=0;i<n;i++){sweeps+=frames[stride*i+5];peakDiv=Math.max(peakDiv,frames[stride*i+4]);}
         count-=n;
       }
     },

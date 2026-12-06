@@ -48,6 +48,8 @@ def read_field(path):
         arrays[a.GetName()] = vtk_to_numpy(a).reshape(shape)
     for name, info in meta["mac_faces"].items():
         arrays[name] = vtk_to_numpy(data.GetArray(name)).reshape(info["shape_zyx"])
+    if array := data.GetArray("inlet_open_fraction"):
+        arrays["inlet_open_fraction"] = vtk_to_numpy(array).reshape(nz, ny)
     return meta, arrays
 
 
@@ -81,8 +83,17 @@ def inspect(meta, arrays):
         for change in meta["run"]["changes"]:
             target = change.get("inlet_speed_m_s", target)
         inlet = target * min(1, meta["step"] / 60)
-        eta = (np.arange(ny) + 0.5) / ny
-        profile = 6 * eta * (1 - eta) if case["inlet"] == "parabolic" else np.ones(ny)
+        profile = np.ones(ny)
+        if case.get("axial_inlet_profile") is not None:
+            profile = np.asarray(case["axial_inlet_profile"]).reshape(nz, ny)
+        elif case["inlet"] == "parabolic":
+            if meta.get("cell_edges_m"):
+                y = np.asarray(meta["cell_edges_m"][1], dtype=float)
+                lo, hi = y[:-1] / y[-1], y[1:] / y[-1]
+                profile = 3 * (lo + hi) - 2 * (lo * lo + lo * hi + hi * hi)
+            else:
+                eta = (np.arange(ny) + 0.5) / ny
+                profile = 6 * eta * (1 - eta)
         np.testing.assert_allclose(
             u[:, :, 0],
             np.broadcast_to(inlet * profile, (nz, ny)),
@@ -90,14 +101,19 @@ def inspect(meta, arrays):
             atol=3 * np.finfo("f").eps * abs(inlet),
         )
     np.testing.assert_array_equal(v[:, [0, -1], :], 0)
-    np.testing.assert_array_equal(w[0], w[-1])
+    if case.get("wind_tunnel"):
+        np.testing.assert_array_equal(w[[0, -1]], 0)
+    else:
+        np.testing.assert_array_equal(w[0], w[-1])
+    # Direct forcing projects the fluid continued through the enclosed STL.
+    projected = np.ones_like(fluid) if case.get("immersed_wall") else fluid
     for low, high in [
         (u[:, :, :-1], u[:, :, 1:]),
         (v[:, :-1], v[:, 1:]),
         (w[:-1], w[1:]),
     ]:
-        np.testing.assert_array_equal(low[~fluid], 0)
-        np.testing.assert_array_equal(high[~fluid], 0)
+        np.testing.assert_array_equal(low[~projected], 0)
+        np.testing.assert_array_equal(high[~projected], 0)
     center = (
         np.stack(
             [u[:, :, 1:] + u[:, :, :-1], v[:, 1:] + v[:, :-1], w[1:] + w[:-1]], axis=-1
@@ -121,10 +137,25 @@ def inspect(meta, arrays):
         dy, dz = dy[None, :, None], dz[:, None, None]
     else:
         dx = dy = dz = h
+    fluid_volume = 1.0
+    if "fluid_volume_fraction" in arrays:
+        volume = arrays["fluid_volume_fraction"]
+        np.testing.assert_array_equal(volume > 0, fluid)
+        faces = arrays["positive_face_open_fraction"]
+        area_x = np.concatenate((arrays["inlet_open_fraction"][..., None], faces[..., 0]), axis=2)
+        area_y = np.pad(faces[..., 1], ((0, 0), (1, 0), (0, 0)))
+        area_z = np.concatenate((faces[-1:, ..., 2], faces[..., 2]), axis=0)
+        for velocity, fraction in ((u, area_x), (v, area_y), (w, area_z)):
+            np.testing.assert_array_equal(velocity[fraction == 0], 0)
+        u, v, w = u * area_x, v * area_y, w * area_z
+        fluid_volume = np.where(fluid, volume, 1.0)
     div = np.diff(u, axis=2) / dx + np.diff(v, axis=1) / dy + np.diff(w, axis=0) / dz
+    div = div / fluid_volume
     rounding = (
         8 * np.finfo("f").eps * max(np.max(abs(u)), np.max(abs(v)), np.max(abs(w))) / h
     )
+    if "fluid_volume_fraction" in arrays:
+        rounding /= fluid_volume.min()
     np.testing.assert_allclose(
         div, arrays["divergence_s_inv"], rtol=1e-6, atol=rounding
     )
@@ -133,9 +164,10 @@ def inspect(meta, arrays):
     np.testing.assert_allclose(
         peak, meta["max_abs_fluid_divergence_s_inv"], atol=rounding, rtol=1e-6
     )
+    assert np.max(abs(div[projected])) <= meta["divergence_tolerance_s_inv"] + rounding
     area = dy * dz
     boundary = ((u[:, :, -1:] - u[:, :, :1]) * area).sum()
-    closure = abs((div * fluid * area * dx).sum() - boundary)
+    closure = abs((div * fluid_volume * projected * area * dx).sum() - boundary)
     assert closure <= 1e-12 * max(1, (abs(u) * area).sum())
     pcm = bool(case.get("thermal", {}).get("melting"))
     assert ("temperature_k" in arrays) == bool(case.get("thermal"))

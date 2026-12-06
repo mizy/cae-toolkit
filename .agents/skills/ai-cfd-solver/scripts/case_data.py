@@ -91,6 +91,19 @@ def read_case(path):
     return case
 
 
+def near_wake(case, xyz):
+    """Select the slab from the body's trailing edge to two body lengths downstream."""
+    surfaces = case["boundary_xyz"][case["load_mask"]]
+    low, high = surfaces.amin(0), surfaces.amax(0)
+    span = (high - low).clamp_min(0.15)
+    return (
+        (xyz[:, 0] >= high[0])
+        & (xyz[:, 0] < high[0] + 2 * span[0])
+        & ((xyz[:, 1:] > low[1:] - 0.5 * span[1:])
+           & (xyz[:, 1:] < high[1:] + 0.5 * span[1:])).all(dim=1)
+    )
+
+
 def validate(c):
     n, v, w, t = (
         len(c[k]) for k in ("boundary_xyz", "volume_xyz", "wall_xyz", "times")

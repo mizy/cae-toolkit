@@ -69,7 +69,7 @@ def main():
     profiles = {}
     with tempfile.TemporaryDirectory() as tmp:
         config, output = Path(tmp) / "case.json", Path(tmp) / "field.vti"
-        for scheme in ["upwind", "muscl_minmod"]:
+        for scheme in ["upwind", "muscl_minmod", "muscl_mc"]:
             t["advection_scheme"] = scheme
             config.write_text(json.dumps(case))
             with output.open("wb") as fp:
@@ -105,6 +105,7 @@ def main():
         for q, label in [
             (profiles["upwind"], "First-order upwind"),
             (profiles["muscl_minmod"], "MUSCL–minmod"),
+            (profiles["muscl_mc"], "MUSCL–MC"),
             (fine, "Refined 1D reference (cell averaged)"),
         ]:
             ax.plot(x, t0 + delta * q, label=label, lw=2)

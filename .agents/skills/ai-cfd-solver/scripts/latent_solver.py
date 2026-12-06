@@ -1,5 +1,6 @@
 """Conditional latent dynamics for fixed-geometry, incompressible flows."""
 
+import math
 from dataclasses import dataclass, replace
 from itertools import product
 
@@ -13,6 +14,14 @@ from torch.nn import functional as F
 
 def mlp(inputs, width, outputs):
     return nn.Sequential(nn.Linear(inputs, width), nn.SiLU(), nn.Linear(width, outputs))
+
+
+def bound_latent(state, rms_limit):
+    """Keep recurrent state within the calibrated RMS range without changing its direction."""
+    if rms_limit is None:
+        return state
+    denominator = state.square().mean().clamp_min(rms_limit**2).sqrt()
+    return state * (rms_limit / denominator)
 
 
 def time_weights(times):
@@ -68,6 +77,7 @@ class LatentSolver(nn.Module):
         rank=4,
         invariant_readout=False,
         adaptive_geometry=False,
+        latent_rms_limit=None,
     ):
         super().__init__()
         if (
@@ -92,6 +102,10 @@ class LatentSolver(nn.Module):
         }
         if adaptive_geometry:
             self.config["adaptive_geometry"] = True
+        if latent_rms_limit is not None:
+            if not math.isfinite(latent_rms_limit) or latent_rms_limit <= 0:
+                raise ValueError("Latent RMS limit must be finite and positive")
+            self.config["latent_rms_limit"] = latent_rms_limit
         self.side = side
         axis = torch.linspace(0, 1, side)
         self.register_buffer("grid", torch.cartesian_prod(axis, axis, axis))
@@ -433,7 +447,8 @@ class CaseField:
             features = self.net.geometry_reader(features, self.geometry_code)
         for block in self.net.blocks:
             features = block(features, self.net.side)
-        return state + dt * self.net.rate(self.adapt(features))
+        updated = state + dt * self.net.rate(self.adapt(features))
+        return bound_latent(updated, self.net.config.get("latent_rms_limit"))
 
     def features_at(self, state, xyz, patch=None):
         indices, weights = self.net.stencil(xyz, self.bounds)

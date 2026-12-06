@@ -73,11 +73,17 @@ For full-catalogue static training on Apple Silicon, the coefficient trainer acc
 
 The C++ executable can train adaptive Cd/Cl from epoch one or continue a saved checkpoint. Training, validation and wheel-draw predictions use Metal on Apple Silicon or CUDA on Linux, one host compute thread and a configurable process CPU budget. See the [native training instructions](references/native-coefficient-training.md) for data conversion, startup and results.
 
-### Two-frame diffusion correction
+### Released volume prediction
 
-Use `scripts/diffusion_refiner.py` to fit a low-rank residual in the latent state of a frozen trajectory checkpoint. The denoiser sees two recent states, two base forecasts, the bound geometry and step controls. It returns two ordinary `FieldFrame` objects. Evaluation reports physical velocity and Cp errors, closed-loop versus readout-only predictions, and warmed inference timings. See the [obstacle experiment protocol](references/diffusion-refiner.md).
+The [architecture and data contract](references/field-feedback-architecture-review.md) describes the current model. The transient C checkpoint binds adaptive geometry and advances one spatial latent state per physical step. A conditional diffusion head decodes the selected state into u/U, v/U, w/U and Cp. The frozen coordinate readout supplies the head's physical estimate. The head samples a spatially coherent residual at the same physical time. Slices, time averages, probes, streamlines and tracers consume the resulting field. This checkpoint has volume labels only.
 
-### Query one frame in Python
+Use `scripts/build_voxel_corpus.py` to assemble geometry-partitioned transient data from lightweight CFD. Train the trajectory model with `ai_cfd.py train`; its velocity and inter-frame loss weights are `--volume-velocity-weight` and `--volume-time-weight`. Fit the physical decoder with `scripts/fit_field_diffusion.py` on frozen free-running training trajectories. Native `ai_cfd.py predict` uses the matching trained decoder for the release checkpoint, supports arbitrary wet coordinates and records the decoder weights hash and sampling seed in the NPZ. For training artifacts stored elsewhere, pass `--field-decoder WEIGHTS`.
+
+For a steady MAC case, `scripts/mac/diffusion_steady.py` learns a single geometry- and operating-condition-dependent latent correction. Decoding the corrected latent yields the same four physical volume channels. See the [steady correction protocol](references/diffusion-steady.md).
+
+Start `node scripts/trajectory_webgpu/serve_workbench.mjs` from the skill directory to open the [local 3D workbench](http://127.0.0.1:50620/). The [release manifest](scripts/trajectory_webgpu/current.json) pins the transient model and physical decoder weights and identifies the two steady and two unsteady cases. The [WebGPU guide](references/trajectory-webgpu.md) covers case export and local acceptance. The [release measurements](../../../outputs/ai-cfd-solver/field-decoder/README.md) compare the transient predictions with native CFD.
+
+### Query the base model during training and diagnosis
 
 With the skill's `scripts` directory on the Python path, coordinates, times, controls and outputs use the case reference scales.
 

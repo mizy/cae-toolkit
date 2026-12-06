@@ -18,12 +18,12 @@ async function measure(item,mode,plan){
   const cursor=mod.ReplayCursor.from_json(JSON.stringify(plan));
   const solver=await mod.Solver.from_case_json(JSON.stringify(plan.case));const device=solver.gpu_device();
   try{
-    let last;
+    let last,lastStride;
     for(let count=cursor.next_count();count;count=cursor.next_count()){
       solver.use_rbf(cursor.mode()==='rbf');
-      last=await solver.frames(cursor.speed(),4,cursor.mode()!=='baseline',count);
+      last=await solver.frames(cursor.speed(),4,cursor.mode()!=='baseline',count);lastStride=last.length/count;
     }
-    const flow=Array.from(solver.flow_metrics()),drag=last.at(-7);
+    const flow=Array.from(solver.flow_metrics()),drag=last.at(-lastStride);
     return {ms:performance.now()-t0,flow,drag,revision:mod.solver_revision()};
   }finally{cursor.free();solver.free();device.destroy();}
 }

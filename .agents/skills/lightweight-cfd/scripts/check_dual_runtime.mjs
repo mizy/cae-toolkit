@@ -275,10 +275,12 @@ try{
   assert.deepEqual(replay.batches,first.batches);
   assert.equal(chromium.metrics.length,schedule.steps);assert.equal(replay.steps,schedule.steps);
   const last=chromium.metrics.at(-1),section=chromium.sections.at(-1);
+  assert.equal(chromium.metric_columns[7],'lift_n_per_m');
   for(const sample of [first,replay]){
     for(const [value,target,tol] of [
       [last[0],sample.final.drag_n_per_m,0.0001],[last[1],sample.final.pressure_min_pa,0.01],
       [last[2],sample.final.pressure_max_pa,0.01],[last[3],sample.final.velocity_max_m_s,0.001],
+      [last[7],sample.final.lift_n_per_m,0.0001],
       [section[1],sample.final_flow.pressure_drop_pa,0.01],[section[2],sample.final_flow.inlet_flow_m2_s,0.0001],
       [section[3],sample.final_flow.outlet_flow_m2_s,0.0001]]){
       assert(Math.abs(value-target)<=tol,'cross-runtime mismatch: '+value+' vs '+target);

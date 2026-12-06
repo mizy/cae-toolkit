@@ -1,15 +1,41 @@
 // @entry Draw accepted CFD cells and animated passive tracers in the project model viewer.
 import { createModelViewer } from 'mz-3d-viewer';
+import { createNavCube } from 'mz-3d-viewer/nav-cube';
 import * as THREE from 'three/webgpu';
 
-export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.12]} = {}) {
+export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.12], navCube} = {}) {
   const viewer = await createModelViewer(canvas, { background: 0x12272e, edges: false });
   const stage = viewer.stage;
   stage.setGridVisible(false);
+  if (navCube) createNavCube(stage, navCube);
   const group = new THREE.Group();
   stage.scene.add(group);
   const layers = {};
-  let dimensions, sliceGridKey, gridLines, cellEdges=null;
+  let domain, extent;
+  const sourceUnit = {label:'Normalized CFD viewport', mmPerUnit:null};
+  function registerModel(root, name) {
+    return stage.addModel({format:'obj', sourceUnit, root, warnings:[]}, name);
+  }
+  let surface, surfacePositions, surfaceVisible = false;
+  function setSurface(positions) {
+    surfacePositions = positions;
+    if (domain) registerSurface();
+  }
+  function registerSurface() {
+    if (!surfacePositions) return;
+    if (surface) stage.removeModel(surface.id);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(surfacePositions, 3));
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color:0xb6cbd0, roughness:.72, side:THREE.DoubleSide}));
+    mesh.position.copy(group.position);
+    mesh.scale.copy(group.scale);
+    surface = registerModel(mesh, 'CFD surface');
+    stage.setActiveMaterial('original');
+    stage.setVisible(surface.id, surfaceVisible);
+    stage.setActive(domain.id);
+  }
+  let dimensions, sliceGridKey, gridLines, contourData, contourLines, cellEdges=null;
   function coord(axis,x){
     const edge=cellEdges?.[axis];
     if(!edge)return x;
@@ -17,6 +43,39 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
     return edge[i]+(x-i)*(edge[i+1]-edge[i]);
   }
   function vertex(buffer,k,p){for(let a=0;a<3;a++)buffer[k+a]=coord(a,p[a]);}
+  let wallPointData, wallPointLayers = [];
+  function drawWallPoints(data) {
+    if (wallPointData === data) return;
+    wallPointData = data;
+    for (const layer of wallPointLayers) {
+      group.remove(layer);
+      layer.dispose();
+      layer.geometry.dispose();
+      layer.material.dispose();
+    }
+    wallPointLayers = [];
+    if (!data) return;
+    const layers = [
+      {points:data.intersections, physical:false, color:0xffed63, radius:.00076, round:true},
+      {points:data.markers, physical:true, color:0xff62d5, radius:.00065, round:false},
+    ];
+    for (const {points, physical, color, radius, round} of layers) {
+      if (!points.length) continue;
+      const size = extent[0] * radius;
+      const geometry = round ? new THREE.SphereGeometry(size, 8, 6) : new THREE.OctahedronGeometry(size);
+      const material = new THREE.MeshBasicMaterial({color, depthTest:false, depthWrite:false,
+        transparent:true, toneMapped:false});
+      const mesh = new THREE.InstancedMesh(geometry, material, points.length);
+      const transform = new THREE.Matrix4();
+      for (const [index, point] of points.entries()) {
+        const [x, y, z] = physical ? point : point.map((value, axis) => coord(axis, value));
+        mesh.setMatrixAt(index, transform.makeTranslation(x, y, z));
+      }
+      mesh.renderOrder = 4;
+      group.add(mesh);
+      wallPointLayers.push(mesh);
+    }
+  }
   const tint = new THREE.Color();
   const rgb = new Map();
   function linearColor(css) {
@@ -31,16 +90,16 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
       old.mesh.geometry.dispose();
       old.mesh.material.dispose();
     }
-    const corners = [0,1,2,0,2,3];
-    const positions = new Float32Array(items.length * corners.length * 3);
+    const count = items.reduce((n, {pts}) => n + (pts.length - 2) * 9, 0);
+    const positions = new Float32Array(count);
     const colors = new Float32Array(positions.length);
     let offset = 0;
-    for (const item of items) {
-      const rgba = linearColor(item.fill);
-      for (const j of corners) {
-        vertex(positions,offset,item.pts[j]);
-        colors.set(rgba, offset);
-        offset += 3;
+    for (const {pts, fill} of items) {
+      const color = linearColor(fill);
+      for (let j=1; j+1<pts.length; j++) for (const point of [pts[0],pts[j],pts[j+1]]) {
+        vertex(positions,offset,point);
+        colors.set(color,offset);
+        offset+=3;
       }
     }
     const geometry = new THREE.BufferGeometry();
@@ -135,36 +194,47 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
     stage.restoreCameraView({...stage.captureCameraView(),projection:'perspective',controller:'orbit',
       target,position,rotation:camera.quaternion,up:camera.up,zoom:1,near:.005,far:12});
   }
-  function display({dim,edges,body,cut,sliceKey,visible,sliceOpacity=.91}) {
-    cellEdges=edges;
-    if (dimensions !== dim) {
-      if (!dimensions || dimensions.some((n,i)=>n!==dim[i])) {
-        const world=dim.map((v,a)=>coord(a,v));
-        group.scale.setScalar(1 / world[0]);
-        group.position.fromArray(world.map(v=>-.5*v/world[0]));
-        const box = new THREE.BoxGeometry(...world);
-        const edges = new THREE.EdgesGeometry(box); box.dispose();
-        if(layers.box){
-          group.remove(layers.box);layers.box.geometry.dispose();layers.box.material.dispose();
-        }
-        const wire = new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:0x54747b}));
-        wire.position.fromArray(world.map(v=>v*.5));group.add(wire);layers.box=wire;
-        dimensions = dim;
-        reset();
-      } else dimensions = dim;
-    }
+  function setDomain(dim, edges) {
+    cellEdges = edges;
+    const nextExtent = dim.map((size, axis) => coord(axis, size));
+    const changed = !extent || extent.some((size, axis) =>
+      size !== nextExtent[axis] || dimensions[axis] !== dim[axis]);
+    dimensions = dim;
+    if (!changed) return;
+    extent = nextExtent;
+    const length = extent[0];
+    group.scale.setScalar(1 / length);
+    group.position.fromArray(extent.map(size => -.5 * size / length));
+
+    // The rendered domain outline also supplies Stage's framing and near/far bounds.
+    const box = new THREE.BoxGeometry(...extent.map(size => size / length));
+    const outline = new THREE.EdgesGeometry(box);
+    box.dispose();
+    if (domain) stage.removeModel(domain.id);
+    domain = registerModel(new THREE.LineSegments(outline, new THREE.LineBasicMaterial({color:0x54747b})), 'CFD domain');
+    registerSurface();
+    reset();
+  }
+  function display({dim,edges,body,cut,sliceKey,sliceContour,wallPoints,visible,sliceOpacity=.91}) {
+    setDomain(dim, edges);
     layer('body',body);
     layer('slice',cut);
     layers.slice.mesh.material.opacity=sliceOpacity;
     for(const key of ['slice','body'])layers[key].mesh.visible=visible[key] && layers[key].items.length>0;
+    surfaceVisible = !!visible.surface;
+    if (surface && surface.root.visible !== surfaceVisible) stage.setVisible(surface.id, surfaceVisible);
     const showGrid=visible.mesh && visible.slice;
     if(showGrid && sliceGridKey!==sliceKey){
       if(gridLines){group.remove(gridLines);gridLines.geometry.dispose();gridLines.material.dispose();}
-      const vertices=new Float32Array(cut.length*24);
+      const count=cut.reduce((n,{pts,gridSides})=>n+(gridSides?gridSides.filter(Boolean).length:pts.length),0);
+      const vertices=new Float32Array(count*6);
       let offset=0;
-      for(const {pts} of cut){
-        for(const corner of [0,1,1,2,2,3,3,0]){
-          vertex(vertices,offset,pts[corner]);offset+=3;
+      for(const {pts,gridSides} of cut){
+        for(let corner=0;corner<pts.length;corner++){
+          if(gridSides&&!gridSides[corner])continue;
+          vertex(vertices,offset,pts[corner]);
+          vertex(vertices,offset+3,pts[(corner+1)%pts.length]);
+          offset+=6;
         }
       }
       const edges=new THREE.BufferGeometry();
@@ -173,7 +243,45 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
       gridLines.renderOrder=2;group.add(gridLines);sliceGridKey=sliceKey;
     }
     if(gridLines)gridLines.visible=showGrid;
+    if(sliceContour!==contourData){
+      if(contourLines){
+        group.remove(contourLines);contourLines.geometry.dispose();contourLines.material.dispose();contourLines=null;
+      }
+      if(sliceContour?.length){
+        const vertices=new Float32Array(sliceContour.length*6);
+        for(let i=0;i<sliceContour.length;i++){
+          vertex(vertices,6*i,sliceContour[i][0]);
+          vertex(vertices,6*i+3,sliceContour[i][1]);
+        }
+        const geometry=new THREE.BufferGeometry();
+        geometry.setAttribute('position',new THREE.BufferAttribute(vertices,3));
+        contourLines=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x263e46,transparent:true,opacity:.9,depthWrite:false}));
+        contourLines.renderOrder=3;group.add(contourLines);
+      }
+      contourData=sliceContour;
+    }
+    if(contourLines)contourLines.visible=visible.slice;
+    drawWallPoints(wallPoints);
     stage.invalidate();
   }
-  return {display,streamlines,updateParticles,reset};
+  function focusSide(point, viewHeight) {
+    if (!extent) return;
+    const target = new THREE.Vector3(...point).multiplyScalar(group.scale.x).add(group.position);
+    stage.setProjection('perspective');
+    const camera = stage.camera.clone();
+    const distance = viewHeight / (2 * extent[0] * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    camera.position.copy(target).z += distance;
+    camera.up.set(0,1,0);
+    camera.lookAt(target);
+    stage.restoreCameraView({...stage.captureCameraView(),target,position:camera.position,
+      rotation:camera.quaternion,up:camera.up,zoom:1});
+  }
+  return {
+    display,streamlines,updateParticles,reset,setSurface,focusSide,
+    fit: () => stage.fitToActive(true),
+    getProjection: () => stage.projectionKind,
+    setProjection: projection => stage.setProjection(projection),
+    setViewDirection: direction => stage.setViewDirection(direction),
+    setStandardView: view => stage.setStandardView(view),
+  };
 }

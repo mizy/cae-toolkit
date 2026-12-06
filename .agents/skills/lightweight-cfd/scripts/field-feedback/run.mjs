@@ -15,6 +15,8 @@ const dir=resolve(data),here=dirname(fileURLToPath(import.meta.url)),scripts=dir
 const pkg=resolve(process.env.MAC_PACKAGES||join(dir,'../../lightweight-cfd/duct-warm'));
 const ramp=process.env.RAMP==='1';
 const ort=resolve(process.env.ORT_DIST||join(dir,'runtime/node_modules/onnxruntime-web/dist'));
+const ortBackend=process.env.ORT_BACKEND||'wasm';
+if(!['wasm','webgpu'].includes(ortBackend))throw Error('ORT_BACKEND must be wasm or webgpu');
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const solverNames=mode==='collect'?['parent']:mode==='solve'?[process.env.PREDICTOR||'trained']:['parent','trained'];
 const methods=mode==='benchmark'?['cold',...solverNames]:solverNames;
@@ -25,7 +27,14 @@ allow('field-feedback',here,['page.mjs']);
 allow('duct-warm',join(scripts,'duct-warm'),['trial.mjs','geometry.mjs','seeds.mjs']);
 allow('duct-webgpu',join(scripts,'duct-webgpu'),['study.mjs','case.mjs','lbm.mjs']);
 allow('mac',resolve(scripts,'../../ai-cfd-solver/scripts/mac'),['geometry.mjs','browser.mjs']);
-allow('ort',ort,['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']);
+allow('ort',ort,[
+  'ort.wasm.min.mjs',
+  'ort.webgpu.min.mjs',
+  'ort-wasm-simd-threaded.mjs',
+  'ort-wasm-simd-threaded.wasm',
+  'ort-wasm-simd-threaded.jsep.mjs',
+  'ort-wasm-simd-threaded.jsep.wasm',
+]);
 allow('pkg',process.env.WASM_PACKAGE||join(pkg,ramp?'full':'full-steady'),['lightweight_cfd.js','lightweight_cfd_bg.wasm']);
 for(const name of solverNames)allow('models/'+name,(mode==='solve'?(process.env.MODEL_DIR||resolve(scripts,'../../ai-cfd-solver/assets/mac-steady-v1')):join(dir,name)),['model.json','encoder.onnx','decoder.onnx']);
 const server=createServer(async(req,res)=>{
@@ -88,11 +97,40 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   page.on('requestfailed',r=>errors.push(r.url()+' '+r.failure()?.errorText));
   await page.goto('http://127.0.0.1:'+server.address().port);
-  const info=await page.evaluate(async names=>{
-    const a=await navigator.gpu.requestAdapter();
-    if(!a||a.info.isFallbackAdapter)throw Error('Hardware WebGPU unavailable');
-    return {adapter:[a.info.vendor,a.info.architecture],...await(await import('/field-feedback/page.mjs')).init(names)};
-  },solverNames);
+  const info=await page.evaluate(async options=>{
+    const adapter=await navigator.gpu.requestAdapter();
+    if(!adapter||adapter.info.isFallbackAdapter)throw Error('Hardware WebGPU unavailable');
+    let inferenceAdapter=adapter;
+    const trace={request_device:0,queue_submit:0,buffers_created:0,compute_pipelines_created:0};
+    if(options.backend==='webgpu') {
+      inferenceAdapter=new Proxy(adapter,{get(target,property){
+        const value=Reflect.get(target,property,target);
+        if(property==='requestDevice')return async(...args)=>{
+          trace.request_device++;
+          const device=await value.apply(target,args);
+          const submit=device.queue.submit.bind(device.queue);
+          device.queue.submit=commands=>{trace.queue_submit++;return submit(commands);};
+          const createBuffer=device.createBuffer.bind(device);
+          device.createBuffer=descriptor=>{trace.buffers_created++;return createBuffer(descriptor);};
+          const createPipeline=device.createComputePipelineAsync?.bind(device);
+          if(createPipeline)device.createComputePipelineAsync=async(...pipeline)=>{
+            trace.compute_pipelines_created++;
+            return createPipeline(...pipeline);
+          };
+          return device;
+        };
+        return typeof value==='function'?value.bind(target):value;
+      }});
+    }
+    const started=performance.now();
+    const page=await import('/field-feedback/page.mjs');
+    const initialized=await page.init(options.names,{backend:options.backend,adapter:inferenceAdapter});
+    return {
+      adapter:[adapter.info.vendor,adapter.info.architecture],
+      webgpuTrace:{...trace,init_ms:performance.now()-started},
+      ...initialized,
+    };
+  },{names:solverNames,backend:ortBackend});
   let cases;
   if(custom){
     const c=JSON.parse(await readFile(custom,'utf8'));c.grid_cells??=[96,40,8];
@@ -100,7 +138,7 @@ try{
   }else cases=JSON.parse(await readFile(join(dir,'cases.json'),'utf8')).filter(c=>
     mode==='collect'?['train','validation'].includes(c.split):c.split==='test');
   const refs=mode==='benchmark'?JSON.parse(await readFile(join(dir,'fine.json'),'utf8')):{};
-  const report={...info,ramp,chrome:browser.version(),trials:[],errors};
+  const report={...info,ramp,ortBackend,chrome:browser.version(),trials:[],errors};
   const reportFile=process.env.REPORT||join(dir,mode+'.json'),rounds=mode==='benchmark'?Number(process.env.ROUNDS||5):0;
   for(let round=0;round<=rounds;round++)for(let i=0;i<cases.length;i++){
     const row=cases[(i+round)%cases.length],cfg=row.config||JSON.parse(await readFile(join(dir,row.name+'.json'),'utf8'));

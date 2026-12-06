@@ -35,6 +35,7 @@ pub enum ThermalAdvection {
     #[default]
     Upwind,
     MusclMinmod,
+    MusclMc,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

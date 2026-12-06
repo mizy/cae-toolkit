@@ -144,6 +144,77 @@ fn invalid_voxel_topology_is_rejected() {
     assert!(case.validate().unwrap_err().contains("isolated fluid"));
 }
 
+#[test]
+fn rectilinear_ground_contact_preserves_clearance_and_mesh_provenance() {
+    use lightweight_cfd::{MeshSource, Wall};
+
+    let dx = FlowCase::default().cell_size_m;
+    let edges: [Vec<f32>; 3] =
+        [NX, NY, NZ].map(|n| (0..=n).map(|i| dx * (2 * i + i.min(8)) as f32).collect());
+    let [x, y, z] = [NX / 2, 0, NZ / 2];
+    let start = x + NX * (y + NY * z);
+    let bounds = [[x, y, z], [x + 2, y + 2, z + 1]]
+        .map(|row| std::array::from_fn(|axis| f64::from(edges[axis][row[axis] as usize])));
+    assert!(bounds[0][0] > f64::from(dx) * f64::from(NX));
+    let mut case = FlowCase {
+        geometry: Geometry::VoxelBody {
+            solid_runs: vec![[start, 2], [start + NX, 2]],
+        },
+        cell_edges_m: Some(edges),
+        source_mesh: Some(MeshSource {
+            source_fnv1a64: "fnv1a64-1111111111111111".into(),
+            raster_fnv1a64: None,
+            original_bounds_m: None,
+            translation_m: [0.; 3],
+            triangle_count: 12,
+            bounds_m: bounds,
+            mesh_volume_m3: (0..3)
+                .map(|axis| bounds[1][axis] - bounds[0][axis])
+                .product(),
+            cell_size_m: dx,
+            scale_to_m: 1.,
+        }),
+        span: Span::Full,
+        wall: Wall::Ground,
+        ..Default::default()
+    };
+    let parsed = FlowCase::parse(&serde_json::to_string(&case).unwrap()).unwrap();
+    assert_eq!(parsed.raster_info().solid_cells, 4);
+    for axis in 0..3 {
+        let mut outside = case.clone();
+        outside.source_mesh.as_mut().unwrap().bounds_m[1][axis] =
+            f64::from(case.domain_size_m()[axis]) + f64::from(dx);
+        assert!(outside.validate().unwrap_err().contains("source_mesh"));
+    }
+    case.source_mesh = None;
+    for wall in [Wall::Slip, Wall::NoSlip] {
+        case.wall = wall;
+        assert!(case.validate().unwrap_err().contains("clearance"));
+    }
+    let edges = case.cell_edges_m.take();
+    assert!(case.validate().unwrap_err().contains("clearance"));
+    case.cell_edges_m = edges;
+    case.wall = Wall::Ground;
+    for i in [0, NX - 1, NX * (NY - 1) + x] {
+        case.geometry = Geometry::VoxelBody {
+            solid_runs: vec![[i, 1]],
+        };
+        assert!(case.validate().unwrap_err().contains("clearance"));
+    }
+    let mut floor_shell = [
+        start - 1,
+        start + 1,
+        start + NX,
+        start - NX * NY,
+        start + NX * NY,
+    ];
+    floor_shell.sort_unstable();
+    case.geometry = Geometry::VoxelBody {
+        solid_runs: floor_shell.into_iter().map(|i| [i, 1]).collect(),
+    };
+    assert!(case.validate().unwrap_err().contains("isolated fluid"));
+}
+
 // The stored reference and the parabolic-inlet fixture use the 10 mm lattice.
 #[cfg(not(feature = "refined-volume"))]
 #[test]
@@ -184,10 +255,10 @@ fn oblique_and_tandem_bodies_match_same_grid_fp64_drag_and_pressure_loss() {
             let mut force = 0.;
             for _ in 0..30 {
                 let frames = solver.advance_batch(speed, 4, true, 8).await.unwrap();
-                let last = &frames[frames.len() - 7..];
+                let last = &frames[frames.len() - lightweight_cfd::FRAME_FLOATS..];
                 force = last[0] * NZ as f32 * case.cell_size_m;
                 assert!(frames
-                    .chunks_exact(7)
+                    .chunks_exact(lightweight_cfd::FRAME_FLOATS)
                     .all(|f| f[4] <= solver.divergence_tolerance_per_s()));
             }
             assert!((force - reference_force).abs() < 0.00001);

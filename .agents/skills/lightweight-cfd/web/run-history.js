@@ -1,19 +1,19 @@
 import {columnsFor,thermalSummary} from './thermal.js';
 import {openHistoryStore} from './history-store.js';
 
-const metricColumns = ['drag_n_per_m','pressure_min_pa','pressure_max_pa','speed_max_m_s','divergence_max_s_inv','fine_sweeps','inlet_speed_m_s'];
+const metricColumns = ['drag_n_per_m','pressure_min_pa','pressure_max_pa','speed_max_m_s','divergence_max_s_inv','fine_sweeps','inlet_speed_m_s','lift_n_per_m'];
 const sectionColumns = ['step','section_static_pressure_drop_pa','inlet_volume_flow_m2_s','outlet_volume_flow_m2_s'];
-const stride = metricColumns.length;
+export const FRAME_STRIDE = metricColumns.length;
 const rowsPerChunk = 1024;
 const retainedChunks = 2;
 const batchLimit = 32;
 
 // A chunk owns complete solver batches, including their final sectional measurement.
 function newChunk(first) {
-  return {first, count:0, metrics:new Float32Array((rowsPerChunk+batchLimit-1)*stride), sections:[]};
+  return {first, count:0, metrics:new Float32Array((rowsPerChunk+batchLimit-1)*FRAME_STRIDE), sections:[]};
 }
 function serialize(chunk) {
-  const rows = Array.from({length:chunk.count}, (_,i) => Array.from(chunk.metrics.subarray(i*stride,(i+1)*stride)));
+  const rows = Array.from({length:chunk.count}, (_,i) => Array.from(chunk.metrics.subarray(i*FRAME_STRIDE,(i+1)*FRAME_STRIDE)));
   return [JSON.stringify(rows).slice(1,-1), JSON.stringify(chunk.sections).slice(1,-1)];
 }
 function addRange(ranges, first, last) {
@@ -58,7 +58,7 @@ export class RunHistory {
   // Awaiting append at rollover bounds outstanding storage writes to one chunk.
   async append(frames, speed, pressure, path, section, thermal=[],momentumNumber=null) {
     if (this.disposed) throw new Error('工况历史已关闭');
-    const count = frames.length / stride;
+    const count = frames.length / FRAME_STRIDE;
     if (!Number.isInteger(count) || count < 1 || count > batchLimit || section.length !== 3 || thermal.length !== (this.config.thermal?columnsFor(this.config).length:0))
       throw new Error('算例返回的时间步数据不完整');
     const speedChanged = Math.fround(this.speed) !== Math.fround(speed);
@@ -73,7 +73,7 @@ export class RunHistory {
     if (this.pressurePaths.at(-1)?.path !== path) this.pressurePaths.push({step:this.steps+1,path});
     recordBatch(this.batches,count);
     const chunk = this.current;
-    chunk.metrics.set(frames, chunk.count*stride);
+    chunk.metrics.set(frames, chunk.count*FRAME_STRIDE);
     chunk.count += count;
     this.steps += count;
     this.momentumNumber=momentumNumber;

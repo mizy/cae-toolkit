@@ -2,7 +2,7 @@ import init,{SteadyRun,Solver,parse_replay_json} from './pkg/lightweight_cfd.js'
 import {defaultCase,downloadJson} from './case-form.js';
 
 const el=id=>document.getElementById(id);
-const names={face_velocity:'面速度',fluid_pressure:'流体压力',thermal_state_over_cp:'热状态',body_drag:'总阻力',
+const names={face_velocity:'面速度',fluid_pressure:'流体压力',thermal_state_over_cp:'热状态',body_drag:'总阻力',body_lift:'总升力 (+y)',
   section_pressure_drop:'截面压差',inlet_flow:'入口净流量',outlet_flow:'出口净流量',max_speed:'最高速度',velocity_envelope:'全场面速度',thermal_envelope:'全场热状态',
   thermal_state_max:'最高热状态',thermal_state_min:'最低热状态'};
 const states={flat:'变化低于读数分辨率',nonmonotonic:'未见持续同向变化',decaying:'同向衰减',persistent_drift:'同向漂移未衰减',envelope_only:'五窗累计',envelope_decay:'五窗累计及衰减'};
@@ -76,7 +76,7 @@ for(const id of ['file','file-b']){
         config=run.case;if(first)setPolicy(raw.steady?.policy);
       }else config=JSON.parse(Solver.validate_case_json(JSON.stringify(raw)));
       if(first)imported=config;else importedB=config;
-      el('status').textContent='已载入 '+file.name+(config.initial_flow?' · 使用已保存速度初场':' · 从静止开始');
+      el('status').textContent='已载入 '+file.name+(config.wake_pulse?' · 从指定尾迹扰动开始':config.initial_flow?' · 使用已保存速度初场':' · 从静止开始');
     }catch(e){if(el(id).files[0]===file)el('status').textContent='读取失败 · '+(e.message||e);}
     finally{if(el(id).files[0]===file){loading.delete(id);lock();}}
   };

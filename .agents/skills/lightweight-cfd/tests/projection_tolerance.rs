@@ -68,11 +68,13 @@ fn tight_residual_projection_advances_through_the_ramp_and_preserves_whole_body_
         for _ in 0..8 {
             last = solver.advance_batch(1., 4, true, 8).await.unwrap();
             assert!(last
-                .chunks_exact(7)
+                .chunks_exact(lightweight_cfd::FRAME_FLOATS)
                 .all(|f| f[4] <= case.divergence_tolerance_per_s()));
         }
         // The independent FP64 run gives 0.00839221 N and 0.28930708 Pa at step 64.
-        assert!((last[last.len() - 7] * 0.08 - 0.00839221).abs() < 0.00001);
+        assert!(
+            (last[last.len() - lightweight_cfd::FRAME_FLOATS] * 0.08 - 0.00839221).abs() < 0.00001
+        );
         assert!((solver.flow_metrics()[0] - 0.289_307_1).abs() < 0.003);
     })
 }

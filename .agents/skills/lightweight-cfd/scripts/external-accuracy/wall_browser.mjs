@@ -67,7 +67,7 @@ try {
         const device = solver.gpu_device();
         const setupMs = performance.now()-start;
         const windows = [];
-        let step=0, peakDiv=0, frame;
+        let step=0, peakDiv=0, lastDrag=0;
         try {
           for (let w=0;w<2;w++) {
             const sum = new Float64Array(nx*ny*nz*4);
@@ -76,11 +76,13 @@ try {
               const target = Math.round((24+w*3+sample*.5)/dt);
               while (step<target) {
                 const count=Math.min(32,target-step);
-                frame = await solver.frames(cfg.inlet_speed_m_s,Math.floor(nz/2),cfg.pressure!=='baseline',count);
-                for (let i=4;i<frame.length;i+=7) peakDiv=Math.max(peakDiv,frame[i]);
+                const frame = await solver.frames(cfg.inlet_speed_m_s,Math.floor(nz/2),cfg.pressure!=='baseline',count);
+                const stride=frame.length/count;
+                lastDrag=frame.at(-stride);
+                for (let i=4;i<frame.length;i+=stride) peakDiv=Math.max(peakDiv,frame[i]);
                 step += count;
               }
-              drag += frame.at(-7)*nz*h;
+              drag += lastDrag*nz*h;
               const field = await solver.volume_frame();
               for (let i=0;i<sum.length;i++) sum[i]+=field[i]/6;
             }

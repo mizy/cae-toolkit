@@ -6,6 +6,8 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
   const el = id => document.getElementById(id);
   const canvas = el('scene');
   const useViewer = !el('embedded-snapshot') && !new URLSearchParams(location.search).has('classic');
+  const query=new URLSearchParams(location.search);
+  const surfaceCase=useViewer && ['ahmed','ahmed-les','wind-tunnel'].includes(query.get('case') || (query.has('grid')?'tapered':'ahmed'));
   const ctx = useViewer ? null : canvas.getContext('2d');
   let scene;
   const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
@@ -21,9 +23,14 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
   let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastPaint=0, animation=0,sweepStarted=0,sweepStart=0;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el('sweep').checked=!reducedMotion;
+  // The sweeping cut plane conveys measurement data, not decoration, so default
+  // it on even under reduced-motion; only particle playback and the native
+  // replay autostart below honour that preference.
+  el('sweep').checked=true;
   function restartSweep(){sweepStarted=0;sweepStart=0;}
   let geometry=[], cut=[], colors=[], range=[0,1], queued=false;
+  let registeredSurface, stlSliceEdges, stlSliceMask, stlSlices, cutPlan, hasReconstructedSlice;
+  let sliceStencils = new WeakMap();
   const decode = text => Uint8Array.from(atob(text.trim()), c=>c.charCodeAt(0));
   function readVti(text) {
     const xml = new DOMParser().parseFromString(text,'application/xml');
@@ -116,9 +123,41 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
   }
   function buildCut(){
     const t=view.axis, index=view.indices[t], j=(t+1)%3,k=(t+2)%3, out=[];
+    const c=field.meta.run.case, edges=field.meta.cell_edges_m;
+    const clipToStl=registeredSurface && edges && c.immersed_wall &&
+      c.source_mesh?.source_fnv1a64===registeredSurface.hash && el('body-representation').value==='surface';
+    if(clipToStl && (stlSliceEdges!==edges || stlSliceMask!==field.mask)){
+      stlSliceEdges=edges;
+      stlSliceMask=field.mask;
+      stlSlices=registeredSurface.createStlSlices(registeredSurface.positions,edges,c.immersed_wall.markers);
+      sliceStencils=new WeakMap();
+    }
+    cutPlan=clipToStl?stlSlices(t,index):null;
+    let stencils;
+    if(cutPlan){
+      stencils=sliceStencils.get(cutPlan);
+      if(!stencils){stencils=new Map();sliceStencils.set(cutPlan,stencils);}
+    }
+    hasReconstructedSlice=false;
     for(let b=0;b<field.dim[k];b++)for(let a=0;a<field.dim[j];a++){
       const p=[0,0,0];p[t]=index;p[j]=a;p[k]=b;const i=id(...p);
-      if(!field.mask[i])out.push({pts:quadAt(t,index+.5,a,b),fill:color(scalar(i)),kind:'cut'});
+      const parts=cutPlan?.cells.get(b*field.dim[j]+a), unsampled=!!field.mask[i];
+      if(parts===null || parts?.length===0 || (!cutPlan && unsampled))continue;
+      const rectangle=parts?null:quadAt(t,index+.5,a,b);
+      let value;
+      if(unsampled){
+        let stencil=stencils.get(i);
+        if(!stencil){
+          stencil=registeredSurface.exteriorSamplingWeights(parts??[{pts:rectangle}],p,t,edges,field.mask);
+          stencils.set(i,stencil);
+        }
+        if(!stencil.length)continue;
+        value=stencil.reduce((sum,[cell,weight])=>sum+weight*scalar(cell),0);
+        hasReconstructedSlice=true;
+      }else value=scalar(i);
+      const fill=color(value);
+      if(parts)for(const part of parts)out.push({...part,fill,kind:'cut'});
+      else out.push({pts:rectangle,fill,kind:'cut'});
     }
     el('position').max=field.dim[t]-1;el('position').value=index;
     el('plane-position').textContent='XYZ'[t]+' '+physicalCoordinate(field,t,index+.5).toFixed(field.meta.spacing_m[t]<.009?4:3)+' m';
@@ -144,7 +183,8 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
     const widths=m.cell_edges_m?.flatMap(e=>e.slice(1).map((x,i)=>(x-e[i])*1000));
     el('grid').textContent=field.dim.join(' × ')+(widths?' · 局部格宽 '+Math.min(...widths).toFixed(1)+'–'+Math.max(...widths).toFixed(0)+' mm':'   /   Δx '+(m.spacing_m[0]*1000).toFixed(0)+' mm');
     el('step').textContent='步 '+m.step.toLocaleString()+' · '+m.time_s.toFixed(3)+' s';
-    el('source').textContent='来源为 Rust/wgpu 轻量 CFD，求解器版本 '+m.solver_revision+'。入口沿 +X，Y 为通道高度，Z 为周期展向。流体密度 '+m.run.case.density_kg_m3+' kg/m³，运动黏度 '+m.run.case.kinematic_viscosity_m2_s.toPrecision(2)+' m²/s，物理时间步 '+Number((m.run.case.time_step_s*1000).toPrecision(4))+' ms。';
+    const spanBoundary=m.run.case.wind_tunnel?'Z 两侧为不可穿透壁面。':'Z 为周期展向。';
+    el('source').textContent='Rust/wgpu 求解器版本 '+m.solver_revision+'。入口沿 +X，Y 为通道高度，'+spanBoundary+'流体密度 '+m.run.case.density_kg_m3+' kg/m³，运动黏度 '+m.run.case.kinematic_viscosity_m2_s.toPrecision(2)+' m²/s，物理时间步 '+Number((m.run.case.time_step_s*1000).toPrecision(4))+' ms。';
     drawSoon();scheduleMotion();
   }
   function scheduleMotion(){
@@ -186,9 +226,17 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
     if(useViewer){
       if(!scene)return;
       const linePalette=view.quantity;
-      scene.display({dim:field.dim,edges:field.meta.cell_edges_m,body:geometry,cut,sliceKey:view.axis+'/'+view.indices[view.axis],visible:{
+      const sliceVisible=el('slice').checked;
+      const showWallPoints=sliceVisible&&el('wall-points').checked&&!!cutPlan;
+      el('slice-sampling-note').hidden=!sliceVisible||!hasReconstructedSlice;
+      el('slice-intersection-key').hidden=!showWallPoints||!cutPlan.intersections.length;
+      el('slice-wall-key').hidden=!showWallPoints||!cutPlan.markers.length;
+      const sliceKey=view.axis+'/'+view.indices[view.axis]+(cutPlan?'/stl':'/voxel');
+      scene.display({dim:field.dim,edges:field.meta.cell_edges_m,body:geometry,cut,sliceKey,
+        sliceContour:cutPlan?.contour,wallPoints:showWallPoints?cutPlan:null,visible:{
         mesh:el('cell-edges').checked,
-        body:el('body').checked,slice:el('slice').checked}});
+        body:el('body').checked&&(!surfaceCase||el('body-representation').value==='voxel'),
+        surface:el('body').checked&&surfaceCase&&el('body-representation').value==='surface',slice:el('slice').checked}});
       scene.streamlines(showLines?lines:null,particleColor,linePalette);
       scene.updateParticles(cloud,particleColor,el('particles').checked);
       canvas.dataset.step=String(field.meta.step);
@@ -279,9 +327,23 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
   el('particles').onchange=()=>{drawSoon();scheduleMotion();};
   el('sweep').onchange=()=>{restartSweep();scheduleMotion();};
   el('slice').onchange=()=>{drawSoon();scheduleMotion();};
-  for(const name of ['lines','body','cell-edges'])el(name).onchange=drawSoon;
+  for(const name of ['lines','body','cell-edges','wall-points'])el(name).onchange=drawSoon;
+  el('body-representation').onchange=()=>{if(field){cut=buildCut();drawSoon();}};
   const resetCamera=()=>{if(scene){scene.reset();return;}view.yaw=-.47;view.elevation=.74;view.zoom=1;drawSoon();};
   el('home').onclick=resetCamera;
+  el('view-wall').onclick=()=>{
+    const caseInput=field?.meta.run.case;
+    if(!caseInput?.immersed_wall)return;
+    view.indices[2]=Math.floor(field.dim[2]/2);
+    selectView(2,view.quantity);
+    el('sweep').checked=false;
+    el('slice').checked=el('cell-edges').checked=el('wall-points').checked=true;
+    el('body-representation').value='surface';
+    const upper=caseInput.source_mesh.bounds_m[1];
+    const z=physicalCoordinate(field,2,view.indices[2]+.5);
+    scene.focusSide([upper[0]-.15,upper[1]-.055,z],.46);
+    cut=buildCut();drawSoon();scheduleMotion();
+  };
   if (!useViewer) {
   const touches=new Map();
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY]);};
@@ -378,11 +440,42 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
   }
   if(useViewer){
     document.body.classList.add('project');
-    Promise.all([import('./vendor/mz-3d-viewer/scene.js'),import('./volume-workbench.js')])
-      .then(async ([viewer,page])=>{
-        scene=await viewer.createVolumeScene(canvas);
+    Promise.all([
+      import('./vendor/mz-3d-viewer/scene.js?viewer=529afd2-wall2'),
+      import('./volume-workbench.js'),
+      import('./volume-viewport-controls.js?layout=2&wall=1')
+    ])
+      .then(async ([viewer,page,controls])=>{
+        scene=await viewer.createVolumeScene(canvas,{navCube:el('navCube')});
+        controls.mountViewportControls(scene,canvas);
         canvas.dataset.renderer='mz-3d-viewer';
-        await page.mountWorkbench({readVti,summarize,reframe,selectView});
+        let surfaceHash;
+        if(surfaceCase){
+          const [wallGeometry,response]=await Promise.all([
+            import('./volume-stl-slice.js?wall=1'),fetch('./samples/ahmed-standard-25.stl',{cache:'no-store'})
+          ]);
+          if(!response.ok)throw Error('无法读取 Ahmed 原始三角面');
+          const bytes=await response.arrayBuffer(), data=new DataView(bytes);
+          let hash=14695981039346656037n;
+          for(const byte of new Uint8Array(bytes))hash=BigInt.asUintN(64,(hash^BigInt(byte))*1099511628211n);
+          surfaceHash='fnv1a64-'+hash.toString(16).padStart(16,'0');
+          if(bytes.byteLength<84)throw Error('Ahmed STL 长度异常');
+          const triangles=data.getUint32(80,true);
+          if(bytes.byteLength!==84+50*triangles||!triangles)throw Error('Ahmed STL 三角面数据异常');
+          const positions=new Float32Array(triangles*9);
+          for(let i=0;i<triangles;i++)for(let j=0;j<9;j++){
+            const value=data.getFloat32(84+50*i+12+4*j,true);
+            if(!Number.isFinite(value))throw Error('Ahmed STL 坐标异常');
+            positions[9*i+j]=value;
+          }
+          registeredSurface={positions,hash:surfaceHash,...wallGeometry};
+          scene.setSurface(positions);
+          el('body-representation-label').hidden=false;
+          el('wall-points-label').hidden=false;
+          el('wall-points-menu').hidden=false;
+        }
+        await page.mountWorkbench({readVti,summarize,reframe,selectView,surfaceHash});
+        if(surfaceCase && field?.meta.run.case.immersed_wall)el('view-wall').hidden=false;
       }).catch(e=>{
         el('status').textContent='三维工作台加载失败';
         el('help').textContent=String(e?.message||e)+' ';

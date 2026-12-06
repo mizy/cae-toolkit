@@ -8,8 +8,9 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from case_data import CHANNELS, create_channel, read_case, write_npz
-from latent_solver import LatentSolver, time_weights
+from case_data import CHANNELS, create_channel, near_wake, read_case, write_npz
+from latent_solver import FieldFrame, LatentSolver, time_weights
+from torch.utils.checkpoint import checkpoint
 
 
 def decode(frame, points, kind, batch, patches=None):
@@ -34,7 +35,18 @@ def decode(frame, points, kind, batch, patches=None):
 
 
 def rollout(
-    model, case, points, window, batch, *, wall_patches=None, audit_loads=False
+    model,
+    case,
+    points,
+    window,
+    batch,
+    *,
+    wall_patches=None,
+    audit_loads=False,
+    checkpoint_steps=False,
+    detach_every=None,
+    field_decoder=None,
+    decoder_seed=42,
 ):
     bound = model.bind(case)
     initial = (
@@ -43,6 +55,15 @@ def rollout(
         else (case["initial_xyz"], case["initial_values"])
     )
     frame = bound.start(initial)
+    physical_chunks = []
+    if field_decoder is not None and len(points["volume"]):
+        from field_diffusion import BoundFieldDiffusion, seeded_noise_modes
+
+        modes = seeded_noise_modes(decoder_seed).to(frame.z)
+        physical_chunks = [
+            BoundFieldDiffusion(model, bound, coords, field_decoder)
+            for coords in points["volume"].split(batch)
+        ]
     frames = {name: [] for name in CHANNELS}
     if audit_loads:
         frames["integrated_coefficients"] = []
@@ -58,10 +79,31 @@ def rollout(
         wall_patches = case["wall_patch_ids"]
     for index in range(len(times)):
         if index:
-            frame = frame.step(
-                times[index] - times[index - 1], case["controls"][index - 1]
-            )
+            # Keep the autonomous state while bounding the graph for each group of steps.
+            if detach_every and index > 1 and (index - 1) % detach_every == 0:
+                frame = FieldFrame(frame.network, frame.z.detach())
+            dt = times[index] - times[index - 1]
+            controls = case["controls"][index - 1]
+            if checkpoint_steps:
+                network = frame.network
+                controls = torch.as_tensor(
+                    controls, device=frame.z.device, dtype=frame.z.dtype
+                )
+                state = checkpoint(
+                    network.step,
+                    frame.z,
+                    controls,
+                    dt,
+                    use_reentrant=False,
+                    preserve_rng_state=True,
+                )
+                frame = FieldFrame(network, state)
+            else:
+                frame = frame.step(dt, controls)
         for kind, xyz in points.items():
+            if kind == "volume" and physical_chunks:
+                frames[kind].append(torch.cat([chunk.decode_state(frame.z, modes) for chunk in physical_chunks]))
+                continue
             frames[kind].append(
                 decode(
                     frame, xyz, kind, batch, wall_patches if kind == "wall" else None
@@ -144,6 +186,11 @@ def case_training_loss(
     span_mean=0.0,
     span_fluctuation=0.0,
     invariant=0.0,
+    checkpoint_steps=False,
+    volume_velocity_weight=1.0,
+    volume_time_weight=0.0,
+    wake_velocity_weight=1.0,
+    detach_every=None,
 ):
     points = {}
     labels = {}
@@ -151,13 +198,15 @@ def case_training_loss(
     wall_patches = None
     for kind in ("volume", "wall"):
         xyz = case[kind + "_xyz"]
-        eligible = torch.zeros(len(xyz), dtype=torch.bool)
+        eligible = torch.zeros(len(xyz), dtype=torch.bool, device=xyz.device)
         if kind in case:
             eligible |= torch.isfinite(case[kind]).any(dim=(0, 2))
         if "mean_" + kind in case:
             eligible |= torch.isfinite(case["mean_" + kind]).any(dim=1)
         choices = eligible.nonzero().flatten()
-        ids = choices[torch.randperm(len(choices))[:sample_points]]
+        ids = choices[
+            torch.randperm(len(choices), device=choices.device)[:sample_points]
+        ]
         points[kind] = xyz[ids]
         if kind == "wall" and "wall_patch_ids" in case:
             wall_patches = case["wall_patch_ids"][ids]
@@ -176,8 +225,24 @@ def case_training_loss(
     if mean_labels:
         start, end = case["mean_window"]
     result = rollout(
-        model, case, points, (start, end), sample_points, wall_patches=wall_patches
+        model,
+        case,
+        points,
+        (start, end),
+        sample_points,
+        wall_patches=wall_patches,
+        checkpoint_steps=checkpoint_steps,
+        detach_every=detach_every,
     )
+    volume_weights = None
+    if ("volume" in labels or "volume" in mean_labels) and (
+        volume_velocity_weight != 1 or wake_velocity_weight != 1
+    ):
+        xyz = points["volume"]
+        velocity_weights = xyz.new_full((len(xyz), 1), volume_velocity_weight)
+        if wake_velocity_weight != 1:
+            velocity_weights[near_wake(case, xyz)] *= wake_velocity_weight
+        volume_weights = torch.cat((velocity_weights.expand(-1, 3), torch.ones_like(velocity_weights)), dim=-1)
     losses = []
     for name, values in labels.items():
         if name not in mean_labels:
@@ -190,12 +255,33 @@ def case_training_loss(
         if observed.any():
             if supervised is not None:
                 supervised[key] |= observed.reshape(-1, observed.shape[-1]).any(dim=0)
-            losses.append((result[key][observed] - reference[observed]).square().mean())
+            error = result[key][observed] - reference[observed]
+            if key in ("volume", "mean_volume") and volume_weights is not None:
+                weights = volume_weights.expand_as(reference)[observed]
+                losses.append((error.square() * weights).sum() / weights.sum())
+            else:
+                losses.append(error.square().mean())
     if not losses:
         raise ValueError("No observed labels in the sampled training case")
-    return torch.stack(losses).mean() + constraint_loss(
-        result, labels, span_mean, span_fluctuation, invariant
+    loss = torch.stack(losses).mean() + constraint_loss(
+        result, labels, span_mean, span_fluctuation, invariant,
     )
+    if volume_time_weight and "volume" in labels:
+        measured_change = labels["volume"].diff(dim=0)
+        valid = torch.isfinite(measured_change)
+        if valid.any():
+            predicted_change = result["volume"].diff(dim=0)
+            loss = loss + volume_time_weight * (
+                predicted_change[valid] - measured_change[valid]
+            ).square().mean()
+    return loss
+
+
+def move_case(case, device):
+    """GeometryEncoder handles the grid; relocate the trajectory tensors here."""
+    return {
+        k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in case.items()
+    }
 
 
 def save_checkpoint(path, payload):
@@ -209,8 +295,36 @@ def save_checkpoint(path, payload):
         tmp.unlink(missing_ok=True)
 
 
+def training_prefix(case, steps):
+    """Retain the original start and a prefix of its future supervision."""
+    if steps is None or steps >= len(case["times"]) - 1:
+        return case
+    if any("mean_" + key in case for key in CHANNELS):
+        raise ValueError("Rollout curriculum needs instantaneous labels without fixed averages")
+    prefix = {**case, "times": case["times"][: steps + 1], "controls": case["controls"][:steps]}
+    for key in CHANNELS:
+        if key in case:
+            prefix[key] = case[key][: steps + 1]
+    return prefix
+
+
 def train(args):
     torch.manual_seed(args.seed)
+    checkpoint_steps = getattr(args, "checkpoint_steps", False)
+    volume_velocity_weight = getattr(args, "volume_velocity_weight", 1.0)
+    volume_time_weight = getattr(args, "volume_time_weight", 0.0)
+    wake_velocity_weight = getattr(args, "wake_velocity_weight", 1.0)
+    detach_every = getattr(args, "detach_every", None)
+    curriculum = getattr(args, "rollout_curriculum", None)
+    if (
+        not np.isfinite([volume_velocity_weight, volume_time_weight, wake_velocity_weight]).all()
+        or volume_velocity_weight <= 0
+        or volume_time_weight < 0
+        or wake_velocity_weight <= 0
+    ):
+        raise ValueError("Expected positive velocity weights and nonnegative time-difference weight")
+    if curriculum and curriculum[0] > curriculum[1]:
+        raise ValueError("The initial rollout length must not exceed the final length")
     cases = [read_case(path) for path in args.cases]
     validation_paths = args.validation or []
     if {p.resolve() for p in args.cases} & {p.resolve() for p in validation_paths}:
@@ -241,8 +355,11 @@ def train(args):
             "ai-cfd-static-pretrain-v1",
             "ai-cfd-static-pretrain-v2",
             "ai-cfd-static-pretrain-v3",
+            "ai-cfd-model-v1",
+            "ai-cfd-model-v2",
+            "ai-cfd-model-v3",
         ):
-            raise ValueError("Expected a static coefficient pretraining checkpoint")
+            raise ValueError("Expected a trajectory or coefficient pretraining checkpoint")
         if any(initial["config"][k] != v for k, v in config.items() if k != "side"):
             raise ValueError("Explicit architecture differs from pretrained checkpoint")
         config = {**initial["config"], **config}
@@ -250,6 +367,8 @@ def train(args):
             raise ValueError("Adaptive transfer requires prepared triangle grids")
     config["invariant_readout"] = args.invariant_readout
     config["adaptive_geometry"] = adaptive
+    if getattr(args, "latent_rms_limit", None) is not None:
+        config["latent_rms_limit"] = args.latent_rms_limit
     model = LatentSolver(**config)
     if args.init_checkpoint:
         model.restore_weights(
@@ -258,6 +377,17 @@ def train(args):
             initialize_geometry=adaptive
             and not initial["config"].get("adaptive_geometry", False),
         )
+    requested_device = getattr(args, "device", "cpu")
+    device = (
+        torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if requested_device == "auto"
+        else torch.device(requested_device)
+    )
+    if device.type == "cuda" and not torch.cuda.is_available():
+        raise ValueError("CUDA was requested but is not available")
+    model = model.to(device)
+    cases = [move_case(c, device) for c in cases]
+    validation = [move_case(c, device) for c in validation]
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     scheduler = None
     if args.schedule == "cosine":
@@ -287,22 +417,66 @@ def train(args):
     if validation:
         log_evaluation(0)
     supervised = {
-        prefix + k: torch.zeros(size, dtype=torch.bool)
+        prefix + k: torch.zeros(size, dtype=torch.bool, device=device)
         for k, size in CHANNELS.items()
         for prefix in ("", "mean_")
     }
+
+    def save_epoch(epoch, path):
+        save_checkpoint(
+            path,
+            {
+                "format": "ai-cfd-model-v3" if adaptive else "ai-cfd-model-v2",
+                "config": model.config,
+                "state": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+                "supervised": {k: v.cpu() for k, v in supervised.items()},
+                "seed": args.seed,
+                "epochs": epoch,
+                "training_options": {
+                    "schedule": args.schedule,
+                    "lr": args.lr,
+                    "samples": args.samples,
+                    "device": str(device),
+                    "span_mean_weight": args.span_mean_weight,
+                    "span_fluctuation_weight": args.span_fluctuation_weight,
+                    "invariant_weight": args.invariant_weight,
+                    "checkpoint_steps": checkpoint_steps,
+                    "volume_velocity_weight": volume_velocity_weight,
+                    "volume_time_weight": volume_time_weight,
+                    "wake_velocity_weight": wake_velocity_weight,
+                    "detach_every": detach_every,
+                    "rollout_curriculum": curriculum,
+                },
+                "cases": [str(p) for p in args.cases],
+                "init_checkpoint": str(args.init_checkpoint)
+                if args.init_checkpoint
+                else None,
+            },
+        )
+
+    save_every = getattr(args, "save_every", None)
     for epoch in range(1, args.epochs + 1):
         errors = []
+        steps = None
+        if curriculum:
+            ramp = max(1, args.epochs // 2 - 1)
+            progress = min(1, (epoch - 1) / ramp) if args.epochs > 1 else 1
+            steps = curriculum[0] + round((curriculum[1] - curriculum[0]) * progress)
         for index in torch.randperm(len(cases)).tolist():
             optimizer.zero_grad(set_to_none=True)
             loss = case_training_loss(
                 model,
-                cases[index],
+                training_prefix(cases[index], steps),
                 args.samples,
                 supervised,
                 span_mean=args.span_mean_weight,
                 span_fluctuation=args.span_fluctuation_weight,
                 invariant=args.invariant_weight,
+                checkpoint_steps=checkpoint_steps,
+                volume_velocity_weight=volume_velocity_weight,
+                volume_time_weight=volume_time_weight,
+                wake_velocity_weight=wake_velocity_weight,
+                detach_every=detach_every,
             )
             if not torch.isfinite(loss):
                 raise ValueError("Nonfinite training loss")
@@ -317,40 +491,23 @@ def train(args):
             scheduler.step()
         if validation and (epoch % args.eval_every == 0 or epoch == args.epochs):
             log_evaluation(epoch)
-        if epoch in (1, args.epochs) or epoch % 25 == 0:
+        if save_every and epoch % save_every == 0 and epoch < args.epochs:
+            save_epoch(
+                epoch, args.checkpoint.with_stem(f"{args.checkpoint.stem}-{epoch}")
+            )
+        if curriculum or epoch in (1, args.epochs) or epoch % 25 == 0:
             print(
                 json.dumps(
                     {
                         "epoch": epoch,
                         "training_loss": float(np.mean(errors)),
                         "lr_used": lr_used,
+                        "rollout_steps": steps,
                     }
                 ),
                 flush=True,
             )
-    save_checkpoint(
-        args.checkpoint,
-        {
-            "format": "ai-cfd-model-v3" if adaptive else "ai-cfd-model-v2",
-            "config": model.config,
-            "state": model.state_dict(),
-            "supervised": supervised,
-            "seed": args.seed,
-            "epochs": args.epochs,
-            "training_options": {
-                "schedule": args.schedule,
-                "lr": args.lr,
-                "samples": args.samples,
-                "span_mean_weight": args.span_mean_weight,
-                "span_fluctuation_weight": args.span_fluctuation_weight,
-                "invariant_weight": args.invariant_weight,
-            },
-            "cases": [str(p) for p in args.cases],
-            "init_checkpoint": str(args.init_checkpoint)
-            if args.init_checkpoint
-            else None,
-        },
-    )
+    save_epoch(args.epochs, args.checkpoint)
 
 
 def channel_rmse(prediction, target):
@@ -406,8 +563,35 @@ def trajectory_metrics(model, case):
 
 
 def predict(args):
+    from trajectory_webgpu.export import file_digest
+
     model = LatentSolver.from_checkpoint(args.checkpoint)
     case = read_case(args.case)
+    # Only the released C checkpoint has a matching production field decoder.
+    scripts = Path(__file__).resolve().parent
+    release = json.loads((scripts / "trajectory_webgpu/current.json").read_text())["transient"]
+    base_digest = file_digest(args.checkpoint)
+    decoder_path = args.field_decoder
+    release_decoder = decoder_path is None and base_digest == release["checkpoint_sha256"]
+    if release_decoder:
+        output = scripts.parents[3] / "outputs/ai-cfd-solver"
+        decoder_path = output / release["physicalDecoder"] / "field-decoder.pt"
+    decoder = None
+    readout_info = {"volume_decoder": "coordinate"}
+    if decoder_path is not None:
+        from field_diffusion import ConditionalFieldDiffusion
+
+        digest = file_digest(decoder_path)
+        if release_decoder and digest != release["decoder_weights_sha256"]:
+            raise ValueError("Unexpected release field decoder checkpoint")
+        decoder = ConditionalFieldDiffusion.from_checkpoint(decoder_path)
+        if decoder.base_sha256 != base_digest:
+            raise ValueError("Physical decoder was trained for another trajectory checkpoint")
+        readout_info = {
+            "volume_decoder": "single_frame_physical_diffusion",
+            "decoder_seed": args.decoder_seed,
+            "decoder_weights_sha256": digest,
+        }
     points = {kind: case[kind + "_xyz"] for kind in ("volume", "wall")}
     wall_patches = args.wall_patch
     if args.queries:
@@ -455,6 +639,8 @@ def predict(args):
             args.batch,
             wall_patches=wall_patches,
             audit_loads=args.audit_loads,
+            field_decoder=decoder,
+            decoder_seed=args.decoder_seed,
         )
         masks = dict(model.supervised)
         for prefix in ("", "mean_"):
@@ -472,6 +658,7 @@ def predict(args):
         window=[start, end],
         volume_xyz=points["volume"],
         wall_xyz=points["wall"],
+        **readout_info,
         **patch_info,
         **result,
     )
@@ -566,7 +753,7 @@ def main():
     fit.add_argument(
         "--init-checkpoint",
         type=Path,
-        help="Initialize from operating-point coefficient pretraining",
+        help="Initialize from a trajectory or operating-point coefficient checkpoint",
     )
     for name, default in (
         ("epochs", 20),
@@ -586,7 +773,41 @@ def main():
         help="Held-out cases scored on fixed future snapshots",
     )
     fit.add_argument("--eval-every", type=positive, default=20)
+    fit.add_argument(
+        "--save-every",
+        type=positive,
+        help="Save intermediate weights for offline evaluation",
+    )
+    fit.add_argument(
+        "--checkpoint-steps",
+        action="store_true",
+        help="Recompute each physical step during backward to reduce activation memory",
+    )
     fit.add_argument("--schedule", choices=("constant", "cosine"), default="constant")
+    fit.add_argument(
+        "--volume-velocity-weight", type=float, default=1.0,
+        help="Relative weight of volume velocity samples in the field loss",
+    )
+    fit.add_argument(
+        "--volume-time-weight", type=float, default=0.0,
+        help="Weight for errors in volume changes between consecutive frames",
+    )
+    fit.add_argument(
+        "--wake-velocity-weight", type=float, default=1.0,
+        help="Additional weight for velocity errors within two body lengths behind the obstacle",
+    )
+    fit.add_argument(
+        "--rollout-curriculum", type=positive, nargs=2, metavar=("FIRST", "LAST"),
+        help="Extend the training prefix to LAST steps over the first half of the run",
+    )
+    fit.add_argument(
+        "--detach-every", type=positive,
+        help="Cut recurrent gradients every N steps while feeding back the predicted state",
+    )
+    fit.add_argument(
+        "--latent-rms-limit", type=float,
+        help="Cap the next latent state's RMS at a limit calibrated on training trajectories",
+    )
     fit.add_argument(
         "--span-mean-weight",
         type=float,
@@ -612,9 +833,12 @@ def main():
     )
     fit.add_argument("--lr", type=float, default=0.002)
     fit.add_argument("--seed", type=int, default=42)
+    fit.add_argument("--device", choices=("cpu", "cuda", "mps", "auto"), default="cpu")
     run = sub.add_parser("predict")
     run.add_argument("checkpoint", type=Path)
     run.add_argument("case", type=Path)
+    run.add_argument("--field-decoder", type=Path, help="Single-frame physical decoder for this exact checkpoint")
+    run.add_argument("--decoder-seed", type=int, default=42, help="Seed of the spatial noise shared by queries and frames")
     run.add_argument("--queries", type=Path, help="NPZ with volume_xyz and wall_xyz")
     run.add_argument("--wall-patch", help="Named patch for all supplied wall probes")
     run.add_argument(
@@ -627,6 +851,7 @@ def main():
     run.add_argument("--batch", type=positive, default=4096)
     run.add_argument("--threads", type=positive, default=1)
     from mac.steady import configure_cli
+
     configure_cli(sub)
     receive=sub.add_parser("add-mac-feedback",help="Register an accepted steady field with a persistent geometry split")
     receive.add_argument("data",type=Path)

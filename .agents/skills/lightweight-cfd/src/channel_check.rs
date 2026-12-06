@@ -25,7 +25,7 @@ pub async fn plane_channel() -> Result<Vec<f32>, String> {
     let mut divergence = 0.;
     for _ in 0..12 {
         let steps = solver.advance_batch(MEAN_U, 0, true, 8).await?;
-        divergence = steps[steps.len() - 3];
+        divergence = steps[steps.len() - FRAME_FLOATS + 4];
     }
     let read = solver.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("channel validation slice"),

@@ -10,7 +10,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from adaptive_geometry import GeometryEncoder, GeometryGrid
-from ai_cfd import case_training_loss
+from ai_cfd import case_training_loss, main, rollout
 from case_data import create_channel, read_case, write_npz
 from latent_solver import LatentSolver
 from prepare_voxels import prepare_voxels
@@ -149,6 +149,72 @@ def test_model_binds_reusable_geometry_and_trains_field_and_loads(tmp_path):
         assert layer.weight.grad is not None and layer.weight.grad.abs().sum() > 0
     with pytest.raises(ValueError, match="prepared from source triangles"):
         model.bind({**case, "voxel_grid": None})
+
+
+def test_activation_checkpoint_gradients_and_cli_reload_match(tmp_path, monkeypatch):
+    torch.set_num_threads(1)
+    torch.manual_seed(81)
+    source = tmp_path / "channel.npz"
+    create_channel(source)
+    with np.load(source) as archive:
+        arrays = dict(archive)
+    raw = voxelize(np.concatenate([plate(0, 0.28), plate(0.34, 1)]))
+    write_npz(source, **arrays, **raw)
+    case = read_case(source)
+    model = LatentSolver(width=12, heads=3, side=4, adaptive_geometry=True)
+    # Make backward recomputation exercise RNG preservation.
+    model.geometry_reader.cross_attention.dropout = 0.2
+
+    losses = []
+    gradients = []
+    rng_states = []
+    predictions = []
+    for checkpoint_steps in (False, True):
+        model.zero_grad(set_to_none=True)
+        torch.manual_seed(82)
+        loss = case_training_loss(model, case, 12, checkpoint_steps=checkpoint_steps)
+        loss.backward()
+        losses.append(loss.detach())
+        gradients.append({name: p.grad for name, p in model.named_parameters()})
+        rng_states.append(torch.get_rng_state())
+
+        checkpoint_path = tmp_path / f"model-{checkpoint_steps}.pt"
+        args = [
+            "ai_cfd",
+            "train",
+            str(source),
+            "--checkpoint",
+            str(checkpoint_path),
+            "--side",
+            "4",
+            "--width",
+            "12",
+            "--heads",
+            "3",
+            "--samples",
+            "12",
+            "--epochs",
+            "1",
+            "--geometry",
+            "adaptive",
+        ]
+        if checkpoint_steps:
+            args.append("--checkpoint-steps")
+        monkeypatch.setattr(sys, "argv", args)
+        main()
+        payload = torch.load(checkpoint_path, weights_only=True)
+        assert payload["training_options"]["checkpoint_steps"] is checkpoint_steps
+        loaded = LatentSolver.from_checkpoint(checkpoint_path)
+        points = {k: case[k + "_xyz"][:3] for k in ("volume", "wall")}
+        with torch.inference_mode():
+            predictions.append(rollout(loaded, case, points, (1, 3), 3))
+
+    torch.testing.assert_close(*losses)
+    torch.testing.assert_close(*gradients)
+    assert gradients[1]["geometry_reader.query.weight"].abs().sum() > 0
+    assert gradients[1]["geometry_encoder.fine_embed.weight"].abs().sum() > 0
+    torch.testing.assert_close(*rng_states)
+    torch.testing.assert_close(*predictions)
 
 
 def test_shared_frame_keeps_fixed_part_in_place(tmp_path):

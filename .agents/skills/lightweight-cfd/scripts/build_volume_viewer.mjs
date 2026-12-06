@@ -11,7 +11,9 @@ const outDir = join(skill, 'web/vendor/mz-3d-viewer');
 await build({
   configFile:false, root:sdk, publicDir:false,
   resolve:{alias:[
-    {find:'mz-3d-viewer', replacement:join(sdk,'dist-lib/index.js')},
+    // The SDK package exports Stage, while its app owns the native navigation cube.
+    {find:'mz-3d-viewer/nav-cube', replacement:join(sdk,'src/ui/navCube.ts')},
+    {find:/^mz-3d-viewer$/, replacement:join(sdk,'dist-lib/index.js')},
     {find:/^three\/webgpu$/, replacement:join(sdk,'node_modules/three/build/three.webgpu.js')}
   ]},
   build:{outDir,emptyOutDir:true,minify:true,target:'es2022',sourcemap:false,

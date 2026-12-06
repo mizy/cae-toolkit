@@ -1,5 +1,7 @@
 # 三维 MAC 与独立 CFD、风洞测量的精度对照
 
+本文的 Ahmed 测量对照使用历史解析外形（无支撑杆）。新版公开源模型、四支撑杆与当前算例见[几何来源](ahmed-source.md)。
+
 2026-12-04，在 Apple M2 Pro 上用 Rust/wgpu 原生内核冷启动重算。有限跨度方块用于检查三维速度、压力和载荷。25° Ahmed 体用于检查真实高雷诺数尾迹。两例均通过工程场导出口采样。本文数字用于量化 MAC 离散和后处理的误差，AI 初场、训练、浏览器性能另行评测。
 
 后续已将均匀网格的二次黏性通量与表面阻力积分对齐，并验证第二种缝宽与偏置位置。[当前内核、误差分解和双端计时](wall-flux.md)
@@ -70,7 +72,8 @@ out=$(mktemp -d)
 node scripts/field-feedback/cases.mjs "$out/cases"
 cargo run --release --example validation_windows -- "$out/cases/block_unseen.json" "$out/block-10mm" 4800 6 100 .00004
 cargo run --release --example validation_windows --features refined-volume -- "$out/cases/block_unseen-fine.json" "$out/block-5mm" 19200 6 400 .00004
-cargo run --release --example validation_windows --features wide-span -- web/samples/ahmed-25.json "$out/ahmed" 8000 50 80
+python3 scripts/ahmed_case.py --legacy-analytic "$out/ahmed-historical.json"
+cargo run --release --example validation_windows --features wide-span -- "$out/ahmed-historical.json" "$out/ahmed" 8000 50 80
 
 python scripts/external-accuracy/block_fem.py "$out/fem-1" .060 .017
 python scripts/external-accuracy/block_fem.py "$out/fem-2" .042 .010

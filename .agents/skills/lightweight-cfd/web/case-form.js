@@ -7,7 +7,7 @@ export const defaultCase = {
 };
 
 const el = id => document.getElementById(id);
-let voxelDraft,initialFlowDraft;
+let voxelDraft,initialFlowDraft,wakePulseDraft;
 const keys = ['x_min_m', 'x_max_m', 'y_min_m', 'y_max_m'];
 function referenceBlock(dx) {
   return {type: 'block', x_min_m: 22*dx, x_max_m: 30*dx, y_min_m: 17*dx, y_max_m: 25*dx};
@@ -56,8 +56,8 @@ export function showInletInputs(){
 }
 
 export function showCaseForm(config) {
-  initialFlowDraft=config.initial_flow;
-  el('keep-initial-row').hidden=!initialFlowDraft;el('keep-initial').checked=Boolean(initialFlowDraft);
+  initialFlowDraft=config.initial_flow;wakePulseDraft=config.wake_pulse;
+  el('keep-initial-row').hidden=!initialFlowDraft&&!wakePulseDraft;el('keep-initial').checked=Boolean(initialFlowDraft||wakePulseDraft);
   showThermalForm(config.thermal,config.geometry.type);
   el('thermal-rest').checked=Boolean(config.thermal)&&config.inlet!=='pressure'&&config.inlet_speed_m_s===0;
   el('rest-preset').disabled=!config.thermal;
@@ -108,7 +108,7 @@ export function readCaseForm() {
   const thermal = readThermalForm();
   const ports=el('inlet-profile').value==='pressure';
   return {
-    version: 1, ...(initialFlowDraft&&el('keep-initial').checked?{initial_flow:initialFlowDraft}:{}), ...(thermal?{thermal}:{}), ...(type==='voxel_body'&&voxelDraft.source?{source_mesh:voxelDraft.source}:{}), cell_size_m: el('dx').valueAsNumber, time_step_s: el('dt').valueAsNumber,
+    version: 1, ...(wakePulseDraft&&el('keep-initial').checked?{wake_pulse:wakePulseDraft}:{}), ...(initialFlowDraft&&el('keep-initial').checked?{initial_flow:initialFlowDraft}:{}), ...(thermal?{thermal}:{}), ...(type==='voxel_body'&&voxelDraft.source?{source_mesh:voxelDraft.source}:{}), cell_size_m: el('dx').valueAsNumber, time_step_s: el('dt').valueAsNumber,
     max_fractional_volume_imbalance_per_step:el('imbalance-limit').valueAsNumber, geometry, density_kg_m3: el('density').valueAsNumber,
     kinematic_viscosity_m2_s: el('viscosity').valueAsNumber, inlet_speed_m_s: ports||thermal&&el('thermal-rest').checked?0:el('draft-speed').valueAsNumber,
     ...(ports?{inlet_pressure_pa:el('inlet-pressure').valueAsNumber}:{}),

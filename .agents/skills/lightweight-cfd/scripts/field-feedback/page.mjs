@@ -1,17 +1,40 @@
-import * as ort from '/ort/ort.wasm.min.mjs';
 import {loadPredictor} from '/mac/browser.mjs';
 import {prepareFull,solveCase,solveWithFallback} from '../duct-warm/trial.mjs';
-ort.env.wasm.numThreads=1;
-ort.env.wasm.wasmPaths='/ort/';
 let models={};
-export async function init(names) {
+let runtime={backend:null,moduleMs:null,ort:null};
+async function loadRuntime(backend) {
+  if(runtime.ort) {
+    if(runtime.backend!==backend)throw Error('ORT backend cannot change after initialization');
+    return runtime.ort;
+  }
+  if(!['wasm','webgpu'].includes(backend))throw Error('Unknown ORT backend: '+backend);
+  const start=performance.now();
+  const ort=await import('/ort/ort.'+backend+'.min.mjs');
+  ort.env.wasm.numThreads=1;
+  ort.env.wasm.wasmPaths='/ort/';
+  runtime={backend,moduleMs:performance.now()-start,ort};
+  return ort;
+}
+export async function init(names,options={}) {
+  const backend=options.backend??'wasm';
+  const ort=await loadRuntime(backend);
+  if(backend==='webgpu') {
+    if(!navigator.gpu)throw Error('WebGPU is unavailable');
+    ort.env.webgpu.adapter=options.adapter??await navigator.gpu.requestAdapter({
+      powerPreference:'high-performance',
+    });
+    if(!ort.env.webgpu.adapter)throw Error('No WebGPU adapter');
+  }
   const solver=await prepareFull(),startup={};
   for(const name of names){
     const t=performance.now();
-    models[name]=await loadPredictor(ort,'/models/'+name);
+    models[name]=await loadPredictor(ort,'/models/'+name,{
+      executionProviders:[backend],
+      correctorBase:options.correctors?.[name],
+    });
     startup[name]={ms:performance.now()-t,...models[name].manifest};
   }
-  return {solver,startup};
+  return {solver,startup,runtime:{backend,moduleMs:runtime.moduleMs}};
 }
 export async function run(cfg,method,reference,capture,ramp=false) {
   const options={steadyInlet:!ramp,capture};

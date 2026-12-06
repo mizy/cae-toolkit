@@ -207,9 +207,8 @@ impl Solver {
         let faces = FaceGrid::from_gpu(vel, &self.case, self.display_inlet, depth);
         let dx = self.case.cell_size_m;
         let time = f64::from(self.step) * f64::from(self.case.time_step_s);
-        let mask: Vec<_> = self
-            .case
-            .volume_mask()
+        let mask: Vec<_> = self.cut_mesh.as_ref()
+            .map_or_else(|| self.case.volume_mask(), |mesh| mesh.mask.clone())
             .into_iter()
             .map(|m| m as u8)
             .collect();
@@ -219,7 +218,7 @@ impl Solver {
         let mut divergence = Vec::with_capacity(cells);
         let mut peak = 0f32;
         for (c, &solid) in mask.iter().enumerate() {
-            let (uvw, div) = faces.cell_values(c, &self.case);
+            let (uvw, div) = faces.cell_values(c, &self.case, self.cut_mesh.as_ref());
             centered.extend_from_slice(&uvw);
             pressure
                 .push(full_q[c % active] * self.case.density_kg_m3 + self.case.outlet_pressure_pa);
@@ -229,17 +228,19 @@ impl Solver {
             }
         }
         let manifest = json!({
+            "body_wall_method":if self.cut_mesh.is_some() {"cut_cells"} else if self.case.immersed_wall.is_some() {"immersed_direct_forcing"} else {"voxel_faces"},
+            "cut_geometry_diagnostics":self.cut_mesh.as_ref().map(|mesh| &mesh.diagnostics),
             "format":"lightweight-cfd-field-v1", "solver_revision":crate::solver_revision(),
             "device":self.device_description(),"run":plan,"accepted_batches_fnv1a64":format!("{:016x}",self.accepted_batches_hash),
             "initial_flow_audit":self.initial_flow_audit(),"sampling":"instantaneous","step":self.step,"time_s":time,"grid_cells":[nx,ny,nz],
             "cell_edges_m":self.case.cell_edges_m,"active_depth":depth,"origin_m":[0,0,0],"spacing_m":[dx,dx,dx],"order":"x-fastest, then y, then z",
-            "positive_axes":["downstream","channel height","periodic span"],"cell_center_offset_cells":[0.5,0.5,0.5],
+            "positive_axes":["downstream","channel height",if self.case.wind_tunnel.is_some() {"test-section span"} else {"periodic span"}],"cell_center_offset_cells":[0.5,0.5,0.5],
             "mac_faces":{"u_xface_m_s":{"shape_zyx":[nz,ny,nx+1],"offset_xyz_cells":[0,0.5,0.5]},
                          "v_yface_m_s":{"shape_zyx":[nz,ny+1,nx],"offset_xyz_cells":[0.5,0,0.5]},
                          "w_zface_m_s":{"shape_zyx":[nz+1,ny,nx],"offset_xyz_cells":[0.5,0.5,0]}},
             "velocity_mapping":"arithmetic mean of the two bounding component faces",
             "flow_valid_where":"solid_mask == 0","phase_valid_where":"solid_mask == 1 when liquid_fraction is present",
-            "pressure_datum_pa":self.case.outlet_pressure_pa,"inlet_speed_basis":if self.case.inlet==crate::Inlet::Pressure {"solved_area_mean"}else{"prescribed_profile_amplitude"},"accepted_inlet_m_s":self.display_inlet,
+            "pressure_datum_pa":self.case.outlet_pressure_pa,"inlet_speed_basis":if self.case.inlet==crate::Inlet::Pressure {"solved_area_mean"}else if self.case.axial_inlet_profile.is_some() {"prescribed_aperture_area_mean"}else{"prescribed_profile_amplitude"},"accepted_inlet_m_s":self.display_inlet,
             "max_abs_fluid_divergence_s_inv":peak,"divergence_tolerance_s_inv":self.divergence_tolerance_per_s()
         });
         let extent = format!("0 {nx} 0 {ny} 0 {nz}");
@@ -259,6 +260,10 @@ impl Solver {
         floats(&mut xml, "u_xface_m_s", 1, &faces.x);
         floats(&mut xml, "v_yface_m_s", 1, &faces.y);
         floats(&mut xml, "w_zface_m_s", 1, &faces.z);
+        if let Some(mesh) = &self.cut_mesh {
+            let inlet: Vec<_> = mesh.packed[cells..].iter().map(|row| row[0]).collect();
+            floats(&mut xml, "inlet_open_fraction", 1, &inlet);
+        }
         writeln!(xml,"</FieldData>\n<Piece Extent=\"{extent}\"><CellData Scalars=\"pressure_pa\" Vectors=\"velocity_m_s\">").unwrap();
         floats(&mut xml, "pressure_pa", 1, &pressure);
         floats(
@@ -270,6 +275,12 @@ impl Solver {
         floats(&mut xml, "velocity_m_s", 3, &centered);
         floats(&mut xml, "divergence_s_inv", 1, &divergence);
         data_array(&mut xml, "solid_mask", "UInt8", 1, cells, &mask);
+        if let Some(mesh) = &self.cut_mesh {
+            let fractions: Vec<_> = mesh.packed[..cells].iter().flat_map(|row| row[..3].iter().copied()).collect();
+            let volume: Vec<_> = mesh.packed[..cells].iter().map(|row| row[3]).collect();
+            floats(&mut xml, "positive_face_open_fraction", 3, &fractions);
+            floats(&mut xml, "fluid_volume_fraction", 1, &volume);
+        }
         if !thermal.is_empty() {
             let layer_width = thermal.len() / depth;
             for (a, name) in ["temperature_k", "liquid_fraction"]
@@ -306,7 +317,7 @@ impl Solver {
         if self.case.span != Span::Full || self.thermal.is_some() {
             return Err("volume preview requires a full-span isothermal flow".into());
         }
-        let mask = self.case.volume_mask();
+        let mask = self.cut_mesh.as_ref().map_or_else(|| self.case.volume_mask(), |mesh| mesh.mask.clone());
         let raw = self.field_readback(NZ as usize).await?;
         if raw.iter().any(|v| !v.is_finite()) {
             return Err("nonfinite value in accepted field".into());
@@ -316,7 +327,7 @@ impl Solver {
         let mut frame = Vec::with_capacity(4 * mask.len() + 1);
         let mut peak = 0f32;
         for (c, &solid) in mask.iter().enumerate() {
-            let (velocity, divergence) = faces.cell_values(c, &self.case);
+            let (velocity, divergence) = faces.cell_values(c, &self.case, self.cut_mesh.as_ref());
             frame.extend_from_slice(&velocity);
             let lift = self.case.kinematic_drive_drop()
                 * (1. - ((c % NX as usize) as f32 + 0.5) / NX as f32);
