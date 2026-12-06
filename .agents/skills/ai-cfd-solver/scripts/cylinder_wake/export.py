@@ -11,7 +11,7 @@ import onnx
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from case_data import read_case
+from case_data import CHANNELS, read_case
 from cylinder_wake.model import (
     FORMAT as MODAL_FORMAT,
 )
@@ -39,6 +39,8 @@ def export_case(checkpoint, weights, source, bundle, overlays):
     """@entry Bind compatible, label-free circular-cylinder inputs for WebGPU."""
     case_path = source / "field-case.npz"
     case = read_case(case_path)
+    if any(name in case or f"mean_{name}" in case for name in CHANNELS):
+        raise ValueError("Export requires the cylinder case without CFD labels")
     model = torch.load(checkpoint, weights_only=True, map_location="cpu")
     checksum = file_digest(checkpoint)
     if model["format"] != MODAL_FORMAT or model[
@@ -49,12 +51,16 @@ def export_case(checkpoint, weights, source, bundle, overlays):
     if decoder.base_sha256 != checksum:
         raise ValueError("Diffusion weights do not match the cylinder dynamics")
     speed = float(case["conditions"][1])
-    initial = case["initial_values"]
+    initial = case.get("initial_uniform", case.get("initial_values"))
     dt = case["times"].diff()
     controls = case["controls"]
     if (
         not 0.8 - 1e-6 <= speed <= 1.2 + 1e-6
         or not torch.all(initial == 0)
+        or not torch.all(controls[:, 1:] == 0)
+        or not torch.allclose(
+            case["conditions"][[0, 2, 3, 4]], torch.tensor([5.164786, 0.0, 0.0, 0.0])
+        )
         or not torch.allclose(dt, model["dt"].expand_as(dt), atol=2e-6, rtol=0)
         or len(controls) < 8
         or not torch.allclose(controls[-1, 0], torch.as_tensor(speed))

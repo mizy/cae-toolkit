@@ -62,26 +62,6 @@ class ModalStep(nn.Module):
         return torch.cat((modes, accelerating.reshape(1, 1)), dim=-1)
 
 
-class ModalDecode(nn.Module):
-    """@entry Decode the normalized modes into u/U, v/U, w/U and Cp."""
-
-    def __init__(self, model, speed):
-        super().__init__()
-        self.register_buffer("basis", model["basis"].float())
-        self.register_buffer(
-            "acceleration_pressure", model["acceleration_pressure"].float()
-        )
-        self.register_buffer("scale", torch.tensor([speed, speed, speed, speed**2]))
-
-    def forward(self, state):
-        modes = state[..., :-1]
-        field = (modes @ self.basis).reshape(*modes.shape[:-1], -1, 4)
-        return (
-            field * self.scale
-            + state[..., -1:, None] * self.acceleration_pressure * self.scale[0]
-        )
-
-
 class ModalDiffusion(nn.Module):
     """Read the field at bound wet coordinates using the existing residual diffusion sampler."""
 
