@@ -2,13 +2,14 @@
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import numpy as np
 import torch
 
-from model import FORMAT, features, geometry_fingerprint
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cylinder_wake.model import FORMAT, features, geometry_fingerprint
 
 
 def pick_centers(x, n):
@@ -184,35 +185,35 @@ def fit(paths, output):
                             + 0.15 * (1 - correlation).mean()
                             + 0.15 * (1 - ratio).square().mean()
                         )
-                        result = dict(
-                            rank=rank,
-                            centers=centers_count,
-                            width=float(width),
-                            jitter=jitter,
-                            ridge=ridge,
-                            score=score,
-                            probe_ratio=ratio.tolist(),
-                            probe_r=correlation.tolist(),
-                            relative_mode_mse=float(error),
-                        )
+                        result = {
+                            "rank": rank,
+                            "centers": centers_count,
+                            "width": float(width),
+                            "jitter": jitter,
+                            "ridge": ridge,
+                            "score": score,
+                            "probe_ratio": ratio.tolist(),
+                            "probe_r": correlation.tolist(),
+                            "relative_mode_mse": float(error),
+                        }
                         records.append(result)
                         if score < best:
                             best = score
                             print(json.dumps(result), flush=True)
-                            checkpoint = dict(
-                                format=FORMAT,
-                                basis=decode_basis.cpu().float(),
-                                weights=weights.cpu().float(),
-                                centers=centers.cpu().float(),
-                                width=width.cpu().float(),
-                                xyz=torch.from_numpy(xyz).float(),
-                                dt=torch.tensor(dt),
-                                scales=scale.cpu().float(),
-                                selection=result,
-                                train_speeds=[0.8, 1.2],
-                                acceleration_pressure=acceleration.cpu().float(),
-                                geometry_sha256=geometry,
-                            )
+                            checkpoint = {
+                                "format": FORMAT,
+                                "basis": decode_basis.cpu().float(),
+                                "weights": weights.cpu().float(),
+                                "centers": centers.cpu().float(),
+                                "width": width.cpu().float(),
+                                "xyz": torch.from_numpy(xyz).float(),
+                                "dt": torch.tensor(dt),
+                                "scales": scale.cpu().float(),
+                                "selection": result,
+                                "train_speeds": [0.8, 1.2],
+                                "acceleration_pressure": acceleration.cpu().float(),
+                                "geometry_sha256": geometry,
+                            }
     if checkpoint is None:
         raise RuntimeError("No finite cylinder rollout was found")
     torch.save(checkpoint, output / "modal-pressure.pt")

@@ -293,8 +293,9 @@ function draw() {
   const receipt = renderer.draw(current, {index, axis, quantity, ...layerOptions,
     tracerSubsteps: selectedMode === 'transient' ? 4 : undefined});
   const [low, high] = receipt.range;
-  el('legend-title').textContent = quantity === 'speed' ? '速度 · m/s' :
-    quantity === 'u' ? '轴向速度 · m/s' : '压力系数 · Cp';
+  el('legend-title').textContent = {
+    speed: '速度 · m/s', u: '轴向速度 · m/s', v: '横向速度 · m/s', cp: '压力系数 · Cp',
+  }[quantity];
   el('color-ramp').classList.toggle('pressure', quantity !== 'speed');
   el('low').textContent = Number(low.toPrecision(3)).toString();
   el('high').textContent = Number(high.toPrecision(3)).toString();

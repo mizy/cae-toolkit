@@ -63,12 +63,13 @@ function bodyFaces(field) {
 function scalar(field, index, quantity) {
   if (quantity === 'cp') return field.p[index];
   if (quantity === 'u') return field.u[index * 3];
+  if (quantity === 'v') return field.u[index * 3 + 1];
   return Math.hypot(field.u[index * 3], field.u[index * 3 + 1], field.u[index * 3 + 2]);
 }
 
 function fieldRange(field, quantity) {
-  if (quantity === 'u') {
-    const speed = field.meta.velocity_scale_m_s;
+  if (quantity === 'u' || quantity === 'v') {
+    const speed = field.meta.velocity_scale_m_s * (quantity === 'v' ? .3 : 1);
     return [-speed, speed];
   }
   if (quantity === 'speed') return [0, field.max || 1];
@@ -107,7 +108,7 @@ export async function createFieldScene(canvas, navCube) {
     if (![0, 1, 2].includes(axis) || !Number.isInteger(index) || index < 0 || index >= dim[axis]) {
       throw new Error('Invalid slice position');
     }
-    if (!['speed', 'u', 'cp'].includes(options.quantity)) throw new Error('Invalid field quantity');
+    if (!['speed', 'u', 'v', 'cp'].includes(options.quantity)) throw new Error('Invalid field quantity');
 
     const geometryChanged = !dimensions || !dim.every((value, i) =>
       dimensions[i] === value && spacing[i] === meta.spacing_m[i]

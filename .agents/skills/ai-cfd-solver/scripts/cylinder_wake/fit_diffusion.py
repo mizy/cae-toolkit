@@ -2,22 +2,24 @@
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ai_cfd import move_case
 from case_data import read_case
-from field_diffusion import ConditionalFieldDiffusion, FORMAT, seeded_noise_modes
-from trajectory_webgpu.export import file_digest
-from model import (
+from cylinder_wake.model import (
     FORMAT as MODAL_FORMAT,
-    ModalStep,
+)
+from cylinder_wake.model import (
     ModalDiffusion,
+    ModalStep,
     geometry_fingerprint,
 )
+from field_diffusion import FORMAT, ConditionalFieldDiffusion, seeded_noise_modes
+from trajectory_webgpu.export import file_digest
 
 
 @torch.no_grad()
@@ -93,7 +95,11 @@ def fit(args):
     baseline = measure(data, model)
     print(
         json.dumps(
-            dict(stage="baseline", score=baseline, scale=model.residual_scale.tolist())
+            {
+                "stage": "baseline",
+                "score": baseline,
+                "scale": model.residual_scale.tolist(),
+            }
         ),
         flush=True,
     )
@@ -143,23 +149,28 @@ def fit(args):
             score = measure(data, model)
             print(
                 json.dumps(
-                    dict(stage="diffusion", update=t, score=score, loss=loss.item())
+                    {
+                        "stage": "diffusion",
+                        "update": t,
+                        "score": score,
+                        "loss": loss.item(),
+                    }
                 ),
                 flush=True,
             )
             if sum(score) < best:
                 best = sum(score)
-                selected_checkpoint = dict(
-                    format=FORMAT,
-                    base_sha256=file_digest(args.modal),
-                    config=model.config,
-                    state={
+                selected_checkpoint = {
+                    "format": FORMAT,
+                    "base_sha256": file_digest(args.modal),
+                    "config": model.config,
+                    "state": {
                         k: value.detach().cpu().clone()
                         for k, value in model.state_dict().items()
                     },
-                    updates=t,
-                    selection=score,
-                )
+                    "updates": t,
+                    "selection": score,
+                }
     if selected_checkpoint is None:
         raise RuntimeError("Diffusion did not improve the frozen coordinate readout")
     args.output.mkdir(parents=True, exist_ok=True)

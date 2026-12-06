@@ -136,5 +136,12 @@ class ModalDiffusion(nn.Module):
         ), anchor
 
     def forward(self, states, noise):
-        condition, anchor = self.condition(states)
+        # The workbench expands the same global state to every wet coordinate.
+        # A single matrix multiply reads the full POD volume in this path.
+        modes = states[:, 0, :-1]
+        anchor = (modes @ self.basis.flatten(1)).reshape(-1, len(self.geometry), 4)
+        pressure_on = states[:, :1, -1:]
+        anchor = anchor * self.scale + pressure_on * self.pressure
+        geometry = self.geometry.unsqueeze(0).expand(states.shape[0], -1, -1)
+        condition = torch.cat((states, geometry), dim=-1)
         return self.denoiser.sample(condition, anchor, self.noise_basis @ noise)

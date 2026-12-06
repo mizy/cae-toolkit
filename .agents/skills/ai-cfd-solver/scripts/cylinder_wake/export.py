@@ -2,9 +2,9 @@
 
 import argparse
 import json
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
 
 import numpy as np
 import onnx
@@ -12,20 +12,22 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from case_data import read_case
-from field_diffusion import (
-    ConditionalFieldDiffusion,
-    DENOISE_STEPS,
-    SAMPLER,
-    seeded_noise_modes,
-)
-from trajectory_webgpu.export import file_digest, save_graph
-from trajectory_webgpu.export_field_diffusion import FORMAT, NOISE_FORMAT, NOISE_SHAPE
-from model import (
+from cylinder_wake.model import (
     FORMAT as MODAL_FORMAT,
+)
+from cylinder_wake.model import (
     ModalDiffusion,
     ModalStep,
     geometry_fingerprint,
 )
+from field_diffusion import (
+    DENOISE_STEPS,
+    SAMPLER,
+    ConditionalFieldDiffusion,
+    seeded_noise_modes,
+)
+from trajectory_webgpu.export import file_digest, save_graph
+from trajectory_webgpu.export_field_diffusion import FORMAT, NOISE_FORMAT, NOISE_SHAPE
 
 
 def write_manifest(path, data):
