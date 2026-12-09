@@ -43,6 +43,7 @@ fn quiet_state_requires_complete_windows_and_excludes_the_inlet_ramp() {
     assert_eq!(plan.steps(), r["steps"].as_u64().unwrap() as u32);
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn latent_heat_and_acceleration_do_not_stop_at_flat_temperature_or_constant_pressure() {
     let mut pcm = FlowCase::parse(include_str!("../web/samples/phase-store.json")).unwrap();

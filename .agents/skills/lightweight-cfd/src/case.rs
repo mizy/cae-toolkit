@@ -151,6 +151,20 @@ impl WallFlux {
 #[serde(tag = "model", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Turbulence {
     Smagorinsky { coefficient: f32 },
+    KOmegaSst {
+        #[serde(default = "default_turbulence_intensity")]
+        intensity: f32,
+        #[serde(default = "default_turbulence_length_m")]
+        length_m: f32,
+    },
+}
+
+fn default_turbulence_intensity() -> f32 {
+    0.005
+}
+
+fn default_turbulence_length_m() -> f32 {
+    0.1
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -643,14 +657,32 @@ impl FlowCase {
         if let (Some(_), Some(profile)) = (self.wind_tunnel, &self.axial_inlet_profile) {
             crate::rectilinear::validate_axial_inlet(self, profile, None)?;
         }
-        if let Some(Turbulence::Smagorinsky { coefficient }) = self.turbulence {
+        if let Some(turbulence) = self.turbulence {
             if self.cell_edges_m.is_none() {
-                return Err("Smagorinsky turbulence requires the rectilinear volume solver".into());
+                return Err("turbulence requires the rectilinear volume solver".into());
             }
-            if !(coefficient > 0. && coefficient <= 1. && (coefficient * coefficient).is_normal()) {
-                return Err(
-                    "Smagorinsky coefficient must be greater than zero and at most one".into(),
-                );
+            match turbulence {
+                Turbulence::Smagorinsky { coefficient } => {
+                    if !(coefficient > 0. && coefficient <= 1. && (coefficient * coefficient).is_normal()) {
+                        return Err(
+                            "Smagorinsky coefficient must be greater than zero and at most one".into(),
+                        );
+                    }
+                }
+                Turbulence::KOmegaSst { intensity, length_m } => {
+                    if self.immersed_wall.is_some() || self.cut_geometry.is_some() {
+                        return Err(
+                            "k-omega SST currently requires voxel walls without immersed or cut geometry"
+                                .into(),
+                        );
+                    }
+                    if !(intensity > 0. && intensity < 1.) {
+                        return Err("k-omega SST intensity must be between zero and one".into());
+                    }
+                    if !(length_m.is_finite() && length_m > 0.) {
+                        return Err("k-omega SST length_m must be finite and positive".into());
+                    }
+                }
             }
         }
         if self.wall == Wall::Ground && self.cell_edges_m.is_none() {

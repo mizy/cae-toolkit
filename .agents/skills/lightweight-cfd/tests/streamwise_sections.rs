@@ -1,3 +1,4 @@
+#![cfg(not(feature = "wide-span"))]
 use lightweight_cfd::{compare_rasters_json, FlowCase, ReplayPlan, Solver};
 use serde_json::Value;
 

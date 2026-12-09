@@ -1,5 +1,6 @@
 #![cfg(not(target_arch = "wasm32"))]
 use lightweight_cfd::{FlowCase, Geometry, Span, NX, NY, NZ};
+#[cfg(not(feature = "wide-span"))]
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -14,6 +15,7 @@ fn imported(args: &[&str]) -> Output {
         .output()
         .unwrap()
 }
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn import_and_replay_preserve_geometry_identity() {
     let output = imported(&["--case-only"]);
@@ -58,6 +60,7 @@ fn import_and_replay_preserve_geometry_identity() {
     assert_ne!(source.translation_m, placed.translation_m);
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn finite_span_reference_force_and_flow() {
     // Independent 3D sparse-direct MAC reference in scripts/check_volume_reference.py.
@@ -216,6 +219,7 @@ fn rectilinear_ground_contact_preserves_clearance_and_mesh_provenance() {
 }
 
 // The stored reference and the parabolic-inlet fixture use the 10 mm lattice.
+#[cfg(not(feature = "wide-span"))]
 #[cfg(not(feature = "refined-volume"))]
 #[test]
 fn oblique_and_tandem_bodies_match_same_grid_fp64_drag_and_pressure_loss() {

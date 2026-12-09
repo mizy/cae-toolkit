@@ -51,11 +51,15 @@ def wake_grid(case):
         | ((z[:-1] >= 1.09) & (z[1:] <= 1.20))
     )[::2]
     new_x = realloc(x, split_x, np.flatnonzero((x > 6.29) & (x < 10.96)))
-    new_z = realloc(z, split_z, np.flatnonzero(((z > 0) & (z < .67)) | ((z > 1.25) & (z < 1.91))))
-    index = lambda old, new: np.searchsorted(old, (new[:-1] + new[1:]) / 2) - 1
-    refined_solid = solid[index(z, new_z)[:, None, None], np.arange(ny)[None, :, None], index(x, new_x)[None, None, :]]
-    volume = lambda mask, x, z: np.einsum("zyx,z,y,x->", mask, np.diff(z), np.diff(y), np.diff(x))
-    np.testing.assert_allclose(volume(refined_solid, new_x, new_z), volume(solid, x, z), atol=1e-12, rtol=0.)
+    outer_lateral_edges = np.flatnonzero(((z > 0) & (z < .67)) | ((z > 1.25) & (z < 1.91)))
+    new_z = realloc(z, split_z, outer_lateral_edges)
+
+    parent_x = np.searchsorted(x, (new_x[:-1] + new_x[1:]) / 2) - 1
+    parent_z = np.searchsorted(z, (new_z[:-1] + new_z[1:]) / 2) - 1
+    refined_solid = solid.take(parent_z, axis=0).take(parent_x, axis=2)
+    original_volume = np.einsum("zyx,z,y,x->", solid, np.diff(z), np.diff(y), np.diff(x))
+    refined_volume = np.einsum("zyx,z,y,x->", refined_solid, np.diff(new_z), np.diff(y), np.diff(new_x))
+    np.testing.assert_allclose(refined_volume, original_volume, atol=1e-12, rtol=0.)
     assert list(case["grid_cells"]) == [len(axis) - 1 for axis in (new_x, y, new_z)]
 
     result = copy.deepcopy(case)

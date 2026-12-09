@@ -128,9 +128,43 @@ def targets_for_window(labels, times):
     return (labels * weights.reshape((-1,) + (1,) * (labels.ndim - 1))).sum(dim=0)
 
 
-def constraint_loss(result, references, span_mean, span_fluctuation, invariant):
+def constraint_loss(
+    result,
+    references,
+    span_mean,
+    span_fluctuation,
+    invariant,
+    pressure_shape=0.0,
+    pressure_time_weight=0.0,
+):
     """Optional soft priors for explicitly selected, compatible training cases."""
     penalty = 0.0
+    if pressure_shape or pressure_time_weight:
+        predicted = result.get("volume")
+        truth = references.get("volume")
+        if (
+            predicted is None
+            or truth is None
+            or not torch.isfinite(truth[..., 3]).all()
+            or truth.shape[1] < 2
+        ):
+            raise ValueError(
+                "Pressure constraints require finite Cp on at least two sampled fluid points"
+            )
+        if pressure_shape:
+            predicted_centered = predicted[..., 3] - predicted[..., 3].mean(dim=1, keepdim=True)
+            truth_centered = truth[..., 3] - truth[..., 3].mean(dim=1, keepdim=True)
+            penalty = penalty + pressure_shape * (
+                predicted_centered - truth_centered
+            ).square().mean()
+        if pressure_time_weight:
+            if len(truth) < 2:
+                raise ValueError("Pressure time constraint requires at least two frames")
+            predicted_change = predicted[..., 3].diff(dim=0)
+            truth_change = truth[..., 3].diff(dim=0)
+            penalty = penalty + pressure_time_weight * (
+                predicted_change - truth_change
+            ).square().mean()
     if span_mean or span_fluctuation:
         truth = references.get("volume")
         if (
@@ -186,6 +220,8 @@ def case_training_loss(
     span_mean=0.0,
     span_fluctuation=0.0,
     invariant=0.0,
+    pressure_shape=0.0,
+    pressure_time_weight=0.0,
     checkpoint_steps=False,
     volume_velocity_weight=1.0,
     volume_time_weight=0.0,
@@ -264,7 +300,13 @@ def case_training_loss(
     if not losses:
         raise ValueError("No observed labels in the sampled training case")
     loss = torch.stack(losses).mean() + constraint_loss(
-        result, labels, span_mean, span_fluctuation, invariant,
+        result,
+        labels,
+        span_mean,
+        span_fluctuation,
+        invariant,
+        pressure_shape,
+        pressure_time_weight,
     )
     if volume_time_weight and "volume" in labels:
         measured_change = labels["volume"].diff(dim=0)
@@ -314,15 +356,25 @@ def train(args):
     volume_velocity_weight = getattr(args, "volume_velocity_weight", 1.0)
     volume_time_weight = getattr(args, "volume_time_weight", 0.0)
     wake_velocity_weight = getattr(args, "wake_velocity_weight", 1.0)
+    pressure_shape_weight = getattr(args, "pressure_shape_weight", 0.0)
+    pressure_time_weight = getattr(args, "pressure_time_weight", 0.0)
     detach_every = getattr(args, "detach_every", None)
     curriculum = getattr(args, "rollout_curriculum", None)
     if (
-        not np.isfinite([volume_velocity_weight, volume_time_weight, wake_velocity_weight]).all()
+        not np.isfinite([
+            volume_velocity_weight,
+            volume_time_weight,
+            wake_velocity_weight,
+            pressure_shape_weight,
+            pressure_time_weight,
+        ]).all()
         or volume_velocity_weight <= 0
         or volume_time_weight < 0
         or wake_velocity_weight <= 0
+        or pressure_shape_weight < 0
+        or pressure_time_weight < 0
     ):
-        raise ValueError("Expected positive velocity weights and nonnegative time-difference weight")
+        raise ValueError("Expected positive velocity weights and nonnegative auxiliary weights")
     if curriculum and curriculum[0] > curriculum[1]:
         raise ValueError("The initial rollout length must not exceed the final length")
     cases = [read_case(path) for path in args.cases]
@@ -444,6 +496,8 @@ def train(args):
                     "volume_velocity_weight": volume_velocity_weight,
                     "volume_time_weight": volume_time_weight,
                     "wake_velocity_weight": wake_velocity_weight,
+                    "pressure_shape_weight": pressure_shape_weight,
+                    "pressure_time_weight": pressure_time_weight,
                     "detach_every": detach_every,
                     "rollout_curriculum": curriculum,
                 },
@@ -476,6 +530,8 @@ def train(args):
                 volume_velocity_weight=volume_velocity_weight,
                 volume_time_weight=volume_time_weight,
                 wake_velocity_weight=wake_velocity_weight,
+                pressure_shape=pressure_shape_weight,
+                pressure_time_weight=pressure_time_weight,
                 detach_every=detach_every,
             )
             if not torch.isfinite(loss):
@@ -577,7 +633,9 @@ def predict(args):
         output = scripts.parents[3] / "outputs/ai-cfd-solver"
         decoder_path = output / release["physicalDecoder"] / "field-decoder.pt"
     decoder = None
-    readout_info = {"volume_decoder": "coordinate"}
+    readout_info = {
+        "volume_decoder": "observed_flow_coordinate" if model.observed_flow is not None else "coordinate"
+    }
     if decoder_path is not None:
         from field_diffusion import ConditionalFieldDiffusion
 
@@ -795,6 +853,14 @@ def main():
     fit.add_argument(
         "--wake-velocity-weight", type=float, default=1.0,
         help="Additional weight for velocity errors within two body lengths behind the obstacle",
+    )
+    fit.add_argument(
+        "--pressure-shape-weight", type=float, default=0.0,
+        help="Weight for centered instantaneous Cp errors over sampled fluid points",
+    )
+    fit.add_argument(
+        "--pressure-time-weight", type=float, default=0.0,
+        help="Weight for errors in Cp changes between consecutive frames",
     )
     fit.add_argument(
         "--rollout-curriculum", type=positive, nargs=2, metavar=("FIRST", "LAST"),

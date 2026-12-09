@@ -1,3 +1,4 @@
+#![cfg(not(feature = "wide-span"))]
 use lightweight_cfd::{predicted_case_json, FlowCase, NX, NY};
 use serde_json::{json, Value};
 

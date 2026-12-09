@@ -1,3 +1,4 @@
+#![cfg(not(feature = "wide-span"))]
 #![cfg(not(target_arch = "wasm32"))]
 
 use serde_json::{json, Value};

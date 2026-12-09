@@ -5,11 +5,10 @@ import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 
 const {positionals: [url, output], values} = parseArgs({allowPositionals: true, options: {
-  'all-frames': {type: 'boolean'}, seed: {type: 'string', default: '42'}, 'audit-feedback': {type: 'boolean'},
+  'all-frames': {type: 'boolean'}, 'audit-feedback': {type: 'boolean'},
 }});
-const seed = Number(values.seed);
-if (!url || !output || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
-  throw Error('Usage: node live_benchmark.mjs URL OUTPUT_DIR [--all-frames] [--seed UINT32] [--audit-feedback]');
+if (!url || !output) {
+  throw Error('Usage: node live_benchmark.mjs URL OUTPUT_DIR [--all-frames] [--audit-feedback]');
 }
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({channel: 'chrome', headless: true});
@@ -29,13 +28,15 @@ try {
     contentType: 'text/html', body: '<!doctype html><title>CFD live timing</title>',
   }));
   await page.goto(entry);
-  const configs = await page.evaluate(async () => (await (await fetch('/workbench.json')).json()).cases.transient);
-  for (const config of configs) {
+  const {cases: {transient}, fieldDecoder} = await page.evaluate(async () => (await fetch('/workbench.json')).json());
+  if (!fieldDecoder) throw Error('The benchmark requires the shared field decoder');
+  for (const config of transient) {
     if (!config.physicalDecoderUrl) throw Error('Missing physical decoder for ' + config.name);
-    const {snapshots, ...result} = await page.evaluate(async ({config, frames, seed, auditFeedback}) => {
+    const {snapshots, ...result} = await page.evaluate(async ({config, fieldDecoder, frames, auditFeedback}) => {
       const ort = await import('/ort/ort.webgpu.min.mjs');
       const {createRunner} = await import('/workbench/runtime.mjs');
       const {liveControls} = await import('/workbench/live_controls.mjs');
+      const {loadSharedFieldDecoder} = await import('/workbench/shared_field_decoder.mjs');
       ort.env.wasm.wasmPaths = '/ort/';
       ort.env.wasm.numThreads = 1;
       ort.env.webgpu.powerPreference = 'high-performance';
@@ -50,17 +51,21 @@ try {
         if (!response.ok) throw Error('Unable to fetch ' + name);
         return response;
       };
-      const [manifest, view, inputBytes] = await Promise.all([
+      const [manifest, view, inputBytes, wetBytes] = await Promise.all([
         read('manifest.json').then(r => r.json()),
         read('view.json').then(r => r.json()),
         read('input.f32').then(r => r.arrayBuffer()),
+        read('wet-indices.u32').then(r => r.arrayBuffer()),
       ]);
       const input = new Float32Array(inputBytes);
       const split = manifest.sites * manifest.width;
       const timeline = liveControls(input.subarray(split), view.times_s);
       const initial = input.subarray(0, split);
       const requested = new Set(frames), snapshots = [], stepMs = [];
-      const settings = {live: true, physicalDecoderUrl: config.physicalDecoderUrl, seed};
+      frames = frames.filter(step => step <= (view.max_preview_steps ?? Infinity));
+      const settings = {live: true, physicalDecoderUrl: config.physicalDecoderUrl};
+      const bind = await loadSharedFieldDecoder(ort, fieldDecoder);
+      const decode = bind(view, new Uint32Array(wetBytes));
       const runner = await createRunner(ort, base, manifest, settings);
       ort.env.webgpu.device.addEventListener('uncapturederror', event => console.error(event.error.message));
       const setupMs = performance.now() - loadStart;
@@ -69,14 +74,17 @@ try {
       let firstFailure;
       const stateDigests = {};
       try {
-        const reset = await runner.reset(initial);
-        capture(0, reset.field);
+        const resetStart = performance.now();
+        const first = await decode((await runner.reset(initial)).field);
+        const initialDecodeMs = performance.now() - resetStart;
+        capture(0, first);
         for (let step = 1; step <= frames.at(-1); step++) {
           try {
-            const result = await runner.advance(timeline.at(step));
-            stepMs.push(result.total_ms);
+            const started = performance.now();
+            const field = await decode((await runner.advance(timeline.at(step))).field);
+            stepMs.push(performance.now() - started);
             if (auditFeedback && (step === 2 || step === frames.at(-1))) stateDigests[step] = await runner.latentDigest();
-            if (requested.has(step)) capture(step, result.field);
+            if (requested.has(step)) capture(step, field);
           } catch (error) {
             if (!String(error).includes('预测场出现非有限值')) throw error;
             firstFailure = {step, error: String(error)};
@@ -91,49 +99,52 @@ try {
         await runner.reset(initial);
         await runner.advance(timeline.at(1));
         await new Promise(resolve => setTimeout(resolve, 450));
-        const resumed = await runner.advance(timeline.at(2));
+        const resumed = await decode((await runner.advance(timeline.at(2))).field);
         const pauseResumeMatches = snapshots.find(frame => frame.step === 2)?.bytes ===
-          new Uint8Array(resumed.field.buffer, resumed.field.byteOffset, resumed.field.byteLength).toBase64();
+          new Uint8Array(resumed.buffer, resumed.byteOffset, resumed.byteLength).toBase64();
         let feedbackAudit;
         if (auditFeedback && !firstFailure) {
-          // Skip all field decodes with a different seed; the latent rollout must be identical.
-          const alternate = await createRunner(ort, base, manifest, {...settings, seed: (seed + 1) >>> 0});
+          // Skip intermediate readouts; identical states must also decode into identical fields.
+          const alternate = await createRunner(ort, base, manifest, settings);
           try {
             await alternate.reset(initial, {decode: false});
             const fresh = {}, stepOnly = [], readOnly = [];
-            let differentDecodedField = false;
+            let matchingDecodedField = false;
             for (let step = 1; step <= frames.at(-1); step++) {
               const result = await alternate.advance(timeline.at(step), {decode: false});
               stepOnly.push(result.total_ms);
               if (Object.hasOwn(stateDigests, step)) fresh[step] = await alternate.latentDigest();
               if (step === 2) {
-                const {field} = await alternate.decode();
-                differentDecodedField = field.some((value, i) => value !== resumed.field[i]);
+                const field = await decode((await alternate.decode()).field);
+                matchingDecodedField = field.every((value, i) => value === resumed[i]);
               }
             }
-            if (Object.keys(stateDigests).some(step => stateDigests[step] !== fresh[step]) || !differentDecodedField) {
+            if (Object.keys(stateDigests).some(step => stateDigests[step] !== fresh[step]) || !matchingDecodedField) {
               throw Error('The display/feedback independence check failed');
             }
             for (let sample = 0; sample < 25; sample++) {
-              readOnly.push((await alternate.decode()).total_ms);
+              const started = performance.now();
+              await decode((await alternate.decode()).field);
+              readOnly.push(performance.now() - started);
             }
             feedbackAudit = {decoded_latent_sha256: stateDigests, alternate_latent_sha256: fresh,
               warm_step_without_decode_ms: warmTimings(stepOnly), warm_decode_and_readback_ms: warmTimings(readOnly),
-              alternate_seed: (seed + 1) >>> 0, different_decoded_field: differentDecodedField};
+              identical_decoded_field: matchingDecodedField};
           } finally {
             await alternate.dispose();
           }
         }
         return {
-          id: config.id, name: config.name, adapter: adapterInfo, manifest, seed, physical_decoder_sha256: config.decoderSha256, feedback_audit: feedbackAudit, snapshots,
-          setup_ms: setupMs, initial_decode_ms: reset.total_ms, first_step_ms: stepMs[0],
+          id: config.id, name: config.name, adapter: adapterInfo, manifest, field_decoder_sha256: fieldDecoder.sha256,
+          coordinate_projection_sha256: config.decoderSha256, feedback_audit: feedbackAudit, snapshots,
+          setup_ms: setupMs, initial_decode_ms: initialDecodeMs, first_step_ms: stepMs[0],
           warm_step_ms: warmTimings(stepMs),
           step_ms: stepMs, first_failure: firstFailure ?? null, pause_resume_bitwise_match: pauseResumeMatches,
         };
       } finally {
         await runner.dispose();
       }
-    }, {config, frames, seed, auditFeedback: values['audit-feedback']});
+    }, {config, fieldDecoder, frames, auditFeedback: values['audit-feedback']});
     assert.equal(result.adapter.vendor.toLowerCase(), 'apple');
     assert.ok(result.pause_resume_bitwise_match);
     const caseDir = join(output, config.id);

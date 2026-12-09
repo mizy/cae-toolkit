@@ -1,0 +1,17 @@
+html[data-cfd-pane] .topbar,
+html[data-cfd-pane] [data-workbench-home],
+html[data-cfd-pane] a[href="./"],
+html[data-cfd-pane] label:has(#example),
+html[data-cfd-pane="vof"] label:has(#case),
+html[data-cfd-pane="flow"] .case-actions a[href^="?example="],
+html[data-cfd-pane="flow"] .case-actions a[href^="vof.html"],
+html[data-cfd-pane="flow"] .case-actions a[href="volume-preview.html"],
+html[data-cfd-pane="flow"] nav[aria-label="热工况示例"] {
+  display: none !important;
+}
+
+html[data-cfd-pane="refinement"] label:has(#example) { display: flex !important; }
+
+html[data-cfd-pane] body.project {
+  --workbench-chrome-height: 0px;
+}

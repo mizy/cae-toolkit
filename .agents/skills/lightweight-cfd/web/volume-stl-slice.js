@@ -1,5 +1,21 @@
 const tolerance = 1e-10; // metres, well below the precision of the STL
 
+export function readBinaryStl(bytes, scaleToM = 1) {
+  if (bytes.byteLength < 84) throw Error('STL 长度异常');
+  const data = new DataView(bytes);
+  const triangles = data.getUint32(80, true);
+  if (!triangles || bytes.byteLength !== 84 + 50 * triangles) throw Error('STL 三角面数据异常');
+  const positions = new Float32Array(triangles * 9);
+  for (let i = 0; i < triangles; i++) for (let j = 0; j < 9; j++) {
+    const value = data.getFloat32(84 + 50*i + 12 + 4*j, true) * scaleToM;
+    if (!Number.isFinite(value)) throw Error('STL 坐标异常');
+    positions[9*i + j] = value;
+  }
+  let hash = 14695981039346656037n;
+  for (const byte of new Uint8Array(bytes)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 1099511628211n);
+  return {positions, hash:'fnv1a64-' + hash.toString(16).padStart(16, '0')};
+}
+
 function sectionSegments(positions, axis, level) {
   const u = (axis + 1) % 3, v = (axis + 2) % 3;
   const segments = [];

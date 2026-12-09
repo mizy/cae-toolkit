@@ -26,7 +26,12 @@ pub(super) struct FaceGrid {
 }
 
 impl FaceGrid {
-    pub(super) fn cell_values(&self, c: usize, case: &FlowCase, cut: Option<&crate::cut_geometry::PreparedCutGeometry>) -> ([f32; 3], f32) {
+    pub(super) fn cell_values(
+        &self,
+        c: usize,
+        case: &FlowCase,
+        cut: Option<&crate::cut_geometry::PreparedCutGeometry>,
+    ) -> ([f32; 3], f32) {
         let (nx, ny, nz) = (NX as usize, NY as usize, NZ as usize);
         let (i, j, k) = (c % nx, (c / nx) % ny, c / (nx * ny));
         let x = i + (nx + 1) * (j + ny * k);
@@ -38,9 +43,15 @@ impl FaceGrid {
         ];
         if let Some(mesh) = cut {
             let [ax, ay, az, volume] = mesh.packed[c];
-            if volume == 0. { return (center, 0.); }
+            if volume == 0. {
+                return (center, 0.);
+            }
             let plane = nx * ny;
-            let mx = if i == 0 { mesh.packed[plane * nz + j + ny * k][0] } else { mesh.packed[c - 1][0] };
+            let mx = if i == 0 {
+                mesh.packed[plane * nz + j + ny * k][0]
+            } else {
+                mesh.packed[c - 1][0]
+            };
             let my = if j == 0 { 0. } else { mesh.packed[c - nx][1] };
             let mz = mesh.packed[(c + plane * (nz - 1)) % (plane * nz)][2];
             let flux_rate = (ax * self.x[x + 1] - mx * self.x[x]) / case.width(0, i)

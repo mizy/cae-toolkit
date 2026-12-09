@@ -3,14 +3,20 @@ use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt;
 mod field_export;
 mod immersed_boundary;
+mod local_mac;
+mod local_mesh;
+mod local_momentum;
 mod mac_faces;
 mod particles;
 mod pressure_fallback;
 mod sections;
+mod sst;
 mod steady;
 mod wake_pulse;
 mod warm;
 pub use immersed_boundary::ImmersedWall;
+pub use local_mac::{LocalMac, LocalMacPlan};
+pub use local_mesh::{local_grid_preview_json, LocalMacCase};
 pub use particles::dispersed_run_json;
 pub use steady::SteadyRun;
 pub use wake_pulse::WakePulse;
@@ -28,9 +34,14 @@ pub use case::{
 };
 pub use thermal_config::{BuoyancyCase, MeltingCase, ThermalAdvection, ThermalCase};
 mod stl;
+mod stl_cut;
 mod thermal;
 mod turbulent_wall;
 pub use stl::{voxelize_stl, voxelize_stl_centered, StlRaster};
+pub use stl_cut::{
+    clip_stl, cut_stl_case, stl_cut_case_json, stl_cut_geometry_json, StlCutDiagnostics,
+    StlCutGeometry,
+};
 mod channel_check;
 mod provenance;
 mod raster_lift;
@@ -40,6 +51,32 @@ mod replay;
 pub use channel_check::plane_channel;
 pub use provenance::solver_revision;
 pub use replay::{parse_replay_json, ReplayCursor, ReplayPlan, REPLAY_FORMAT};
+
+async fn read_gpu_floats(
+    device: &wgpu::Device,
+    buffer: &wgpu::Buffer,
+    size: u64,
+) -> Result<Vec<f32>, String> {
+    let slice = buffer.slice(0..size);
+    let (tx, rx) = futures_channel::oneshot::channel();
+    slice.map_async(wgpu::MapMode::Read, move |r| {
+        let _ = tx.send(r);
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_arch = "wasm32")]
+    let _ = device;
+    rx.await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let mapped = slice.get_mapped_range().map_err(|e| e.to_string())?;
+    let values = bytemuck::cast_slice(&mapped).to_vec();
+    drop(mapped);
+    buffer.unmap();
+    Ok(values)
+}
 
 pub const GRID_FACTOR: u32 = if cfg!(feature = "refined-volume") {
     2
@@ -313,6 +350,7 @@ pub struct Solver {
     particles: Option<particles::Particles>,
     steady: Option<steady::Probe>,
     immersed_boundary: Option<ImmersedBoundaryGpu>,
+    sst: Option<sst::Sst>,
     mask_buffer: wgpu::Buffer,
     cut_mesh: Option<cut_geometry::PreparedCutGeometry>,
     span_groups: u32,
@@ -371,6 +409,7 @@ impl Solver {
         let nu = case.kinematic_viscosity_m2_s;
         let smagorinsky_cs_squared = match case.turbulence {
             Some(Turbulence::Smagorinsky { coefficient }) => coefficient * coefficient,
+            Some(Turbulence::KOmegaSst { .. }) => 0.,
             None => 0.,
         };
         let p_out = case.outlet_pressure_pa;
@@ -393,8 +432,24 @@ impl Solver {
                 &info.name
             }
         );
+        // The packed solid mask is a uniform binding; refined lattices exceed the 64 KiB
+        // default, so ask for what the mask needs, never more than the adapter offers.
+        let mask_bytes = u64::from((NX * NY * NZ).div_ceil(128)) * 16;
+        let mut required_limits = wgpu::Limits::default();
+        if mask_bytes > u64::from(required_limits.max_uniform_buffer_binding_size) {
+            let offered = adapter.limits().max_uniform_buffer_binding_size;
+            if u64::from(offered) < mask_bytes {
+                return Err(format!(
+                    "this lattice needs a {mask_bytes} byte solid mask binding; the adapter allows {offered}"
+                ));
+            }
+            required_limits.max_uniform_buffer_binding_size = mask_bytes;
+        }
         let (device, queue) = adapter
-            .request_device(&Default::default())
+            .request_device(&wgpu::DeviceDescriptor {
+                required_limits,
+                ..Default::default()
+            })
             .await
             .map_err(|e| e.to_string())?;
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -430,9 +485,17 @@ impl Solver {
             U::STORAGE | if cfg!(test) { U::COPY_SRC } else { U::empty() },
         );
         let pressure = buffer("kinematic pressure", 4 * n, U::STORAGE | checkpoint_usage);
+        let sst_active = matches!(case.turbulence, Some(Turbulence::KOmegaSst { .. }));
+        let pressure_planes = if sst_active {
+            3
+        } else if case.turbulence.is_some() {
+            2
+        } else {
+            1
+        };
         let divergence = buffer(
-            "Poisson RHS and optional SGS viscosity",
-            4 * n * if case.turbulence.is_some() { 2 } else { 1 },
+            "Poisson RHS, optional eddy viscosity and SST blending",
+            4 * n * pressure_planes,
             U::STORAGE,
         );
         let pixels = buffer(
@@ -545,6 +608,22 @@ impl Solver {
             contents: bytemuck::cast_slice(&mask),
             usage: U::UNIFORM,
         });
+        let sst = sst_active
+            .then(|| {
+                sst::Sst::new(
+                    &device,
+                    &queue,
+                    case,
+                    depth,
+                    &raster,
+                    &velocity,
+                    &params,
+                    &mask_buffer,
+                    &weights,
+                    &divergence,
+                )
+            })
+            .transpose()?;
         let buffers = [
             &velocity,
             &predicted,
@@ -620,7 +699,7 @@ impl Solver {
             label: Some("square cylinder"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "const IMMERSED:bool={immersed};const AXIAL_DUCT:bool={axial_duct};const PROFILED_INLET:bool={profiled_inlet};const EQUILIBRIUM_WALL:bool={equilibrium_wall};const EQUILIBRIUM_FLOOR_ONLY:bool={equilibrium_floor_only};const WALL_ROUGHNESS_M:f32={wall_roughness_m:e};const CUT_CELLS:bool={cut_cells};const CUT_OFFSET:u32={cut_offset}u;const SEALED_SPAN:bool={sealed_span};const BOTTOM_NO_SLIP:bool={bottom_no_slip};const TOP_NO_SLIP:bool={top_no_slip};const SIDE_NO_SLIP:bool={side_no_slip};const PULSED:bool={pulsed};const QUADRATIC_WALL:bool={quadratic_wall};const DIFFUSION_FACTOR:f32={diffusion_factor:e};const RECT:bool={rect};const SMAGORINSKY_CS_SQUARED:f32={smagorinsky_cs_squared:e};const GROUND:bool={ground};const HEIGHT:f32={height:e};const SPAN:f32={span:e};const GRID_X:u32={NX}u; const GRID_Y:u32={NY}u; const BLOCK:u32=8u*{GRID_FACTOR}u; const PRESSURE_PORTS:bool={ports}; const drive_drop:f32={drive_drop:e}; const REFINE:bool={refine}; const MASK_VECS:u32={mask_vecs}u; const VOLUMETRIC:bool={volumetric}; const FACE_COUNT:u32={face_count}u; const REFERENCE_SQUARE:bool={reference_square}; const NO_SLIP:bool={no_slip}; const PARABOLIC:bool={parabolic}; const rho:f32={density:e}; const nu:f32={nu:e}; const p_out:f32={p_out:e}; const dx:f32={dx:e}; const dt:f32={dt:e}; const DEPTH:i32={depth}; const WORKGROUP_Z:u32={workgroup_z};\n{}",
+                    "const IMMERSED:bool={immersed};const AXIAL_DUCT:bool={axial_duct};const PROFILED_INLET:bool={profiled_inlet};const EQUILIBRIUM_WALL:bool={equilibrium_wall};const EQUILIBRIUM_FLOOR_ONLY:bool={equilibrium_floor_only};const WALL_ROUGHNESS_M:f32={wall_roughness_m:e};const CUT_CELLS:bool={cut_cells};const CUT_OFFSET:u32={cut_offset}u;const SEALED_SPAN:bool={sealed_span};const BOTTOM_NO_SLIP:bool={bottom_no_slip};const TOP_NO_SLIP:bool={top_no_slip};const SIDE_NO_SLIP:bool={side_no_slip};const PULSED:bool={pulsed};const QUADRATIC_WALL:bool={quadratic_wall};const DIFFUSION_FACTOR:f32={diffusion_factor:e};const RECT:bool={rect};const SMAGORINSKY_CS_SQUARED:f32={smagorinsky_cs_squared:e};const SST:bool={sst_active};const GROUND:bool={ground};const HEIGHT:f32={height:e};const SPAN:f32={span:e};const GRID_X:u32={NX}u; const GRID_Y:u32={NY}u; const BLOCK:u32=8u*{GRID_FACTOR}u; const PRESSURE_PORTS:bool={ports}; const drive_drop:f32={drive_drop:e}; const REFINE:bool={refine}; const MASK_VECS:u32={mask_vecs}u; const VOLUMETRIC:bool={volumetric}; const FACE_COUNT:u32={face_count}u; const REFERENCE_SQUARE:bool={reference_square}; const NO_SLIP:bool={no_slip}; const PARABOLIC:bool={parabolic}; const rho:f32={density:e}; const nu:f32={nu:e}; const p_out:f32={p_out:e}; const dx:f32={dx:e}; const dt:f32={dt:e}; const DEPTH:i32={depth}; const WORKGROUP_Z:u32={workgroup_z};\n{}",
                     concat!(
                         include_str!("flow.wgsl"),
                         "\n",
@@ -736,6 +815,7 @@ impl Solver {
             particles: None,
             steady: None,
             immersed_boundary,
+            sst,
             mask_buffer,
             cut_mesh,
             quiescent: !ports && case.thermal.as_ref().is_some_and(|t| t.buoyancy.is_none()),
@@ -861,23 +941,7 @@ impl Solver {
         self.download_floats(&self.read, size).await
     }
     async fn download_floats(&self, buffer: &wgpu::Buffer, size: u64) -> Result<Vec<f32>, String> {
-        let slice = buffer.slice(0..size);
-        let (tx, rx) = futures_channel::oneshot::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        #[cfg(not(target_arch = "wasm32"))]
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| e.to_string())?;
-        rx.await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?;
-        let mapped = slice.get_mapped_range().map_err(|e| e.to_string())?;
-        let values = bytemuck::cast_slice(&mapped).to_vec();
-        drop(mapped);
-        buffer.unmap();
-        Ok(values)
+        read_gpu_floats(&self.device, buffer, size).await
     }
     fn validate_step(&self, speed: f32, layer: u32) -> Result<(), String> {
         self.case.validate_speed(speed)?;
@@ -954,7 +1018,10 @@ impl Solver {
             let mut p = enc.begin_compute_pass(&Default::default());
             p.set_bind_group(0, &self.bind, &[]);
             if first_cycle {
-                if sgs {
+                if let Some(sst) = &self.sst {
+                    sst.prepare(&mut p);
+                    p.set_bind_group(0, &self.bind, &[]);
+                } else if sgs {
                     self.dispatch(&mut p, Kernel::PrepareSgs);
                 }
                 self.dispatch(&mut p, Kernel::Predict);
@@ -1096,6 +1163,9 @@ impl Solver {
             }
             offset += field.size();
         }
+        if let Some(sst) = &self.sst {
+            sst.save_or_restore(enc, restore);
+        }
     }
     /// Amortize GPU/host synchronization over an interactive frame. Every
     /// speculative step must pass the same check; otherwise replay from the
@@ -1222,7 +1292,7 @@ impl Solver {
         learned: bool,
         count: u32,
     ) -> Result<Vec<f32>, String> {
-        if count > 1 {
+        if count > 1 && self.sst.is_none() {
             let max_cycles = if self.case.refine_projection() { 8 } else { 4 };
             let cycles = self.last_sweeps.div_ceil(SWEEPS).clamp(1, max_cycles);
             let params: Vec<_> = (1..=count)
@@ -1297,6 +1367,11 @@ impl Solver {
             let mut restore = self.device.create_command_encoder(&Default::default());
             self.save_or_restore(&mut restore, true);
             self.queue.submit([restore.finish()]);
+        }
+        if count > 1 && self.sst.is_some() {
+            let mut enc = self.device.create_command_encoder(&Default::default());
+            self.save_or_restore(&mut enc, false);
+            self.queue.submit([enc.finish()]);
         }
         let mut result = Vec::with_capacity(count as usize * FRAME_FLOATS);
         let mut peak = SWEEPS;
@@ -1386,6 +1461,11 @@ impl Solver {
                 if let Some(probe) = &self.steady {
                     let mut enc = self.device.create_command_encoder(&Default::default());
                     probe.observe(&mut enc);
+                    self.queue.submit([enc.finish()]);
+                }
+                if let Some(sst) = &self.sst {
+                    let mut enc = self.device.create_command_encoder(&Default::default());
+                    sst.update(&mut enc);
                     self.queue.submit([enc.finish()]);
                 }
                 self.record_metrics(&values);
@@ -1698,8 +1778,17 @@ mod tests {
     #[test]
     fn span_reduction_matches_3d_speed_and_pressure() {
         pollster::block_on(async {
-            let mut plane = Solver::new().await.unwrap();
-            let mut full = Solver::with_full_span(true).await.unwrap();
+            // The 64-layer span stops the iterative projection at the default
+            // divergence limit with a larger field residual than the spectral
+            // plane solve; a tenfold tighter limit isolates the span reduction.
+            let limit = if cfg!(feature = "wide-span") { 0.1 } else { 1. };
+            let case = |span| FlowCase {
+                span,
+                max_fractional_volume_imbalance_per_step: DT * DIV_TOL * limit,
+                ..Default::default()
+            };
+            let mut plane = Solver::from_case(&case(Span::Plane)).await.unwrap();
+            let mut full = Solver::from_case(&case(Span::Full)).await.unwrap();
             let mut drag = [0.; 2];
             for _ in 0..240 {
                 drag[0] = plane.advance(1., 4, true).await.unwrap()[0];
@@ -2046,6 +2135,47 @@ mod tests {
                 "pressure range {:?}",
                 &frame[1..3]
             );
+        });
+    }
+
+    #[cfg(feature = "wide-span")]
+    #[test]
+    fn k_omega_sst_state_stays_finite_and_positive_on_a_voxel_body() {
+        pollster::block_on(async {
+            let mut case = FlowCase::parse(include_str!("../web/samples/ahmed-25.json")).unwrap();
+            case.immersed_wall = None;
+            case.turbulence = Some(Turbulence::KOmegaSst {
+                intensity: 0.01,
+                length_m: 0.1,
+            });
+            case.wind_tunnel = Some(WindTunnel {
+                floor: TunnelWall::NoSlip,
+                ceiling: TunnelWall::Slip,
+                sides: TunnelWall::NoSlip,
+            });
+            let mut solver = Solver::from_case(&case).await.unwrap();
+            for _ in 0..4 {
+                solver
+                    .advance_batch(case.inlet_speed_m_s, 4, true, 4)
+                    .await
+                    .unwrap();
+            }
+            let sst = solver.sst.as_ref().unwrap();
+            let [k_min, k_max, omega_min, omega_max, k_mean, omega_mean] =
+                sst.audit(&solver.device, &solver.queue).await.unwrap();
+            // Solid cells hold zero by construction; the audit also rejects non-finite values.
+            assert!(k_min >= 0. && k_max > 0. && k_mean > 0., "k {k_min} {k_max} {k_mean}");
+            assert!(
+                omega_min >= 0. && omega_max > 0. && omega_mean > 0.,
+                "omega {omega_min} {omega_max} {omega_mean}"
+            );
+            let audit = sst
+                .audit_contracts(&solver.device, &solver.queue)
+                .await
+                .unwrap();
+            assert_eq!(&audit[..4], &[1., 0., 1., 0.]);
+            assert!(audit[4].is_finite() && (audit[4] - audit[5]).abs() <= f32::EPSILON);
+            assert!(audit[6] > 0. && (audit[6] + audit[7]).abs() <= f32::EPSILON);
         });
     }
 }

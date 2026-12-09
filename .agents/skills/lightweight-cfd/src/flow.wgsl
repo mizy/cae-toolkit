@@ -85,7 +85,7 @@ fn widths(c:vec3i)->vec3f{
 fn centre_distance(c:vec3i,e:vec3i)->f32{
   return dot(.5*(widths(c)+widths(c+e)),abs(vec3f(e)));
 }
-const RECT_TRANSPORT_CHECK = RECT && (QUADRATIC_WALL || SMAGORINSKY_CS_SQUARED>0. || IMMERSED || AXIAL_DUCT || SEALED_SPAN || EQUILIBRIUM_WALL);
+const RECT_TRANSPORT_CHECK = RECT && (QUADRATIC_WALL || SMAGORINSKY_CS_SQUARED>0. || SST || IMMERSED || AXIAL_DUCT || SEALED_SPAN || EQUILIBRIUM_WALL);
 // Diffusion and limited face transport on the dual volume around a MAC face.
 fn rect_transport(c:vec3i,k:u32,a:vec3i,d:u32,e:vec3i,v:f32,lo:f32,hi:f32,mirrored:vec2<bool>)->vec2f{
   let h=widths(c);let hplus=widths(c+a);let high=widths(c+e);let low=widths(c-e);
@@ -121,6 +121,16 @@ fn rect_transport(c:vec3i,k:u32,a:vec3i,d:u32,e:vec3i,v:f32,lo:f32,hi:f32,mirror
   var grad_hi=(hi-v)/dp;
   var weight_lo=select(1.,2.,mirrored.x)/dm;
   var weight_hi=select(1.,2.,mirrored.y)/dp;
+  // A mirrored ghost lies one fluid-cell width beyond the face, not at the
+  // geometrically smoothed spacing between unequal fluid and solid cells.
+  if(mirrored.x){
+    grad_lo=2.*v/h[d];
+    weight_lo=2./h[d];
+  }
+  if(mirrored.y){
+    grad_hi=-2.*v/h[d];
+    weight_hi=2./h[d];
+  }
   if(QUADRATIC_WALL && mirrored.x){
     grad_lo=wall_gradient(v,c,k,a,-e)/h[d];
     weight_lo=wall_row_bound(h[d], high[d]);
@@ -145,7 +155,7 @@ fn rect_transport(c:vec3i,k:u32,a:vec3i,d:u32,e:vec3i,v:f32,lo:f32,hi:f32,mirror
   let base=(viscous_flux-(fp-fm))/dual_width;
   if(!RECT_TRANSPORT_CHECK){return vec2f(base,0.);}
   var upper=vec2f(0.);var lower=vec2f(0.);
-  if(SMAGORINSKY_CS_SQUARED>0.){
+  if(SMAGORINSKY_CS_SQUARED>0. || SST){
     upper=sgs_edge(select(c,c+e,normal),k,a,d,e,dp);
     lower=sgs_edge(select(c-e,c,normal),k,a,d,e,dm);
   }

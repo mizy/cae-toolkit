@@ -1,0 +1,6 @@
+{
+  "format": "ai-cfd-shared-field-diffusion-v1",
+  "sha256": "867e48c03fb703db3e098f755c2010d02e982a5421432fffc5d6a06c4c53b20b",
+  "phaseLabels": false,
+  "denoiseSteps": 2
+}

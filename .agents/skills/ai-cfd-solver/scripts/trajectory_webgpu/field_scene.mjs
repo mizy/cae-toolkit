@@ -1,6 +1,8 @@
 // @entry Render AI-predicted CFD volumes with the lightweight CFD 3D viewer.
 import {createVolumeScene} from '/lightweight/vendor/mz-3d-viewer/scene.js';
 import {createVolumeTracers, volumeStreamlines} from '/lightweight/volume-tracers.js';
+import {volumeMesh} from '/lightweight/vof-surface.js';
+import {createStlSlices, exteriorSamplingWeights} from '/lightweight/volume-stl-slice.js';
 
 const SPEED_COLORS = [[65, 76, 159], [52, 127, 185], [54, 175, 199], [85, 214, 175], [255, 202, 107]];
 const PRESSURE_COLORS = [[70, 112, 226], [96, 178, 222], [218, 229, 216], [245, 177, 103], [231, 92, 76]];
@@ -61,15 +63,38 @@ function bodyFaces(field) {
 }
 
 function scalar(field, index, quantity) {
+  if (quantity === 'alpha' || quantity === 'interface') return field.alpha[index];
   if (quantity === 'cp') return field.p[index];
   if (quantity === 'u') return field.u[index * 3];
   if (quantity === 'v') return field.u[index * 3 + 1];
+  if (quantity === 'w') return field.u[index * 3 + 2];
+  if (quantity === 'omega_z' || quantity === 'swirl') {
+    const {dim: [nx, ny], mask, u, meta} = field;
+    const x = index % nx, y = Math.floor(index / nx) % ny;
+    function gradient(lo, hi, component, spacing) {
+      const hasLo = lo >= 0 && !mask[lo], hasHi = hi >= 0 && !mask[hi];
+      const count = Number(hasLo) + Number(hasHi);
+      return count ? (u[(hasHi ? hi : index) * 3 + component] -
+        u[(hasLo ? lo : index) * 3 + component]) / (spacing * count) : 0;
+    }
+    const fromX = component => gradient(x ? index - 1 : -1, x + 1 < nx ? index + 1 : -1, component, meta.spacing_m[0]);
+    const fromY = component => gradient(y ? index - nx : -1, y + 1 < ny ? index + nx : -1, component, meta.spacing_m[1]);
+    const vx = fromX(1), uy = fromY(0), omega = vx - uy;
+    if (quantity === 'omega_z') return omega;
+    const normal = (fromX(0) - fromY(1)) / 2;
+    return Math.sign(omega) * Math.sqrt(Math.max(0, -normal * normal - vx * uy));
+  }
   return Math.hypot(field.u[index * 3], field.u[index * 3 + 1], field.u[index * 3 + 2]);
 }
 
 function fieldRange(field, quantity) {
-  if (quantity === 'u' || quantity === 'v') {
-    const speed = field.meta.velocity_scale_m_s * (quantity === 'v' ? .3 : 1);
+  const scale = field.meta.display_ranges?.[quantity];
+  if (scale?.length === 2) return scale;
+  if (quantity === 'alpha' || quantity === 'interface') return [0, 1];
+  if (quantity === 'omega_z') return [-20, 20];
+  if (quantity === 'swirl') return [-10, 10];
+  if (quantity === 'u' || quantity === 'v' || quantity === 'w') {
+    const speed = field.meta.velocity_scale_m_s * (quantity === 'u' ? 1 : .3);
     return [-speed, speed];
   }
   if (quantity === 'speed') return [0, field.max || 1];
@@ -83,6 +108,71 @@ function fieldRange(field, quantity) {
   return Number.isFinite(min) && Number.isFinite(max) ? [min, max] : [0, 1];
 }
 
+// Interpolate the displayed field from its wet samples, including at the STL cut.
+function sliceFaces(field, axis, index, color, read, edges, clip) {
+  const {dim, mask} = field;
+  const j = (axis + 1) % 3, k = (axis + 2) % 3;
+  const across = dim[j], along = dim[k], pitch = across + 1;
+  const sums = new Float32Array(pitch * (along + 1));
+  const counts = new Uint8Array(sums.length);
+  const point = [0, 0, 0];
+  point[axis] = index;
+  for (let b = 0; b < along; b++) {
+    point[k] = b;
+    for (let a = 0; a < across; a++) {
+      point[j] = a;
+      const cell = cellIndex(dim, ...point);
+      if (mask[cell]) continue;
+      const value = read(cell);
+      const first = a + b * pitch;
+      const vertices = [first, first + 1, first + pitch + 1, first + pitch];
+      for (const v of vertices) {
+        sums[v] += value;
+        counts[v]++;
+      }
+    }
+  }
+  const vertexColors = Array.from(sums, (sum, i) => counts[i] ? color(sum / counts[i]) : null);
+  const cut = [];
+  for (let b = 0; b < along; b++) {
+    point[k] = b;
+    for (let a = 0; a < across; a++) {
+      point[j] = a;
+      const parts = clip?.cells.get(b * across + a);
+      if (parts === null || parts?.length === 0 ||
+        ((!clip || field.meta.planar) && mask[cellIndex(dim, ...point)])) continue;
+      const first = a + b * pitch;
+      const vertices = [first, first + 1, first + pitch + 1, first + pitch];
+      const pts = parts ? null : face(axis, index + .5, a, b);
+      if (!parts && vertices.every(i => counts[i])) {
+        cut.push({pts, fills: vertices.map(i => vertexColors[i])});
+        continue;
+      }
+      const polygons = parts ?? [{pts}];
+      let fallback;
+      for (const part of polygons) {
+        const fills = part.pts.map(p => {
+          const u = p[j] - a, v = p[k] - b;
+          const weights = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v];
+          let sum = 0, total = 0;
+          for (const [i, vertex] of vertices.entries()) {
+            if (!counts[vertex]) continue;
+            total += weights[i];
+            sum += (sums[vertex] / counts[vertex]) * weights[i];
+          }
+          if (total > 1e-8) return color(sum / total);
+          fallback ??= exteriorSamplingWeights(polygons, point, axis, edges, mask);
+          if (fallback.length) return color(fallback.reduce((acc, [cell, weight]) =>
+            acc + weight * read(cell), 0));
+          return null;
+        });
+        if (fills.every(Boolean)) cut.push({...part, fills});
+      }
+    }
+  }
+  return cut;
+}
+
 function sameMask(left, right) {
   if (!left || left.length !== right.length) return false;
   if (left === right) return true;
@@ -93,8 +183,10 @@ function sameMask(left, right) {
 export async function createFieldScene(canvas, navCube) {
   const scene = await createVolumeScene(canvas, {navCube});
   let mask, dimensions, spacing, edges, body = [], cloud, current, currentColor, showParticles = false;
+  let surface, stlSlices, geometryVersion = 0;
   let tracerSubsteps;
-  let lineField, lineData;
+  let lineField, lineDensity, lineData;
+  let surfaceField, phaseMesh;
 
   function draw(field, options) {
     const {dim, meta, mask: nextMask, u, p} = field;
@@ -108,17 +200,24 @@ export async function createFieldScene(canvas, navCube) {
     if (![0, 1, 2].includes(axis) || !Number.isInteger(index) || index < 0 || index >= dim[axis]) {
       throw new Error('Invalid slice position');
     }
-    if (!['speed', 'u', 'v', 'cp'].includes(options.quantity)) throw new Error('Invalid field quantity');
+    const isInterface = options.quantity === 'interface';
+    const showPhase = isInterface || options.quantity === 'alpha';
+    if (!['speed', 'u', 'v', 'w', 'cp', 'omega_z', 'swirl', 'alpha', 'interface'].includes(options.quantity) ||
+        (showPhase && field.alpha?.length !== nextMask.length)) throw new Error('Invalid field quantity');
 
     const geometryChanged = !dimensions || !dim.every((value, i) =>
       dimensions[i] === value && spacing[i] === meta.spacing_m[i]
-    ) || !sameMask(mask, nextMask);
+    ) || surface !== meta.surface || !sameMask(mask, nextMask);
     if (geometryChanged) {
+      geometryVersion++;
       dimensions = dim.slice();
       spacing = meta.spacing_m.slice();
       mask = nextMask.slice();
       edges = dim.map((size, axis) => Array.from({length: size + 1}, (_, i) => i * spacing[axis]));
-      body = bodyFaces(field);
+      surface = meta.surface;
+      stlSlices = surface ? createStlSlices(surface, edges) : undefined;
+      body = surface ? [] : bodyFaces(field);
+      if (surface) scene.setSurface(surface);
       cloud = createVolumeTracers(field, canvas.clientWidth < 600 ? 480 : 960);
       lineField = null;
     }
@@ -126,45 +225,69 @@ export async function createFieldScene(canvas, navCube) {
     current = field;
     showParticles = Boolean(options.particles);
     tracerSubsteps = options.tracerSubsteps;
-    const range = fieldRange(field, options.quantity);
-    const palette = options.quantity === 'speed' ? SPEED_COLORS : PRESSURE_COLORS;
-    currentColor = index => colorRamp(scalar(field, index, options.quantity), range, palette);
-    const j = (axis + 1) % 3, k = (axis + 2) % 3;
-    const cut = [];
-    for (let b = 0; b < dim[k]; b++) {
-      for (let a = 0; a < dim[j]; a++) {
-        const point = [0, 0, 0];
-        point[axis] = index;
-        point[j] = a;
-        point[k] = b;
-        const cell = cellIndex(dim, ...point);
-        if (nextMask[cell]) continue;
-        cut.push({pts: face(axis, index + 0.5, a, b), fill: currentColor(cell)});
+    const reference = isInterface ? null : options.reference;
+    const read = index => scalar(field, index, options.quantity) -
+      (reference ? scalar(reference, index, options.quantity) : 0);
+    let range = fieldRange(field, options.quantity);
+    if (reference) {
+      let limit = 0;
+      for (let i = 0; i < nextMask.length; i++) {
+        if (!nextMask[i]) limit = Math.max(limit, Math.abs(read(i)));
       }
+      range = [-limit, limit];
     }
-    scene.display({
-      dim, edges, body, cut, sliceKey: [axis, index, ...dim, ...spacing].join('/'),
-      visible: {
-        body: Boolean(options.body), slice: Boolean(options.slice), mesh: Boolean(options.grid),
-        surface: false,
-      },
-    });
+    const palette = options.quantity === 'speed' && !reference ? SPEED_COLORS : PRESSURE_COLORS;
+    const color = value => colorRamp(value, range, palette);
+    currentColor = index => color(read(index));
+    const clip = isInterface ? null : stlSlices?.(axis, index);
+    const cut = isInterface ? [] : sliceFaces(field, axis, index, color, read, edges, clip);
+    const sliceOpacity = options.sliceOpacity ?? .91;
+    const density = options.lineDensity ?? 1;
+    if (isInterface) {
+      if (surfaceField !== field) {
+        const count = nextMask.length;
+        const packed = new Float32Array(count * 8);
+        for (let i = 0; i < count; i++) {
+          packed[i * 4 + 3] = field.alpha[i];
+          packed[(count + i) * 4 + 1] = nextMask[i];
+        }
+        phaseMesh = volumeMesh({grid: dim, size_m: dim.map((size, j) => size * spacing[j]),
+          entrainment: meta.show_gas_pockets}, packed, 'surface', 0);
+        surfaceField = field;
+      }
+      scene.display(phaseMesh);
+    } else {
+      scene.display({
+        dim, edges, body, cut, sliceOpacity, sliceKey: [geometryVersion, axis, index].join('/'),
+        sliceContour: clip?.contour,
+        visible: {
+          body: Boolean(options.body && !surface), slice: Boolean(options.slice), mesh: Boolean(options.grid),
+          surface: Boolean(options.body && surface),
+        },
+      });
+    }
     if (geometryChanged) {
       scene.fit();
-      scene.setViewDirection([0.32, -0.74, 1.12]);
+      if (meta.planar) scene.focusSlice(axis, index + .5);
+      else scene.setViewDirection([0.32, -0.74, 1.12]);
     }
-    if (options.lines && lineField !== field) {
-      lineData = volumeStreamlines(field);
+    if (options.lines && (lineField !== field || lineDensity !== density)) {
+      lineData = volumeStreamlines(field, density);
       lineField = field;
+      lineDensity = density;
     }
     scene.streamlines(options.lines ? lineData : null, currentColor,
-      options.quantity + '/' + range.join('/'));
+      [options.quantity, Boolean(reference), ...range].join('/'));
     scene.updateParticles(cloud, currentColor, showParticles);
     return {
-      range, axis, index, cutCells: cut.length,
+      range, axis, index, cutCells: cut.length, sliceOpacity, lineDensity: density,
       streamlineSegments: options.lines ? lineData.length : 0,
       particleCount: showParticles ? cloud.count : 0,
       dimensions: dim.slice(), spacing: spacing.slice(),
+      solidRepresentation: surface ? 'stl' : body.length ? 'voxel' : 'none',
+      solidTriangles: surface ? surface.length / 9 : 0,
+      sliceContourSegments: clip?.contour.length ?? 0,
+      ...(isInterface ? {interfacePolygons: phaseMesh.body.length + phaseMesh.cut.length} : {}),
     };
   }
 
@@ -176,7 +299,10 @@ export async function createFieldScene(canvas, navCube) {
   }
 
   return {
-    draw, advanceParticles, reset: () => {scene.fit(); scene.setViewDirection([0.32, -0.74, 1.12]);},
+    draw, advanceParticles, reset: () => {
+      if (current?.meta.planar) scene.focusSlice(2, .5);
+      else {scene.fit(); scene.setViewDirection([0.32, -0.74, 1.12]);}
+    },
     clear() {
       if (!current) return;
       scene.display({dim: dimensions, edges, body, cut: [], visible: {}});
@@ -185,10 +311,9 @@ export async function createFieldScene(canvas, navCube) {
       current = null;
       showParticles = false;
     },
-    faceSlice(axis) {
+    faceSlice(axis, index) {
       if (!current) return;
-      scene.setProjection('orthographic');
-      scene.setViewDirection([[1, 0, 0], [0, 1, 0], [0, 0, 1]][axis]);
+      scene.focusSlice(axis, index + .5);
     },
     fit: scene.fit, setProjection: scene.setProjection,
     setStandardView: scene.setStandardView, setViewDirection: scene.setViewDirection,

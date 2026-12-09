@@ -6,10 +6,44 @@ export function mountViewportControls(scene, canvas) {
   const menu = get('view-menu');
   const options = get('view-options');
   const fullscreen = get('view-fullscreen');
-  const inspector = get('view-inspector');
+  const dockButtons = [...document.querySelectorAll('[data-dock]')];
+  const panels = [...get('inspector').querySelectorAll('[data-dock-panel]')];
   const visibleItems = () => [...menu.querySelectorAll('button:not([hidden])')];
   let returnFocus = options;
   let rightPress;
+  let openDock;
+
+  const setup = get('case-details');
+  const solverBar = get('solver-bar');
+  setup.append(get('case-subtitle'),get('grid'),solverBar);
+  // Each dimension owns its controls: case picks stay in the case panel, the rest move out.
+  get('solve-fields').append(get('mode').closest('label'), get('resolution').closest('label'), get('budget-label'), get('steady-reset'));
+  get('bc-fields').prepend(get('tunnel-wall-label'));
+  const actions = get('case-actions-slot');
+  actions.append(get('live'));
+  // One toolbar: case title and status lead the row, solver actions sit before the view buttons.
+  const head = stage.querySelector('.vhead');
+  head.prepend(get('case-title').closest('.intro'));
+  head.querySelector('.view-actions').before(actions);
+  if (new URLSearchParams(location.search).get('workbench') === 'refinement') {
+    actions.prepend(get('example').closest('label'));
+  }
+  get('results-panel').append(get('results-dock'));
+  document.querySelector('.legend').append(get('step'));
+  const layerKeys = get('layer-keys');
+  layerKeys.append(...['slice-intersection-key','slice-wall-key','slice-inactive-key','slice-sampling-note'].map(get));
+
+  function setDock(name) {
+    openDock = name;
+    workspace.classList.toggle('inspector-closed', !name);
+    for (const panel of panels) panel.hidden = panel.dataset.dockPanel !== name;
+    for (const button of dockButtons) button.setAttribute('aria-expanded', String(button.dataset.dock === name));
+  }
+  setDock();
+  for (const button of dockButtons) button.onclick = () => {
+    const name = button.dataset.dock;
+    setDock(openDock === name ? undefined : name);
+  };
 
   const isFull = () => document.fullscreenElement === workspace || workspace.classList.contains('full-viewport');
   function syncFullscreen() {
@@ -34,16 +68,11 @@ export function mountViewportControls(scene, canvas) {
   }
   fullscreen.onclick = toggleFullscreen;
   document.addEventListener('fullscreenchange', syncFullscreen);
-  inspector.onclick = () => {
-    const collapsed = workspace.classList.toggle('inspector-closed');
-    inspector.setAttribute('aria-expanded', String(!collapsed));
-    inspector.textContent = collapsed ? '展开配置' : '收起配置';
-  };
   get('view-fit').onclick = () => scene.fit();
 
   const commands = {
     fit: () => scene.fit(),
-    reset: () => scene.reset(),
+    reset: () => get('home').click(),
     iso: () => scene.setStandardView('iso'),
     normal: () => {
       const axis = Number(get('axis').querySelector('[aria-pressed="true"]').dataset.value);
@@ -57,6 +86,11 @@ export function mountViewportControls(scene, canvas) {
 
   function showMenu(x, y, origin) {
     returnFocus = origin;
+    for (const item of menu.querySelectorAll('[data-view-command]')) {
+      const target = get(item.dataset.viewCommand);
+      item.hidden = target.hidden || target.disabled;
+      item.textContent = target.textContent;
+    }
     const items = visibleItems();
     const full = isFull(), orthographic = scene.getProjection() === 'orthographic';
     for (const item of items) {
@@ -108,9 +142,10 @@ export function mountViewportControls(scene, canvas) {
   });
   menu.addEventListener('click', event => {
     const item = event.target.closest('button');
-    if (!item) return;
+    if (!item || item.disabled) return;
     closeMenu(true);
     if (item.dataset.toggle) get(item.dataset.toggle).click();
+    else if (item.dataset.viewCommand) get(item.dataset.viewCommand).click();
     else commands[item.dataset.action]();
   });
   menu.addEventListener('keydown', event => {
@@ -131,6 +166,10 @@ export function mountViewportControls(scene, canvas) {
       closeMenu(true);
     } else if (workspace.classList.contains('full-viewport')) {
       void toggleFullscreen();
+    } else if (openDock) {
+      const trigger = dockButtons.find(button => button.dataset.dock === openDock);
+      setDock();
+      trigger?.focus({preventScroll:true});
     }
   });
 }

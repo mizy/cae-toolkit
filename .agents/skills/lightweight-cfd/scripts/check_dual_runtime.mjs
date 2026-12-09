@@ -468,7 +468,7 @@ try{
       throw Error('Browser field export timed out: '+await evaluate('document.body.innerText'));
     }
     await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:dir});
-    await call('Page.navigate',{url:origin+'/index.html'});
+    await call('Page.navigate',{url:origin+'/flow.html'});
     await waitFor("document.getElementById('save-field') && !document.getElementById('save-field').disabled");
     const {root:doc}=await call('DOM.getDocument');
     const {nodeId}=await call('DOM.querySelector',{nodeId:doc.nodeId,selector:'#case-file'});

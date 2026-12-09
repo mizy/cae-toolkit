@@ -13,6 +13,8 @@ from adaptive_geometry import GeometryEncoder, GeometryGrid
 from ai_cfd import case_training_loss, main, rollout
 from case_data import create_channel, read_case, write_npz
 from latent_solver import LatentSolver
+from mac.steady import Decoder, encode_state
+from mac.steady_geometry import SteadyGeometryEncoder
 from prepare_voxels import prepare_voxels
 
 BOUNDS = [[0, 0, 0], [1, 1, 0.25]]
@@ -90,6 +92,40 @@ def test_shifted_windows_child_summary_and_coordinate_lookup():
         GeometryGrid.from_archive(
             {**raw, "voxel_parents": raw["voxel_parents"][::-1].copy()}
         )
+
+
+def test_steady_attention_warm_start_and_fine_geometry_gradient():
+    torch.set_num_threads(1)
+    torch.manual_seed(21)
+    grid = GeometryGrid.from_archive(voxelize(np.concatenate((
+        plate(.12, .87, z=.07), plate(.12, .87, z=.17),
+    ))))
+    assert grid.parents.numel() > 0
+    model = LatentSolver(width=12, heads=3, side=4, layers=2)
+    encoder = SteadyGeometryEncoder(latent_width=12, geometry_width=12, heads=3)
+    decoder = Decoder(model)
+    bounds = torch.tensor(BOUNDS, dtype=torch.float32)
+    upper = bounds[1]
+    surface = torch.zeros(4**3, 10)
+    conditions = torch.tensor([1., 1., 0., 0., 0.])
+    xyz = torch.tensor([[.3, .3, .12], [.4, .7, .13]])
+    detail = torch.zeros(len(xyz), 13)
+    old = encode_state(model, surface, upper, conditions, conditions)
+    offset = encoder(grid, model, bounds)
+    new = encode_state(model, surface, upper, conditions, conditions, geometry_offset=offset)
+    torch.testing.assert_close(old[0], new[0], atol=0., rtol=0.)
+
+    decoder(*new, upper, xyz, detail).square().mean().backward()
+    assert encoder.projection.weight.grad.norm() > 0
+    with torch.no_grad():
+        encoder.projection.weight -= .1 * encoder.projection.weight.grad
+    encoder.zero_grad()
+    offset = encoder(grid, model, bounds)
+    new = encode_state(model, surface, upper, conditions, conditions, geometry_offset=offset)
+    assert new[0].shape == (4**3, 12)
+    decoder(*new, upper, xyz, detail).square().mean().backward()
+    assert encoder.encoder.local.self_attn.in_proj_weight.grad.norm() > 0
+    assert encoder.encoder.global_block.self_attn.in_proj_weight.grad.norm() > 0
 
 
 def test_higher_refinement_keeps_attention_windows_local():

@@ -65,6 +65,8 @@ def fused_spatial_attention(layer, x):
 class Step(nn.Module):
     def __init__(self, model, bound, fuse_attention=False, compact_keys=False):
         super().__init__()
+        if model.observed_flow is not None:
+            raise ValueError("The current WebGPU exporter does not support observed-flow dynamics")
         self.blocks = model.blocks
         self.controls = model.controls
         reader = model.geometry_reader
@@ -215,6 +217,8 @@ class Step(nn.Module):
 class Decoder(nn.Module):
     def __init__(self, model, bound, xyz, fold_readout=False):
         super().__init__()
+        if model.observed_flow is not None:
+            raise ValueError("This decoder requires a coordinate-head checkpoint")
         self.first, self.activation, self.last = model.query_net
         indices, fractions = model.stencil(xyz, bound.bounds)
         self.register_buffer("indices", indices.to(torch.int32))

@@ -5,7 +5,17 @@ description: Configure, simulate, compare and replay low-speed single-phase chan
 
 # Configurable low-speed flow
 
-Serve the prebuilt browser app with `python3 -m http.server 8741 --bind 127.0.0.1 --directory web` from this directory. Open `http://127.0.0.1:8741/`. The built-in benchmark is at `/benchmark.html`. Both use a secure context (localhost or HTTPS) and WebGPU. Rebuild with `wasm-pack build --target web --out-dir web/pkg`.
+Serve the browser workbench with `python3 -m http.server 8741 --bind 127.0.0.1 --directory web` from this directory. Open the [case library](http://127.0.0.1:8741/) to select a case or a comparison tool. Each selection has a shareable `?case=` URL. Local snapshots can be added through the same-origin manifest keys `local` and `cut` in `workbench-inspections.json`. Solver pages use a secure context (localhost or HTTPS) and WebGPU. Rebuild with `wasm-pack build --target web --out-dir web/pkg`.
+
+Set `"dual_momentum": true` in a local MAC case to test staggered control volumes on a single-level or locally refined grid. Use the parent cell count as `max_cells` for the single-level control. The native `--local-mac` and browser `solve_local_mac_json` entry points share the Rust implementation. The two-level path assembles the momentum volumes from the clipped leaf cells, uses shared edge fluxes, and checks the sum of the clipped apertures against each pressure face. It uses first-order upwinding by default and retains the local MAC pressure projection and per-step acceptance checks. Treat the two-level path as experimental until matched physical flow-field comparisons pass.
+
+On this path `"wale_coefficient": 0.325` selects experimental WALE and `"smagorinsky_coefficient": 0.12` selects experimental static Smagorinsky. Set at most one coefficient. Both estimate viscosity from the accepted velocity gradient using the nominal leaf filter width. They add normal and cross shear to the shared momentum fluxes and include the added diffusion in the transport check. Viscous traction on the physical walls still comes from the cut-wall treatment. Omit both coefficients for molecular transport.
+
+`"dual_centroid_reconstruction": true` enables a bounded near-wall advection experiment on the two-level cut-momentum path. It fits same-component MAC face velocities at their clipped opening centroids and evaluates the donor at the shared momentum-face centroid. Rank-deficient stencils fall back to upwind. The pressure graph and existing wall-stress law are unchanged. Use it separately from `dual_reconstruction`. The Ahmed slant shear and wake acceptance are still open.
+
+On the two-level dual mesh, `sealed_wall_transfer` carries tangential molecular wall friction from a sealed fluid sliver to adjacent active velocity faces through their open panels. `cut_transport_correction` blends up to one quarter of the receiving velocity into the upwind value on supported transverse momentum panels near a cut surface. Test the latter separately from both reconstruction flags. Both options default to false. See the [Ahmed 35° wind-tunnel comparison](benchmarks/external-accuracy/validation-sequence.md#ahmed-35-折角与封格壁面) for measured effects.
+
+To add the optional Ahmed pressure A/B, run `python3 scripts/prepare_ahmed_pressure.py OUTPUT_DIRECTORY` with a new output directory. Serve that directory and open `/?case=ahmed-gaussian`. The preparation command generates the native snapshot, builds the matching WebAssembly package, and registers `localPressure` for that preview. Use [the cut-cell benchmark notes](benchmarks/external-accuracy/cut-geometry.md) for case details and commands.
 
 ## Case and run entry points
 

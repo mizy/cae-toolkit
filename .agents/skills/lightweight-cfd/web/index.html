@@ -1,76 +1,32 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,"><title>轻量 CFD · WebGPU 风洞</title><link rel="stylesheet" href="style.css"></head>
-<body><main>
-<header><div><div class="kicker">WebGPU / 不可压缩流</div><h1 id="case-title">方柱绕流</h1><p id="case-subtitle">MAC 交错网格 · 96 × 40 · 展向均匀方柱</p></div><span id="status" role="status">正在初始化 GPU</span></header>
-<section class="toolbar" aria-label="求解控制"><button id="play" disabled>暂停</button><button id="single" disabled>单步</button><button id="reset" disabled>重置</button>
-<label id="live-speed-label">目标入口速度 (m/s) <input type="number" id="speed" step="any" value="1" list="inlet-presets"><datalist id="inlet-presets"><option value="0" id="rest-preset" disabled></option><option value="0.5"><option value="1"><option value="1.5"></datalist></label>
-<label>展向网格 <select id="span"><option value="plane">对称单层</option><option value="full">完整 8 层</option></select></label>
-<label>压力求解 <select id="mode"><option value="learned">谱投影＋学习壁面修正</option><option value="rbf">谱投影＋径向基网络</option><option value="baseline">多重网格迭代</option></select></label>
-</section>
-<div class="case-actions">
-  <button id="stl-settings" type="button">STL 几何</button><a href="volume-preview.html">三维流场预览</a><a href="?example=tapered-block">运行三维 STL 示例</a><a href="?example=warm-front">风道温度前沿</a><a href="?example=heated-block">受热方柱示例</a><a href="vof.html">水–空气自由液面</a><a href="vof.html?example=car">汽车涉水</a><a href="vof.html?example=degas">冷却液储罐气液分离</a><a href="?example=pressure-splitter">压差驱动风道</a><button id="import-case" type="button">导入工况、运行记录或全场</button><input hidden id="case-file" type="file" accept=".json,.vti,application/json,application/xml">
-  <button id="save-case" disabled>导出当前工况</button><button id="save-results" disabled>导出运行记录</button><button id="save-field" disabled>导出全场 VTI</button><button id="measure-sections" disabled>测量截面分流</button>
-</div>
-<details class="case-editor" id="case-editor"><summary>几何、介质与边界条件</summary>
-<form id="case-form">
-  <fieldset><legend>网格与几何</legend><div class="inputs"><label>网格间距 (m)<input id="dx" type="number" step="any" value="0.01" required></label><label>时间步 (s)<input id="dt" type="number" step="any" value="0.0025" required></label><label>每步单元体积不平衡上限（比例）<input id="imbalance-limit" aria-describedby="imbalance-help" type="number" min="0" step="any" value="0.0002" required></label></div><p id="domain-size"></p><p class="raster" id="imbalance-help">0.0002 表示每个单元在一个时间步内的净进出体积差最多占该单元体积的 0.02%。</p>
-    <label>计算域内的物体<select id="geometry"><option value="square">默认方柱</option><option value="empty">空通道</option><option value="block">矩形截面柱</option><option value="polygon">多边形截面柱</option><option value="voxel_body">三维体素实体（STL）</option></select></label>
-    <div id="block-coordinates" class="inputs" hidden>
-      <label>x 最小值 (m)<input id="x_min_m" type="number" step="any" value="0.22"></label><label>x 最大值 (m)<input id="x_max_m" type="number" step="any" value="0.30"></label>
-      <label>y 最小值 (m)<input id="y_min_m" type="number" step="any" value="0.17"></label><label>y 最大值 (m)<input id="y_max_m" type="number" step="any" value="0.25"></label>
-    </div><label id="polygon-coordinates" hidden>沿边界依次输入顶点 [x, y] (m)<textarea id="vertices" rows="2">[[0.22,0.17],[0.31,0.20],[0.22,0.25]]</textarea></label>
-    <section id="stl-editor" hidden>
-      <p>按所选单位读入闭合实体。可保留文件坐标或平移到域内；三维实体使用完整 8 层。</p>
-      <div class="inputs"><label>STL 长度单位<select id="stl-units"><option value="">选择单位</option><option value="1">m</option><option value="0.001">mm</option><option value="0.01">cm</option><option value="0.0254">inch</option></select></label>
-      <label>摆放位置<select id="stl-placement"><option value="original">保留文件坐标</option><option value="center">平移到域内</option></select></label>
-      <label>选择 STL 文件<input type="file" id="stl-file" accept=".stl,model/stl" disabled></label></div>
-      <p id="stl-info">请选择 STL 文件。</p>
-    </section>
-  </fieldset>
-  <fieldset><legend>介质</legend><div class="inputs"><label>密度 (kg/m³)<input id="density" type="number" step="any" value="1" required></label>
-    <label>运动黏度 (m²/s)<input id="viscosity" type="number" step="any" value="0.0008" required></label></div></fieldset>
-  <fieldset><legend>边界条件</legend><div class="inputs"><label>上下壁面<select id="wall"><option value="slip">自由滑移</option><option value="no_slip">无滑移</option></select></label>
-    <label>壁面黏性通量<select id="wall-flux"><option value="linear">线性</option><option value="quadratic">二次（均匀网格）</option></select></label>
-    <label>入口边界<select id="inlet-profile"><option value="uniform">均匀</option><option value="parabolic">抛物线速度</option><option value="pressure">指定静压</option></select></label>
-    <label id="draft-speed-label">应用后的入口速度 (m/s)<input id="draft-speed" type="number" step="any" value="1" required></label>
-    <label id="inlet-pressure-label" hidden>入口静压 (Pa)<input id="inlet-pressure" type="number" step="any" value="0.18"></label>
-    <label>出口参考压力 (Pa)<input id="outlet" type="number" value="0" step="any" required></label></div></fieldset>
-  <fieldset><legend>热传递</legend><label class="check-thermal"><input type="checkbox" id="thermal-enabled">求解流体传热与固体导热</label><div id="thermal-inputs" class="inputs" hidden><label>热平流格式<select id="thermal-scheme"><option value="muscl_minmod">二阶 MUSCL · Minmod</option><option value="muscl_mc">二阶 MUSCL · MC</option><option value="upwind">一阶迎风</option></select></label></div>
-    <div id="buoyancy-options" hidden><label class="check-thermal"><input type="checkbox" id="melting-enabled">封装相变材料（固定区域导热）</label>
-    <div id="melting-inputs" class="inputs" hidden><label>固相线 (K)<input id="solidus" type="number" step="any" required></label>
-    <label>液相线 (K)<input id="liquidus" type="number" step="any" required></label><label>潜热 (J/kg)<input id="latent-heat" type="number" step="any" required></label></div><label class="check-thermal"><input type="checkbox" id="thermal-rest">应用时从零入口速度启动 (0 m/s)</label><label class="check-thermal"><input type="checkbox" id="buoyancy-enabled">计算热浮力（Boussinesq，小密度变化）</label>
-      <div id="buoyancy-inputs" class="inputs" hidden>
-        <label>热膨胀系数 β (1/K)<input type="number" step="any" value="0.001" id="expansion"></label>
-        <label>浮力参考温度 (K)<input type="number" step="any" value="300" id="buoyancy-reference"></label>
-        <label>重力 x (m/s²)<input type="number" step="any" value="0" id="gravity-x"></label>
-        <label>重力 y (m/s²)<input type="number" step="any" value="-9.81" id="gravity-y"></label>
-        <label>重力 z (m/s²)<input type="number" step="any" value="0" id="gravity-z"></label>
-      </div>
-    </div></fieldset>
-  <label id="keep-initial-row" class="check-thermal" hidden><input id="keep-initial" type="checkbox">沿用导入的速度初场</label>
-  <button id="apply-case" type="submit">应用并从零开始</button>
-</form></details>
-<p id="replay-revision" class="raster" role="status" hidden></p>
-<p id="raster" class="raster" hidden></p>
-<p id="archive-warning" class="raster" role="status" hidden>本地存储空间受限，导出将保留完整工况与操作记录，部分较早的数值需重放恢复。</p>
-<p role="alert" id="case-error" hidden></p>
-<div class="metrics"><div>物理时间<strong id="time">0.0000 s</strong></div><div><span id="inlet-label">入口速度</span><strong id="inlet">0.000 m/s</strong></div><div><span id="drag-label">单位展长阻力</span><strong id="drag">— N/m</strong></div><div><span id="lift-label">单位展长升力 (+y)</span><strong id="lift">— N/m</strong></div><div>最大速度散度<strong id="div">— s⁻¹</strong><small id="div-limit"></small></div></div>
-<div class="balance">
-<span id="port-pressure-result" hidden>端面给定压差 <b id="port-dp"></b> · 对流与扩散稳定数 <b id="transport-number"></b></span><span>首末截面静压差 <b id="dp">— Pa</b></span><span>入口流量 <b id="qin">— m²/s</b></span><span>出口流量 <b id="qout">— m²/s</b></span>
-</div>
-<div class="slice-control" id="slice-control" hidden><label>XY 切片 · z 层 <input id="layer" type="range" min="0" max="7" value="4" step="1"></label><output for="layer" id="z-position"></output></div>
-<section class="fields" id="flow-fields" aria-label="XY 流场切片">
-<article><h2>速度大小 <small>m/s</small></h2><canvas id="velocity" aria-label="XY 速度云图"></canvas><div class="legend"><span>0</span><i class="vel"></i><span id="vmax">—</span></div></article>
-<article><h2>相对压力 <small>Pa</small></h2><canvas id="pressure" aria-label="XY 表压云图"></canvas><div class="legend"><span id="pmin">—</span><i class="pres"></i><span id="pmax">—</span></div></article>
-</section>
-<section id="thermal-results" hidden aria-label="热传递结果"><div class="fields">
-<article><h2><span id="thermal-title">流固温度</span> <small id="thermal-unit">K</small><label id="thermal-view-control" hidden><select id="thermal-view" aria-label="热场切片"><option value="temperature">温度</option><option value="fraction">液相分数</option></select></label></h2><canvas id="temperature" aria-label="XY 温度云图"></canvas><div class="legend"><span id="tmin">—</span><i class="temp" id="thermal-legend"></i><span id="tmax">—</span></div></article>
-<article><h2>能量收支 <small id="heat-unit">W/m</small></h2><dl id="heat-balance">
-<div><dt title="按出口正向通量加权，无正向通量时取出口截面平均。">出口混合温度</dt><dd id="tout">— K</dd></div><div><dt>固体热源</dt><dd id="heat-source">—</dd></div>
-<div><dt>边界净导热输入</dt><dd id="heat-cond">—</dd></div><div><dt>对流净流出</dt><dd id="heat-adv">—</dd></div>
-<div><dt>流固储热率</dt><dd id="heat-storage">—</dd></div><div><dt>能量收支误差</dt><dd id="heat-error">—</dd></div><div><dt>固体传给流体</dt><dd id="heat-interface">—</dd></div><div><dt>固体储热率</dt><dd id="solid-storage">—</dd></div><div id="melt-row" hidden><dt>平均液相分数</dt><dd id="liquid-fraction">—</dd></div><div id="latent-row" hidden><dt>潜热储存率</dt><dd id="latent-rate">—</dd></div></dl><p class="raster">出口温度按正向通量加权；无正向通量时显示出口截面平均温度。</p><p id="heat-closure-note" class="raster"></p><p id="buoyancy-range" class="raster" hidden></p><nav aria-label="热工况示例"><a href="?example=phase-store">封装蓄热材料</a> · <a href="compare.html?example=phase-store">比较相变蓄热</a> · <a href="?example=stationary">零入口导热</a> · <a href="?example=natural">零入口自然对流</a> · <a href="compare.html?example=heat">比较固体导热系数</a></nav></article>
-</div></section>
-<section id="section-results" class="section-profile" hidden></section>
-<section class="chart"><h2>阻力历史 <small id="drag-unit">压力与黏性贡献 · N/m</small></h2><canvas id="history" aria-label="单位展长阻力随物理时间变化"></canvas></section>
-<footer><span id="case-summary">方柱边长 0.08 m · 密度 1 kg/m³ · 运动黏度 0.0008 m²/s</span><span id="iters">时间步 0.0025 s</span><a href="steady.html?example=splitter">求至稳态</a><a href="warm.html">初场加速对照</a><a href="compare.html">比较两个工况</a><a href="compare.html?example=splitter">比较分流风道</a><a href="compare.html?example=pressure-splitter">定压差流量比较</a><a href="particles.html">稀疏颗粒轨迹</a><a href="acoustics.html">载荷频谱与辐射声</a><a href="benchmark.html">运行基准测试</a></footer>
-</main><script type="module" src="app.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="workbench.css">
+  <title>轻量 CFD 工作台</title>
+</head>
+<body>
+  <header class="workbench-bar">
+    <a class="brand" href="./" aria-label="轻量 CFD 工作台首页">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      轻量 CFD<span class="brand-detail">工作台</span>
+    </a>
+    <a id="catalogue-link" class="catalogue-link" href="./" aria-current="page">案例库</a>
+  </header>
+  <main id="catalogue" class="catalogue" aria-labelledby="catalogue-heading">
+    <div class="catalogue-top">
+      <h1 id="catalogue-heading" tabindex="-1">案例库</h1>
+      <input id="case-search" type="search" placeholder="搜索案例" aria-label="搜索案例" autocomplete="off">
+    </div>
+    <div id="case-groups" aria-busy="true"></div>
+    <p id="no-cases" role="status" hidden>没有匹配的案例。</p>
+    <noscript>请启用 JavaScript 以打开轻量 CFD 案例。</noscript>
+  </main>
+  <main id="workspace" class="workspace" aria-label="CFD 工作区" hidden>
+    <p id="pane-status" class="pane-status" role="status" hidden></p>
+  </main>
+  <script type="module" src="workbench.js"></script>
+</body>
+</html>

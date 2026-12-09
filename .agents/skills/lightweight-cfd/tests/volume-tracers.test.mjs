@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createVolumeTracers, sampleVelocity} from '../web/volume-tracers.js';
+import {createVolumeTracers, sampleVelocity, volumeStreamlines} from '../web/volume-tracers.js';
 
 function field(velocity, solid = () => false) {
   const dim = [16, 8, 6], n = dim.reduce((a,b)=>a*b,1);
@@ -15,6 +15,14 @@ function field(velocity, solid = () => false) {
 }
 const close=(actual,expected)=>assert(Math.abs(actual-expected)<1e-5,actual+' vs '+expected);
 const tick=1/120;
+
+test('the density control changes the number of visible streamline segments', () => {
+  const flow = field(() => [1, 0, 0]);
+  const low = volumeStreamlines(flow, .5).length;
+  const regular = volumeStreamlines(flow).length;
+  const high = volumeStreamlines(flow, 1.5).length;
+  assert.ok(low > 0 && low < regular && regular < high);
+});
 
 test('interpolated velocity controls displacement in metres, including direction and zero flow',()=>{
   const shear=field((x,y)=>[.15*y,-.24,0]);
@@ -71,6 +79,27 @@ test('seed and recycle in fluid cells, with no trail across walls or the outlet'
       assert((x<5)===(cloud.tails[i]<5));
     }
   }
+});
+
+test('outlet particles return to sampled fluid when the inlet has no samples', () => {
+  const flow = field(() => [1, 0, 0], x => x === 0);
+  const cloud = createVolumeTracers(flow, 24);
+  for (let i = 0; i < cloud.positions.length; i += 3) {
+    cloud.positions.set([15.85, 3, 3], i);
+  }
+  assert.equal(cloud.advance(flow, tick), true);
+  for (let i = 0; i < cloud.positions.length; i += 3) {
+    assert(cloud.positions[i] >= 1 && cloud.positions[i] < 16);
+  }
+  assert.deepEqual(cloud.positions, cloud.previous);
+  assert.deepEqual(cloud.positions, cloud.tails);
+});
+
+test('a field without fluid samples produces no tracers', () => {
+  const flow = field(() => [0, 0, 0], () => true);
+  const cloud = createVolumeTracers(flow, 24);
+  assert.equal(cloud.count, 0);
+  assert.equal(cloud.advance(flow, tick), false);
 });
 
 test('on graded cells the same speed gives the same traced distance in metres across a size change',()=>{

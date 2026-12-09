@@ -27,6 +27,47 @@ The evaluation report contains full-field RMSE for every physical channel and ca
 
 The steady workbench evaluates one equilibrium state per case.
 
+## Fine-tune the velocity initial field for MAC
+
+`scripts/mac/fit_seed.py` fine-tunes the coordinate decoder at the deployed,
+diffusion-corrected latent state. It freezes the encoder and diffusion
+weights and uses the browser's reference noise. Training reads the original
+geometry training split. The full point loss supervises velocity and pressure.
+The additional losses match the axial flow through one-to-three-cell gaps in
+the periodic span, match cell-center velocity next to solid and no-slip
+boundaries, and penalize section flux error and local divergence on the
+same face interpolation used to initialize MAC.
+
+```sh
+python scripts/mac/fit_seed.py fit BASE.pt CORRECTOR.pt CORRECTOR.json DATA SEED.pt \
+    --device cuda --epochs 96 --weights 3 1.5 2 2
+python scripts/mac/fit_seed.py export BASE.pt SEED.pt SEED_WEB
+```
+
+Use four zero weights for the matched pointwise control. An optional
+`--farfield-anchor` penalizes velocity changes beyond 2.5 cells from the
+nearest encoded boundary. The restrictions use the supplied geometry and
+declared inlet, and the gap and near-wall terms also use the training CFD
+labels. The gap rule covers opposed solids in periodic z. Other channel
+orientations and non-Cartesian grids require their own geometry rules.
+
+For a matched label-resolution experiment, pass `--paired-labels DIR` and
+`--label-resolution coarse|fine`. Each training case in that directory has
+a case-named JSON receipt and two four-channel fields restricted to the
+original wet-cell order. The receipt records the exact source case hash and
+the digest and acceptance result for each field. The other training targets,
+query coordinates, and pressure-loss scale stay fixed between the two runs.
+Score direct fields before numerical refinement when validating an AI-only
+prediction.
+
+Serve the exported seed assets with the original base and correction graphs.
+Pass `seedDecoderBase` to `loadPredictor` and call `field(cfg, {correct: true})`.
+This option checks both artifact hashes and uses the fixed reference noise.
+Compare the shorter MAC runs against the current 64-step path on both
+velocity and pressure before changing the live workbench's model or step
+budget. Time AI inference plus the MAC solve and synchronized readback on
+the same device.
+
 ## Browser inference and WebGPU
 
 `scripts/mac/export_steady_diffusion_onnx.py` folds the two denoise levels, the

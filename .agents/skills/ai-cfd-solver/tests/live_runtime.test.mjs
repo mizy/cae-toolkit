@@ -15,6 +15,7 @@ function runtimeFixture(t) {
     'fractions.f32': new Float32Array([1, 1]),
   };
   const physical = Uint8Array.of(3);
+  const basis = new Float32Array([1,0,1,0,1,0,1,0,0,1,0,1,0,1,0,1]);
   const checkpoint_sha256 = 'a'.repeat(64), case_sha256 = 'b'.repeat(64);
   const manifest = {
     format: 'ai-cfd-bound-trajectory-webgpu-v1',
@@ -33,6 +34,8 @@ function runtimeFixture(t) {
     requested.push(name);
     if (name === decoderUrl) return new Response(JSON.stringify(metadata));
     if (name === 'physical/decoder.onnx') return new Response(physical);
+    if (name === 'physical/decoder_single.onnx') return new Response(files['decoder_folded.onnx']);
+    if (name === 'physical/basis.f32') return new Response(basis);
     return files[name] ? new Response(files[name]) : new Response(null, {status: 404});
   });
   globalThis.GPUBufferUsage = {STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, MAP_READ: 8};
@@ -76,7 +79,18 @@ function runtimeFixture(t) {
             setPipeline() {},
             setBindGroup(_slot, entries) { buffers = entries; },
             dispatchWorkgroups() {},
-            end() { commands.push(() => new Float32Array(buffers[3].data).set(new Float32Array(buffers[0].data))); },
+            end() {
+              commands.push(() => {
+                const state = new Float32Array(buffers[0].data);
+                if (buffers.length === 4) {
+                  new Float32Array(buffers[3].data).set(state);
+                } else {
+                  const basis = new Float32Array(buffers[1].data);
+                  const out = new Float32Array(buffers[2].data);
+                  for (let i = 0; i < out.length; i++) out[i] = state[0] * basis[i] + state[1] * basis[i + out.length];
+                }
+              });
+            },
           };
         },
       };
@@ -109,7 +123,7 @@ function runtimeFixture(t) {
       },
     },
   };
-  return {manifest, metadata, ort, requested, maps, calls};
+  return {manifest, metadata, ort, requested, maps, calls, basis};
 }
 
 test('live feedback uses one step and keeps seed and field readback outside the latent rollout', async t => {
@@ -150,8 +164,34 @@ test('live feedback uses one step and keeps seed and field readback outside the 
 test('live mode requires a physical decoder before any bundle requests', async t => {
   const {manifest, ort, requested} = runtimeFixture(t);
   manifest.sha256['decoder_single.onnx'] = digest(Uint8Array.of(2));
-  await assert.rejects(createRunner(ort, base, manifest, {live: true}), /requires a bound physical diffusion decoder/);
+  await assert.rejects(createRunner(ort, base, manifest, {live: true}), /requires a bound physical decoder/);
   assert.deepEqual(requested, []);
+});
+
+test('a global readout consumes the live state without per-coordinate stencils', async t => {
+  const {manifest, metadata, ort, requested, basis} = runtimeFixture(t);
+  manifest.sites = 1;
+  metadata.format = 'ai-cfd-global-coordinate-decoder-v1';
+  metadata.model = 'basis.f32';
+  metadata.sha256 = digest(Buffer.from(basis.buffer));
+  const run = await createRunner(ort, base, manifest, {live: true, physicalDecoderUrl: decoderUrl});
+  t.after(() => run.dispose());
+  await run.reset(Float32Array.of(0, 1));
+  const {field} = await run.advance(Float32Array.of(2, 0, 0, 0, 0, .5));
+  assert.deepEqual(field, Float32Array.of(1, 2, 1, 2, 1, 2, 1, 2));
+  assert.ok(!requested.includes('indices.i32') && !requested.includes('fractions.f32'));
+});
+
+test('the shared diffuser can consume a coordinate prior without invoking the bound diffuser', async t => {
+  const {manifest, metadata, ort, requested, calls} = runtimeFixture(t);
+  Object.assign(metadata, {format: 'ai-cfd-coordinate-prior-v1', model: 'decoder_single.onnx',
+    sha256: manifest.sha256['decoder_folded.onnx']});
+  const run = await createRunner(ort, base, manifest, {live: true, physicalDecoderUrl: decoderUrl});
+  t.after(() => run.dispose());
+  const {field} = await run.reset(Float32Array.of(0, 1, 2, 3));
+  assert.deepEqual([...field], [0, 1, 0, 1, 2, 3, 2, 3]);
+  assert.deepEqual(calls, [2]);
+  assert.ok(!requested.includes('physical/decoder.onnx'));
 });
 
 test('batch runner keeps the folded decoder and complete trajectory output', async t => {

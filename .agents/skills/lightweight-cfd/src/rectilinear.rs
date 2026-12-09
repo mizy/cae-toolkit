@@ -20,7 +20,8 @@ impl FlowCase {
         let Some(edges) = &self.cell_edges_m else {
             return Ok(());
         };
-        let empty_tunnel = self.wind_tunnel.is_some() && matches!(self.geometry, crate::Geometry::Empty);
+        let empty_tunnel =
+            self.wind_tunnel.is_some() && matches!(self.geometry, crate::Geometry::Empty);
         if !((self.is_volumetric() || empty_tunnel)
             && self.span == crate::Span::Full
             && self.thermal.is_none()
@@ -59,7 +60,9 @@ pub(crate) fn validate_axial_inlet(
         return Err("axial inlet profile must contain one multiplier per y,z face".into());
     }
     // A masked duct has a periodic span seam and must keep it in solid cells.
-    if mask.is_some_and(|mask| mask[..plane].contains(&0) || mask[mask.len() - plane..].contains(&0)) {
+    if mask
+        .is_some_and(|mask| mask[..plane].contains(&0) || mask[mask.len() - plane..].contains(&0))
+    {
         return Err("axial duct must be separated from the periodic z seam by solid cells".into());
     }
     let mut open_area = 0_f64;
@@ -71,7 +74,9 @@ pub(crate) fn validate_axial_inlet(
         let area = f64::from(case.width(1, row % ny)) * f64::from(case.width(2, row / ny));
         let open = mask.is_none_or(|mask| mask[inlet] == 0);
         if !weight.is_finite() || (open && weight <= 0.) || (!open && weight != 0.) {
-            return Err("axial inlet weights must be positive on open faces and zero on solid faces".into());
+            return Err(
+                "axial inlet weights must be positive on open faces and zero on solid faces".into(),
+            );
         }
         if open {
             start.get_or_insert(inlet);
@@ -188,9 +193,12 @@ pub(crate) fn pressure_table(case: &FlowCase) -> Result<Vec<u8>, String> {
     }
     if let Some(profile) = &case.axial_inlet_profile {
         table.extend_from_slice(profile);
-        let open_area: f64 = profile.iter().enumerate().filter(|(_, w)| **w > 0.).map(|(row, _)| {
-            f64::from(case.width(1, row % ny)) * f64::from(case.width(2, row / ny))
-        }).sum();
+        let open_area: f64 = profile
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| **w > 0.)
+            .map(|(row, _)| f64::from(case.width(1, row % ny)) * f64::from(case.width(2, row / ny)))
+            .sum();
         table.push(open_area as f32);
     } else if case.inlet == crate::Inlet::Parabolic {
         table.extend((0..ny).map(|j| case.parabolic_inlet_speed(j, 1.)));

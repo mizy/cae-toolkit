@@ -12,7 +12,17 @@ export function sampleVolumeCell(field, point) {
   const cell = x + dim[0] * (y + dim[1] * z);
   if (mask[cell]) return {state: 'solid'};
   const center = indices.map((value, axis) => origin[axis] + (value + 0.5) * spacing[axis]);
-  return {state: 'fluid', center, velocity: [u[cell * 3], u[cell * 3 + 1], u[cell * 3 + 2]], cp: p[cell]};
+  return {state: 'fluid', center, velocity: [u[cell * 3], u[cell * 3 + 1], u[cell * 3 + 2]], cp: p[cell],
+    ...(field.alpha ? {alpha: field.alpha[cell]} : {})};
+}
+
+// @entry Estimate section flux drift from cell-centered axial velocities on a uniform grid.
+export function streamwiseFluxDeviation(values, indices, nx) {
+  const flux = new Float64Array(nx);
+  for (let i = 0; i < indices.length; i++) flux[indices[i] % nx] += values[4 * i];
+  const inlet = flux[0];
+  if (Math.abs(inlet) < 1e-12) return undefined;
+  return flux.reduce((max, value) => Math.max(max, Math.abs(value / inlet - 1)), 0);
 }
 
 // @entry Use the solver's trapezoidal time weights on the retained display frames.
@@ -23,6 +33,7 @@ export function averageVolumeThrough(frames, lastFrame) {
   if (first === last) return {field: first, window};
 
   const uSum = new Float64Array(last.u.length), pSum = new Float64Array(last.p.length);
+  const alphaSum = last.alpha && new Float64Array(last.alpha.length);
   const duration = last.timeS - first.timeS;
   for (let i = firstFrame; i <= lastFrame; i++) {
     const current = frames.get(i);
@@ -31,6 +42,7 @@ export function averageVolumeThrough(frames, lastFrame) {
     const weight = (after.timeS - before.timeS) / (2 * duration);
     for (let j = 0; j < uSum.length; j++) uSum[j] += weight * current.u[j];
     for (let j = 0; j < pSum.length; j++) pSum[j] += weight * current.p[j];
+    if (alphaSum) for (let j = 0; j < alphaSum.length; j++) alphaSum[j] += weight * current.alpha[j];
   }
   const u = new Float32Array(uSum), p = new Float32Array(pSum);
   let max = 0;
@@ -38,5 +50,5 @@ export function averageVolumeThrough(frames, lastFrame) {
     if (last.mask[cell]) continue;
     max = Math.max(max, Math.hypot(u[cell * 3], u[cell * 3 + 1], u[cell * 3 + 2]));
   }
-  return {field: {...last, u, p, max}, window};
+  return {field: {...last, u, p, max, alpha: alphaSum ? new Float32Array(alphaSum) : undefined}, window};
 }

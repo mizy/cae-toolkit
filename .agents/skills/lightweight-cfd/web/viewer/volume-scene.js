@@ -44,7 +44,7 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
   }
   function vertex(buffer,k,p){for(let a=0;a<3;a++)buffer[k+a]=coord(a,p[a]);}
   let wallPointData, wallPointLayers = [];
-  function drawWallPoints(data) {
+  function drawWallPoints(data, intersectionRadiusM) {
     if (wallPointData === data) return;
     wallPointData = data;
     for (const layer of wallPointLayers) {
@@ -61,7 +61,7 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
     ];
     for (const {points, physical, color, radius, round} of layers) {
       if (!points.length) continue;
-      const size = extent[0] * radius;
+      const size = round && intersectionRadiusM ? intersectionRadiusM : extent[0] * radius;
       const geometry = round ? new THREE.SphereGeometry(size, 8, 6) : new THREE.OctahedronGeometry(size);
       const material = new THREE.MeshBasicMaterial({color, depthTest:false, depthWrite:false,
         transparent:true, toneMapped:false});
@@ -94,11 +94,11 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
     const positions = new Float32Array(count);
     const colors = new Float32Array(positions.length);
     let offset = 0;
-    for (const {pts, fill} of items) {
-      const color = linearColor(fill);
-      for (let j=1; j+1<pts.length; j++) for (const point of [pts[0],pts[j],pts[j+1]]) {
-        vertex(positions,offset,point);
-        colors.set(color,offset);
+    for (const {pts, fill, fills} of items) {
+      const flat = fills ? null : linearColor(fill);
+      for (let j=1; j+1<pts.length; j++) for (const i of [0,j,j+1]) {
+        vertex(positions,offset,pts[i]);
+        colors.set(flat ?? linearColor(fills[i]),offset);
         offset+=3;
       }
     }
@@ -215,7 +215,7 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
     registerSurface();
     reset();
   }
-  function display({dim,edges,body,cut,sliceKey,sliceContour,wallPoints,visible,sliceOpacity=.91}) {
+  function display({dim,edges,body,cut,sliceKey,sliceContour,wallPoints,visible,sliceOpacity=.91,intersectionRadiusM}) {
     setDomain(dim, edges);
     layer('body',body);
     layer('slice',cut);
@@ -261,7 +261,7 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
       contourData=sliceContour;
     }
     if(contourLines)contourLines.visible=visible.slice;
-    drawWallPoints(wallPoints);
+    drawWallPoints(wallPoints,intersectionRadiusM);
     stage.invalidate();
   }
   function focusSide(point, viewHeight) {
@@ -276,8 +276,22 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
     stage.restoreCameraView({...stage.captureCameraView(),target,position:camera.position,
       rotation:camera.quaternion,up:camera.up,zoom:1});
   }
+  function focusSlice(axis, index) {
+    if (!extent) return;
+    const target = new THREE.Vector3();
+    target.setComponent(axis, coord(axis, index) * group.scale.x + group.position.getComponent(axis));
+    const camera = stage.camera.clone();
+    camera.position.copy(target).setComponent(axis, target.getComponent(axis) + 2);
+    camera.up.set(0, axis === 1 ? 0 : 1, axis === 1 ? -1 : 0);
+    camera.lookAt(target);
+    const width = extent[axis === 0 ? 2 : 0] * group.scale.x;
+    const height = extent[axis === 1 ? 2 : 1] * group.scale.x;
+    const zoom = 1.76 * Math.min(stage.viewportAspect / width, 1 / height);
+    stage.restoreCameraView({...stage.captureCameraView(), projection:'orthographic', target,
+      position:camera.position, rotation:camera.quaternion, up:camera.up, zoom, near:.005, far:6});
+  }
   return {
-    display,streamlines,updateParticles,reset,setSurface,focusSide,
+    display,streamlines,updateParticles,reset,setSurface,focusSide,focusSlice,
     fit: () => stage.fitToActive(true),
     getProjection: () => stage.projectionKind,
     setProjection: projection => stage.setProjection(projection),

@@ -4,6 +4,7 @@ const FLOAT_BYTES = Float32Array.BYTES_PER_ELEMENT;
 const CONTROL_WIDTH = 6;
 const CHANNEL_COUNT = 4;
 const NOISE_SHAPE = [1, 16, CHANNEL_COUNT];
+const VOF_CHANNELS = ['u_m_s', 'v_m_s', 'w_m_s', 'pressure_pa', 'water_fraction'];
 
 function bundleUrl(base, name) {
   const root = new URL(base, globalThis.location?.href);
@@ -34,18 +35,56 @@ async function loadPhysicalDecoder(base, path, manifest) {
   if (!response.ok) throw new Error('Unable to fetch physical decoder metadata: ' + response.status);
   const {format, model, sha256, checkpoint_sha256, case_sha256, points, width, noise, noise_shape, seed, sampler} =
     await response.json();
+  const global = format === 'ai-cfd-global-coordinate-decoder-v1';
+  const prior = format === 'ai-cfd-coordinate-prior-v1';
   if (
-    format !== 'ai-cfd-physical-diffusion-decoder-v1' || model !== 'decoder.onnx' ||
-    sampler !== 'antithetic-ddim-mean-v1' ||
+    (!global && !prior && format !== 'ai-cfd-physical-diffusion-decoder-v1') ||
+    model !== (global ? 'basis.f32' : prior ? 'decoder_single.onnx' : 'decoder.onnx') ||
     typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256) ||
     !checkpoint_sha256 || checkpoint_sha256 !== manifest.checkpoint_sha256 ||
     !case_sha256 || case_sha256 !== manifest.case_sha256 ||
-    points !== manifest.points || width !== manifest.width || !validSeed(seed) ||
-    noise !== 'fourier-coefficients-mulberry32-box-muller-v1' || !Array.isArray(noise_shape) ||
-    noise_shape.length !== NOISE_SHAPE.length || !NOISE_SHAPE.every((size, i) => size === noise_shape[i])
+    points !== manifest.points || width !== manifest.width ||
+    (global && (manifest.sites !== 1 || manifest.corners !== 1)) ||
+    (!global && !prior && (sampler !== 'antithetic-ddim-mean-v1' || !validSeed(seed) ||
+      noise !== 'fourier-coefficients-mulberry32-box-muller-v1' || !Array.isArray(noise_shape) ||
+      noise_shape.length !== NOISE_SHAPE.length || !NOISE_SHAPE.every((size, i) => size === noise_shape[i])))
   ) throw new Error('Physical decoder metadata does not match the bound trajectory');
   const graph = await bundleBytes(new URL('.', url), model, sha256);
-  return {graph, seed};
+  if (global && graph.byteLength !== points * width * (manifest.channels?.length ?? CHANNEL_COUNT) * FLOAT_BYTES) {
+    throw new Error('Invalid coordinate basis shape');
+  }
+  return {graph, seed, global, prior};
+}
+
+function modalVolumeSource({points, width}, channels) {
+  if (channels === VOF_CHANNELS.length) return `
+@group(0) @binding(0) var<storage, read> state: array<f32>;
+@group(0) @binding(1) var<storage, read> basis: array<f32>;
+@group(0) @binding(2) var<storage, read_write> output: array<f32>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if id.x >= ${points}u * 5u { return; }
+  var value = 0.0;
+  for (var mode = 0u; mode < ${width}u; mode++) {
+    value += state[mode] * basis[mode * ${points}u * 5u + id.x];
+  }
+  output[id.x] = select(value, clamp(value, 0.0, 1.0), id.x % 5u == 4u);
+}`;
+  return `
+@group(0) @binding(0) var<storage, read> state: array<f32>;
+@group(0) @binding(1) var<storage, read> basis: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> output: array<vec4f>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if id.x >= ${points}u { return; }
+  var value = vec4f(0);
+  for (var mode = 0u; mode < ${width}u; mode++) {
+    value += state[mode] * basis[mode * ${points}u + id.x];
+  }
+  output[id.x] = value;
+}`;
 }
 
 // The bound graph expands these coefficients using its fixed wet-cell coordinates.
@@ -122,23 +161,27 @@ export async function createRunner(ort, base, manifest, options = {}) {
     physicalDecoderUrl, seed,
   } = options;
   const frames = live ? 1 : bundleFrames;
+  const channelCount = manifest.channels?.length ?? CHANNEL_COUNT;
+  const vof = channelCount === VOF_CHANNELS.length &&
+    VOF_CHANNELS.every((channel, index) => manifest.channels[index] === channel);
+  if (channelCount !== CHANNEL_COUNT && !vof) throw new Error('Invalid volume channels');
   const stateCount = sites * width;
   const stateBytes = stateCount * FLOAT_BYTES;
-  const fieldBytes = frames * points * CHANNEL_COUNT * FLOAT_BYTES;
+  const fieldBytes = frames * points * channelCount * FLOAT_BYTES;
   if (compact && (!sparse || fuseAttention)) throw new Error('Compact mode uses the sparse decoder and standard attention');
   if (foldReadout && !sparse) throw new Error('The folded decoder requires the sparse interpolator');
   if (live && !sparse) throw new Error('Live prediction requires the sparse interpolator');
-  if (live && !physicalDecoderUrl) throw new Error('Live prediction requires a bound physical diffusion decoder');
-  if (physicalDecoderUrl && !live) throw new Error('Physical diffusion decoding requires live prediction');
+  if (live && !physicalDecoderUrl) throw new Error('Live prediction requires a bound physical decoder');
+  if (physicalDecoderUrl && !live) throw new Error('Physical decoding requires live prediction');
   const decoderFile = foldReadout ? 'decoder_folded.onnx' : sparse ? 'decoder_local_all.onnx' : 'decoder_all.onnx';
   const stepFile = compact ? 'step_compact.onnx' : fuseAttention ? 'step_fused.onnx' : 'step.onnx';
-  const files = [stepFile, ...(sparse ? ['indices.i32', 'fractions.f32'] : [])];
-  const [{graph: decoderGraph, seed: defaultSeed}, [stepGraph, indices, fractions]] = await Promise.all([
+  const [{graph: decoderGraph, seed: defaultSeed, global, prior}, stepGraph] = await Promise.all([
     live ? loadPhysicalDecoder(base, physicalDecoderUrl, manifest) :
       bundleBytes(base, decoderFile, sha256[decoderFile]).then(graph => ({graph})),
-    Promise.all(files.map(name => bundleBytes(base, name, sha256[name]))),
+    bundleBytes(base, stepFile, sha256[stepFile]),
   ]);
-  const coefficients = live ? physicalNoiseCoefficients(seed ?? defaultSeed) : null;
+  const coefficients = live && !global && !prior ? physicalNoiseCoefficients(seed ?? defaultSeed) : null;
+  if (vof && (!live || !global)) throw new Error('Water–air prediction requires a global live readout');
   const settings = {
     executionProviders: ['webgpu'], enableGraphCapture: capture, logSeverityLevel,
   };
@@ -167,8 +210,8 @@ export async function createRunner(ort, base, manifest, options = {}) {
   try {
     const step = await ort.InferenceSession.create(new Uint8Array(stepGraph), settings);
     sessions.push(step);
-    const decoder = await ort.InferenceSession.create(new Uint8Array(decoderGraph), settings);
-    sessions.push(decoder);
+    const decoder = global ? null : await ort.InferenceSession.create(new Uint8Array(decoderGraph), settings);
+    if (decoder) sessions.push(decoder);
     const device = ort.env.webgpu.device;
     if (!device) throw new Error('The WebGPU provider did not expose a GPUDevice');
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
@@ -195,11 +238,25 @@ export async function createRunner(ort, base, manifest, options = {}) {
       control: fromBuffer(control, [CONTROL_WIDTH]),
     };
     const stepOutputs = {next_state: fromBuffer(next, stateShape)};
-    const fieldOutput = {[live ? 'volume' : 'field']: fromBuffer(output, [frames, points, CHANNEL_COUNT])};
+    const fieldOutput = {[live && !prior ? 'volume' : 'field']: fromBuffer(output, [frames, points, channelCount])};
     let decoderInputs = {states: fromBuffer(history, [frames, sites, width])};
     let pipeline, interpolation;
 
-    if (sparse) {
+    if (global) {
+      const basis = allocate('CFD coordinate basis', decoderGraph.byteLength);
+      device.queue.writeBuffer(basis, 0, decoderGraph);
+      const shader = device.createShaderModule({label: 'CFD modal field', code: modalVolumeSource(manifest, channelCount)});
+      pipeline = await device.createComputePipelineAsync({
+        layout: 'auto', compute: {module: shader, entryPoint: 'main'},
+      });
+      interpolation = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [history, basis, output].map((buffer, binding) => ({binding, resource: {buffer}})),
+      });
+    } else if (sparse) {
+      const [indices, fractions] = await Promise.all(
+        ['indices.i32', 'fractions.f32'].map(name => bundleBytes(base, name, sha256[name])),
+      );
       const stencilBytes = points * corners * FLOAT_BYTES;
       if (indices.byteLength !== stencilBytes || fractions.byteLength !== stencilBytes) {
         throw new Error('Invalid coordinate stencil shape');
@@ -238,7 +295,8 @@ export async function createRunner(ort, base, manifest, options = {}) {
       const pass = encoder.beginComputePass();
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, interpolation);
-      pass.dispatchWorkgroups(Math.ceil(width / 64), points, frames);
+      if (global) pass.dispatchWorkgroups(Math.ceil(points * (vof ? channelCount : 1) / 64));
+      else pass.dispatchWorkgroups(Math.ceil(width / 64), points, frames);
       pass.end();
     }
 
@@ -271,10 +329,12 @@ export async function createRunner(ort, base, manifest, options = {}) {
       }
 
       async function readCurrentField() {
-        const commands = device.createCommandEncoder();
-        interpolate(commands);
-        device.queue.submit([commands.finish()]);
-        await decoder.run(decoderInputs, fieldOutput);
+        if (pipeline) {
+          const commands = device.createCommandEncoder();
+          interpolate(commands);
+          device.queue.submit([commands.finish()]);
+        }
+        if (decoder) await decoder.run(decoderInputs, fieldOutput);
         const field = await readField();
         if (!field.every(Number.isFinite)) throw new Error('预测场出现非有限值，已停止推进');
         return field;

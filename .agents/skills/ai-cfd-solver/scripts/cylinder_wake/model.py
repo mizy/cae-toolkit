@@ -62,6 +62,23 @@ class ModalStep(nn.Module):
         return torch.cat((modes, accelerating.reshape(1, 1)), dim=-1)
 
 
+class ModalVolume(nn.Module):
+    """Decode a global state into the native wet cells in one matrix product."""
+
+    def __init__(self, model, speed):
+        super().__init__()
+        pressure = model["acceleration_pressure"]
+        scale = pressure.new_tensor([speed, speed, speed, speed**2])
+        basis = model["basis"].reshape(len(model["basis"]), len(pressure), 4)
+        self.register_buffer(
+            "basis", torch.cat((basis * scale, pressure[None] * speed)).flatten(1)
+        )
+        self.points = len(pressure)
+
+    def forward(self, states):
+        return (states @ self.basis).reshape(-1, self.points, 4)
+
+
 class ModalDiffusion(nn.Module):
     """Read the field at bound wet coordinates using the existing residual diffusion sampler."""
 

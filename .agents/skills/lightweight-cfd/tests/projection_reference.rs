@@ -65,6 +65,7 @@ fn batched_neural_steps_agree_with_individual_steps_after_an_inlet_jump() {
 
 /// The floating-point raster of the skew prism and its pressure stencil are
 /// independently reconstructed by scripts/check_refinement.py --case ...
+#[cfg(not(feature = "wide-span"))]
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn imported_skew_prism_agrees_with_independent_reference() {

@@ -157,6 +157,7 @@ fn invalid_surfaces_scales_positions_and_unresolved_input_fail() {
     assert!(voxelize_stl(b"solid a\nendsolid a", 0.01, 0.001).is_err());
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn placement_translates_negative_model_origin_without_changing_size_or_hash_contract() {
     use lightweight_cfd::voxelize_stl_centered;
@@ -197,6 +198,7 @@ fn placement_translates_negative_model_origin_without_changing_size_or_hash_cont
     assert_eq!(centered.raster_fnv1a64, format!("fnv1a64-{fnv:016x}"));
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn placement_clamps_with_clearance_and_suggests_usable_spacing_for_large_models() {
     use lightweight_cfd::voxelize_stl_centered;

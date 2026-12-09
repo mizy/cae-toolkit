@@ -1,115 +1,167 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang='zh-CN'>
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset='utf-8'>
+  <meta name='viewport' content='width=device-width,initial-scale=1'>
   <title>AI CFD 三维流场</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/lightweight/viewer/nav-cube.css">
-  <link rel="stylesheet" href="/workbench/volume_workbench.css">
+  <link rel='icon' href='data:,'>
+  <link rel='stylesheet' href='/lightweight/viewer/nav-cube.css'>
+  <link rel='stylesheet' href='/workbench/volume_workbench.css'>
 </head>
 <body>
 <main>
-  <header class="masthead">
-    <div><span class="brand">AI CFD</span><span class="separator">/</span><h1>三维流场工作台</h1></div>
-    <output id="status" role="status" data-state="pending">正在初始化</output>
-  </header>
-  <section class="workspace inspector-closed" id="workspace" aria-label="三维流场工作台">
-    <div class="viewport">
-      <div class="vhead">
-        <fieldset id="mode" aria-label="预测模式">
-          <div class="segments">
-            <button type="button" data-value="transient" aria-pressed="true">非稳态</button>
-            <button type="button" data-value="steady" aria-pressed="false">稳态</button>
+  <section class='workspace inspector-closed' id='workspace' aria-label='三维流场工作台'>
+    <div class='viewport'>
+      <div class='stage'>
+        <canvas id='scene' tabindex='0' aria-label='可旋转的三维流场'></canvas>
+
+        <header class='toolbar' id='toolbar'>
+          <div class='group brand-group'><span class='brand'>AI CFD</span><h1>流场结果工作台</h1></div>
+          <div class='group' data-group='scene' role='group' aria-label='模式与案例'>
+            <fieldset id='mode' aria-label='工作模式'>
+              <div class='segments'>
+                <button type='button' data-value='result' aria-pressed='true'>结果库</button>
+                <button type='button' data-value='transient' aria-pressed='false'>实时非稳态</button>
+                <button type='button' data-value='steady' aria-pressed='false'>实时稳态</button>
+              </div>
+            </fieldset>
+            <label class='case-picker'><span>场景</span><select id='case' disabled></select></label>
+            <label class='variant-picker' id='variant-picker' hidden><span>结果</span><select id='variant' disabled></select></label>
+            <button id='predict' type='button' disabled hidden>重新预测</button>
           </div>
-        </fieldset>
-        <div class="view-title"><strong id="case-name">正在加载案例</strong><span id="field-description"></span></div>
-        <div class="camera" aria-label="视口操作">
-          <button id="fit" type="button">适配</button>
-          <button id="normal" type="button">正视切面</button>
-          <button id="inspector-toggle" type="button" aria-controls="inspector" aria-expanded="false">展开配置</button>
-          <button id="fullscreen" type="button" aria-label="切换全屏" aria-pressed="false">全屏</button>
+          <div class='group push camera' data-group='view' role='group' aria-label='视口操作'>
+            <button id='fit' type='button'>适配</button>
+            <button id='normal' type='button'>正视切面</button>
+            <button id='fullscreen' type='button' aria-label='切换全屏' aria-pressed='false'>全屏</button>
+          </div>
+          <div class='group' data-group='post'>
+            <button id='inspector-toggle' type='button' aria-controls='inspector' aria-expanded='false'>显示后处理</button>
+          </div>
+        </header>
+
+        <div class='hud'>
+          <div class='view-title'><strong id='case-name'>正在加载案例</strong><span id='field-description'></span></div>
+          <output id='status' role='status' data-state='pending'>正在初始化</output>
+          <div class='hud-meta'><span id='model-info'></span><output id='metric'></output></div>
         </div>
+
+        <div class='navcube' id='navcube' tabindex='0' role='group' aria-label='导航立方体，切换或旋转视角'>
+          <div class='cube'></div>
+          <svg class='axis-overlay' aria-hidden='true' focusable='false'>
+            <line class='axis-edge axis-x'/><line class='axis-edge axis-y'/><line class='axis-edge axis-z'/>
+            <circle class='axis-dot axis-x' r='2.6'/><circle class='axis-dot axis-y' r='2.6'/><circle class='axis-dot axis-z' r='2.6'/>
+            <text class='axis-label axis-x'>X</text><text class='axis-label axis-y'>Y</text><text class='axis-label axis-z'>Z</text>
+          </svg>
+        </div>
+
+        <div class='legend' id='legend' hidden>
+          <span id='legend-title'>速度 · m/s</span>
+          <div class='color-ramp' id='color-ramp'></div>
+          <div class='scale'><output id='low'>—</output><output id='high'>—</output></div>
+        </div>
+
+        <aside id='inspector' aria-label='流场后处理'>
+          <div class='case-context'>
+            <span id='source-name'></span>
+            <output id='inlet'></output>
+          </div>
+          <details class='sec' open>
+            <summary>场量</summary>
+            <fieldset id='quantity' aria-label='显示物理量'>
+              <div class='segments quantities'>
+                <button type='button' data-value='speed' aria-pressed='true'>速度</button>
+                <button type='button' data-value='u' aria-pressed='false'>轴向 u</button>
+                <button type='button' data-value='v' aria-pressed='false'>横向 v</button>
+                <button type='button' data-value='w' aria-pressed='false'>展向 w</button>
+                <button type='button' data-value='omega_z' aria-pressed='false'>涡量 ωz</button>
+                <button type='button' data-value='swirl' aria-pressed='false'>涡核旋转强度</button>
+                <button type='button' data-value='cp' aria-pressed='false'>压力 Cp</button>
+                <button type='button' data-value='alpha' aria-pressed='false' hidden>水体积分数 α</button>
+                <button type='button' data-value='interface' aria-pressed='false' hidden>三维气液界面</button>
+              </div>
+              <label id='difference-option' class='difference-option' hidden>
+                <input id='difference' type='checkbox' disabled> 与 CFD 的差值
+              </label>
+            </fieldset>
+          </details>
+          <details class='sec' open>
+            <summary>切面</summary>
+            <fieldset id='axis' aria-label='流场切面'>
+              <div class='segments'>
+                <button type='button' data-value='2' aria-pressed='true'>XY</button>
+                <button type='button' data-value='1' aria-pressed='false'>XZ</button>
+                <button type='button' data-value='0' aria-pressed='false'>YZ</button>
+              </div>
+              <div class='position-control'>
+                <input id='position' type='range' min='0' max='0' value='0' aria-label='切面位置' disabled>
+                <label class='position-value'><span id='normal-axis'>Z</span><input id='position-mm' type='number' step='any' aria-label='切面位置（mm）' disabled><span>mm</span></label>
+              </div>
+              <output id='plane'>—</output>
+            </fieldset>
+          </details>
+          <details class='sec' open>
+            <summary>图层</summary>
+            <div class='toggles'>
+              <label><input id='slice' type='checkbox' checked> 切面</label>
+              <label><input id='body' type='checkbox' checked> 实体</label>
+              <label><input id='lines' type='checkbox' checked> 流线</label>
+              <label><input id='particles' type='checkbox' checked> 示踪粒子</label>
+            </div>
+            <details class='more' id='more'>
+              <summary>图层样式</summary>
+              <div class='more-body'>
+                <label class='check'><input id='grid' type='checkbox'> 切面网格</label>
+                <label class='layer-control'>切面不透明度
+                  <input id='slice-opacity' type='range' min='10' max='100' value='91' aria-label='切面不透明度'>
+                  <output id='opacity-value' for='slice-opacity'>91%</output>
+                </label>
+                <label class='layer-control'>流线密度
+                  <select id='line-density'>
+                    <option value='0.5'>低</option>
+                    <option value='1' selected>中</option>
+                    <option value='1.5'>高</option>
+                  </select>
+                </label>
+              </div>
+            </details>
+          </details>
+          <details class='sec' id='analysis'>
+            <summary>分析</summary>
+            <div class='analysis-body'>
+              <div class='sub'>
+                <label class='check'><input id='time-average' type='checkbox' aria-describedby='average-window' disabled> 显示时间平均场</label>
+                <output id='average-window'>瞬时场</output>
+              </div>
+              <div class='sub'>
+                <strong>坐标查询（m）</strong>
+                <div class='probe-coordinates'>
+                  <label>X <input id='probe-x' type='number' step='any' aria-describedby='probe-note'></label>
+                  <label>Y <input id='probe-y' type='number' step='any' aria-describedby='probe-note'></label>
+                  <label>Z <input id='probe-z' type='number' step='any' aria-describedby='probe-note'></label>
+                </div>
+                <small id='probe-note'>读取输入坐标所在网格单元的中心值</small>
+                <output id='probe-result' aria-live='off'>请输入 X、Y、Z</output>
+              </div>
+            </div>
+          </details>
+        </aside>
+
+        <div class='timeline dock' id='timeline'>
+          <button id='play' type='button' disabled>播放</button>
+          <button id='replay' type='button' hidden disabled>回放历史</button>
+          <button id='previous-frame' type='button' aria-label='上一帧' hidden disabled>上一帧</button>
+          <button id='single-step' type='button' disabled>单步</button>
+          <div class='timeline-position'>
+            <input id='frame' type='range' min='0' max='0' value='0' aria-label='流场时刻' disabled>
+            <output id='time'>—</output>
+          </div>
+          <button id='latest' type='button' hidden>回到最新</button>
+        </div>
+        <p class='timeline dock' id='steady-note' hidden>稳态预测 · 示踪粒子沿固定流场运动</p>
       </div>
-      <div class="stage">
-      <canvas id="scene" tabindex="0" aria-label="可旋转的三维流场"></canvas>
-      <div class="navcube" id="navcube" tabindex="0" role="group" aria-label="导航立方体，切换或旋转视角">
-        <div class="cube"></div>
-        <svg class="axis-overlay" aria-hidden="true" focusable="false">
-          <line class="axis-edge axis-x"/><line class="axis-edge axis-y"/><line class="axis-edge axis-z"/>
-          <circle class="axis-dot axis-x" r="2.6"/><circle class="axis-dot axis-y" r="2.6"/><circle class="axis-dot axis-z" r="2.6"/>
-          <text class="axis-label axis-x">X</text><text class="axis-label axis-y">Y</text><text class="axis-label axis-z">Z</text>
-        </svg>
-      </div>
-      <div class="legend" id="legend" hidden>
-        <span id="legend-title">速度 · m/s</span>
-        <div class="color-ramp" id="color-ramp"></div>
-        <div class="scale"><output id="low">—</output><output id="high">—</output></div>
-      </div>
-      </div>
-      <div class="timeline" id="timeline">
-        <button id="play" type="button" disabled>开始推进</button>
-        <input id="frame" type="range" min="0" max="0" value="0" aria-label="已预测时刻" disabled>
-        <output id="time">—</output>
-      </div>
-      <p class="timeline" id="steady-note" hidden>稳态预测 · 示踪粒子沿固定流场运动</p>
     </div>
-    <aside id="inspector" aria-label="预测和后处理选项">
-      <div class="case-control">
-        <label for="case">案例</label>
-        <select id="case" disabled></select>
-        <output id="inlet"></output>
-        <button id="predict" type="button" disabled>重新预测</button>
-      </div>
-      <fieldset id="quantity">
-        <legend>显示物理量</legend>
-        <div class="segments">
-          <button type="button" data-value="speed" aria-pressed="true">速度</button>
-          <button type="button" data-value="u" aria-pressed="false">轴向 u</button>
-          <button type="button" data-value="v" aria-pressed="false">横向 v</button>
-          <button type="button" data-value="cp" aria-pressed="false">压力 Cp</button>
-        </div>
-      </fieldset>
-      <fieldset id="axis">
-        <legend>流场切面</legend>
-        <div class="segments">
-          <button type="button" data-value="2" aria-pressed="true">XY</button>
-          <button type="button" data-value="1" aria-pressed="false">XZ</button>
-          <button type="button" data-value="0" aria-pressed="false">YZ</button>
-        </div>
-        <div class="slider"><input id="position" type="range" min="0" max="0" value="0" aria-label="切面位置"><output id="plane">—</output></div>
-      </fieldset>
-      <fieldset>
-        <legend>三维图层</legend>
-        <div class="toggles">
-          <label><input id="slice" type="checkbox" checked> 切面</label>
-          <label><input id="body" type="checkbox" checked> 实体</label>
-          <label><input id="lines" type="checkbox" checked> 流线</label>
-          <label><input id="particles" type="checkbox" checked> 示踪粒子</label>
-          <label><input id="grid" type="checkbox"> 切面网格</label>
-        </div>
-      </fieldset>
-      <div class="field-tools">
-        <fieldset>
-          <legend>坐标查询（m）</legend>
-          <div class="probe-coordinates">
-            <label>X <input id="probe-x" type="number" step="any" aria-describedby="probe-note"></label>
-            <label>Y <input id="probe-y" type="number" step="any" aria-describedby="probe-note"></label>
-            <label>Z <input id="probe-z" type="number" step="any" aria-describedby="probe-note"></label>
-          </div>
-          <small id="probe-note">读取输入坐标所在网格单元的中心值</small>
-          <output id="probe-result" aria-live="off">请输入 X、Y、Z</output>
-        </fieldset>
-        <fieldset>
-          <legend>显示场</legend>
-          <label class="average-option"><input id="time-average" type="checkbox" aria-describedby="average-window" disabled> 时间加权平均</label>
-          <output id="average-window">瞬时场</output>
-        </fieldset>
-      </div>
-    </aside>
   </section>
-  <footer><span id="model-info"></span><output id="metric"></output></footer>
 </main>
-<script type="module" src="/workbench/volume_workbench.mjs"></script>
+<script type='module' src='/workbench/volume_workbench.mjs'></script>
 </body>
 </html>

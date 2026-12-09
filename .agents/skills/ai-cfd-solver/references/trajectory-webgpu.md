@@ -1,8 +1,8 @@
-# Nonsteady volume inference in WebGPU
+# Live volume inference in WebGPU
 
-The live workbench binds geometry, operating conditions, initial observations and wet query coordinates to an adaptive trajectory checkpoint. Its C step graph advances one latent state at a time and keeps the next state on the GPU. A separate graph reads a single state and returns four physical channels per wet point. The training pipeline and the two geometry holdouts are documented in the [architecture](field-feedback-architecture-review.md).
+The workbench binds geometry, operating conditions and wet query coordinates. For transient runs, the step graph also receives an initial state and advances one latent state at a time on the GPU. The steady state comes from the geometry and operating conditions. All live scenes normalize their coarse coordinate features and use the same two-step diffusion graph for the displayed field. [Shared decoder evaluation](../../../../outputs/ai-cfd-solver/shared-field-decoder/README.md)
 
-## Fit the single-frame physical head
+## Reproduce the case-bound physical diffusion experiment
 
 On the training host, point TRAINING_DIR at the ten training trajectories only. The weights are tied to their frozen base checkpoint digest. The default fit uses 2,400 optimizer updates.
 
@@ -11,34 +11,35 @@ scripts=.agents/skills/ai-cfd-solver/scripts
 python "$scripts/fit_field_diffusion.py" TRAINING_DIR/*.npz --base CHECKPOINT.pt --base-sha256 BASE_SHA256 --output FIELD_DECODER.pt --device cuda
 ```
 
-## Bind the production step and physical decoder
+## Bind a trajectory and prepare query coordinates
 
-From the repository root, prepare the case with the base exporter, then export its trained physical readout to a sibling overlay. Use a separate output root for the overlays and keep the case directory names identical. A viewer bundle also needs its `view.json` and `wet-indices.u32` from data preparation.
+From the repository root, prepare the case with the base exporter. A viewer bundle also needs its `view.json` and `wet-indices.u32` from data preparation.
 
 ```sh
 tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
 python "$tools/export.py" CHECKPOINT.pt CASE.npz output/bundles/case-a --viewer-only
-python "$tools/export_field_diffusion.py" CHECKPOINT.pt FIELD_DECODER.pt output/physical --case CASE.npz output/bundles/case-a
-node "$tools/serve_workbench.mjs" --transient output/bundles/case-a --physical-decoder output/physical
+node "$tools/serve_workbench.mjs" --transient output/bundles/case-a
 ```
 
-The physical decoder manifest pins the case, frozen C checkpoint, decoder weights and exported graph. For each queried point the graph takes its interpolated latent features and the trajectory-wide shared noise coefficients. The output is a Float32Array in wet-point order with interleaved u/U, v/U, w/U and Cp. With the descriptor and bundle loaded, a live caller uses one six-float control per step.
+The binding manifest pins the case, trajectory checkpoint and coordinate projection. The trajectory runner returns coarse samples in wet-point order. Pass them to the shared decoder before displaying or scoring a field.
 
 ```js
 const runner = await createRunner(ort, bundleUrl, manifest, {
-  live: true, physicalDecoderUrl: caseInfo.physicalDecoderUrl, seed: 42,
+  live: true, physicalDecoderUrl: caseInfo.physicalDecoderUrl,
 });
+const bind = await loadSharedFieldDecoder(ort, descriptor.fieldDecoder);
+const decode = bind(view, wetIndices);
 try {
   await runner.reset(initialState, {decode: false});
   await runner.advance(control1, {decode: false});
-  const {field} = await runner.advance(control2);
+  const field = await decode((await runner.advance(control2)).field);
   // field is the physical output of step 2. runner holds the latent state for step 3.
 } finally {
   await runner.dispose();
 }
 ```
 
-The six values are the case's five step controls followed by its nondimensional time increment. Each new geometry or query coordinate list requires binding and exporting its step inputs and physical readout. New step control values and longer rollouts use the existing bound case.
+The six values are the case's five step controls followed by its nondimensional time increment. Each new geometry or query coordinate list requires binding and exporting its step inputs and coordinate projection. The diffusion graph comes from the one release manifest. New step control values and longer rollouts use the existing bound case.
 
 ### Prepare a new finite-span obstacle from STL
 
@@ -50,8 +51,7 @@ tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
 "$cfd" --stl MODEL.stl --scale-to-m 0.001 --settings SETTINGS.json --case-only > case.json
 python "$tools/prepare_rest_view.py" case.json MODEL.stl output/view
 python "$tools/export.py" CHECKPOINT.pt output/view/field-case.npz output/view --viewer-only
-python "$tools/export_field_diffusion.py" CHECKPOINT.pt FIELD_DECODER.pt output/physical --case output/view/field-case.npz output/view
-node "$tools/serve_workbench.mjs" --transient output/view --physical-decoder output/physical --ort /path/to/onnxruntime-web/dist
+node "$tools/serve_workbench.mjs" --transient output/view --ort /path/to/onnxruntime-web/dist
 ```
 
 Set the STL scale and position in the simulation domain, the inlet amplitude, and medium in the range represented in the training corpus. The finite-span demonstration used no-slip walls, a 0.01 m cell size, 0.0025 s native steps, zero outlet gauge pressure, baseline projection and 0.0008 m²/s kinematic viscosity. The reference speed is 1 m/s. The browser displays Cp or speed, traces instantaneous streamlines from the decoded velocity, and advances the predicted latent state on demand. The viewer-only bundle contains the inference graphs and inputs. Reference and CFD files belong to the accuracy benchmark.
@@ -63,28 +63,63 @@ tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
 node "$tools/serve_workbench.mjs"
 ```
 
-Open the [local AI CFD workbench](http://127.0.0.1:50620/). The default launch reads `scripts/trajectory_webgpu/current.json`, which specifies the C checkpoint, trained physical decoder, two bound trajectory cases and steady models. Both modes use the same 3D viewport. The server binds to loopback, exposes only registered inference assets, and checks that each corrector matches its base. Re-running the default command reports the existing address.
+Open the [local AI CFD workbench](http://127.0.0.1:50620/). The default result library opens the scenes selected in `current.json`. Each scene has one AI prediction and its available reference. Switching between them retains the time, slice and reference color scale. **与 CFD 的差值** compares the selected field with the reference at the same time and coordinates. The timeline plays saved frames at the archived physical cadence and supports stepping, scrubbing and time averages. Streamline and particle trajectories use the selected result's velocity. Public COMSOL cases show the XY plane of the published two-dimensional simulation on a display sampling lattice.
 
-**Transient.** Select a cylinder or hexagonal prism, then press 开始推进. The C model carries its predicted latent state forward on the GPU. The time slider inspects the last 121 decoded fields. 继续推进 resumes at the newest state even after inspecting history. The inlet ramp lasts 20 steps and the final control repeats thereafter. The base training trajectories cover 120 steps (2.4 s). Beyond that time the viewport marks extrapolation.
+`current.json` is the release entry for both live modes and the result library. `workbench.fieldDecoder` pins the shared diffusion graph for all live scenes. To publish a replacement archive for an existing scene, update `archive` and `prediction` in that entry and keep its `id`. Restart the server after editing the release manifest. The server binds to loopback and checks the pinned assets. The result library reads stored fields directly. Re-running the default command reports the existing address.
 
-The workbench decodes the latest state with the trained single-frame physical diffusion head. Both signs of one spatial noise draw share one conditioning pass and each takes four denoising steps at that physical time. Live C evolution and the spatial seed have independent lifetimes. Skipping a readout or changing its seed preserves the next latent state. The measurements include same-state hashes, native-field errors, wake probes and on-screen throughput. [Local measurements](../../../../outputs/ai-cfd-solver/field-decoder/README.md)
+### Register another saved result
 
-**Steady.** Select a finite block or splitter plate. The geometry-conditioned diffusion corrector is enabled by default and runs between the existing encoder and decoder. The viewport shows the resulting velocity and Cp field and advects particles in it. Both modes support signed axial velocity, speed, pressure coefficient, XY/XZ/YZ slices, streamlines and particles. The trajectory checkpoint has supervision for volume velocity and Cp. Its wall shear, Cd and Cl are unlabelled.
-
-Expand the controls to query the cell containing a physical (x, y, z) in metres. The output includes the actual sampled cell centre, u/v/w in m/s and Cp. Pausing enables a trapezoidal average of the decoded velocity components and Cp from the oldest retained frame to the selected frame. Slices, streamlines, tracer advection and probes then use the same averaged field. Resuming switches back to instantaneous fields. A steady field is its own time average.
-
-For a development case list, pass repeated `--transient BUNDLE` and/or `--steady CASE.json`. Pass `--physical-decoder DIR` with each bound readout stored in `DIR/<bundle-name>/decoder.json` and its sibling `decoder.onnx`. For a custom steady case, supply the compatible `--steady-model DIR` and `--steady-corrector DIR`. The default release loads both. Use `--ort DIR` for the matching ONNX Runtime Web distribution.
-
-Run the holdout and visible-workbench checks on the same local machine with the server running.
+The solver skill runs the numerical or AI prediction and produces the files to read. For accepted uniform lightweight CFD VTI snapshots, pass them in physical time order.
 
 ```sh
 tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
-node "$tools/live_benchmark.mjs" http://127.0.0.1:50620/ output/seed42 --all-frames --seed 42 --audit-feedback
-node "$tools/workbench_acceptance.mjs" http://127.0.0.1:50620/ output/workbench
-python "$tools/score_live_rollout.py" output/seed42 outputs/ai-cfd-solver/C-multigeometry-20261205 --reference outputs/ai-cfd-solver/C-wake-accuracy-20261206/holdout-reference
+python "$tools/pack_workbench_result.py" vti CASE/001.vti CASE/002.vti \
+  --name '新案例' --output outputs/ai-cfd-solver/workbench-results/my-case
+node "$tools/serve_workbench.mjs" --results-only --result outputs/ai-cfd-solver/workbench-results/my-case --port 50621
 ```
 
-Repeat with seeds 43 and 44 in fresh output directories. Each run captures 121 physical fields from uninterrupted WebGPU inference. Native VTI files used by the scorer stay on the evaluation machine, outside the browser's routes. The baseline, physical-decoder comparison and native references must use identical controls, masks, cells and times. Acceptance times visible updates including postprocessing and rendering. Standalone timing includes synchronized field readback.
+A single snapshot works as a single-frame result. Optionally give `--surface MODEL.stl` with a binary surface in metres in the same coordinate frame. Repeated `--result CASE_DIRECTORY` options select the archives for a development session. Add `--results-only` to start that viewer independently of the inference assets. For publication, add a `workbench.results` entry in `current.json` with a stable `id`, a display `name`, the selected `prediction` series ID, and a `referenceName` when the archive has a reference. Set `archive` when the archive folder name differs from `id`.
+
+For archived AI and reference arrays on the same structured display coordinates, pack the series in one archive. Each series uses frame, wet point and channel order. The grid JSON defines the times or `--time-key` reads them from the archive. Channel order is u, v, w and pressure, with an additional water fraction for water–air. Velocity follows the scale in `view.json`.
+
+```sh
+python "$tools/pack_workbench_result.py" grid CASE/view.json CASE/wet-indices.u32 CASE/predictions.npz \
+  --series reference 'CFD 参考' CFD --series candidate 'AI 预测' predicted \
+  --reference reference --time-key times --name 'AI 与 CFD 对比' \
+  --output outputs/ai-cfd-solver/workbench-results/my-comparison
+```
+
+**Transient.** Select a circular cylinder, hexagonal prism, water column released against a baffle, or tank with rising air pockets, then press **开始推进**. Each model advances its previous predicted state on the GPU. Pause and scrub the timeline to inspect any frame from the current run. **回放历史** plays the decoded snapshots on their physical timeline. At the newest frame it starts from the earliest available frame. **继续推进** always resumes from the newest model state, including during playback. The cylinder starts from an observed CFD field at 8.00 s. Select **涡核旋转强度** to inspect its alternating wake cores. The hexagonal prism inlet ramp lasts 20 steps and the final control repeats thereafter. Its base training trajectories cover 120 steps (2.4 s). The viewport marks later times as extrapolation.
+
+The workbench keeps the latest 121 expanded fields in memory for display and time averaging. Older snapshots use temporary browser-local file storage. If that storage is unavailable, the timeline retains the latest 121 frames and shows the reduced history range. Reloading, restarting from the initial state or changing scenes starts a new history.
+
+The water–air presets display the existing predicted water fraction on slices and as a three-dimensional 0.5 isosurface. Pressure is in Pa. Both presets pause after 40 steps. The shared diffusion checkpoint has no water-fraction supervision. [Shared decoder evaluation](../../../../outputs/ai-cfd-solver/shared-field-decoder/README.md)
+
+**Steady.** Select a finite block or splitter plate. Geometry and operating conditions initialize the high-dimensional state. The coordinate projection and shared diffusion graph produce velocity and pressure. Each scene shows one prediction. A CFD archive with the same case hash and ordered cell lattice can supply a reference on the same velocity and pressure scales. **与 CFD 的差值** shows the AI prediction minus CFD at the current slice. The footer reports the prediction time and maximum change in section flux relative to the inlet, estimated from cell-centered axial velocity.
+
+### Shared diffusion decoder
+
+The one ONNX graph conditions on the coarse coordinate projection, its six fluid neighbours, the normalized coordinates, phase and case scales. It produces the exposed velocity and pressure. Only the transient model state feeds the following step. The current shared weights regress the cylinder, hexagonal prism and steady comparisons. [Shared decoder measurements](../../../../outputs/ai-cfd-solver/shared-field-decoder/README.md)
+
+Both modes support signed axial velocity, speed, pressure coefficient, XY/XZ/YZ slices, streamlines and particles. The trajectory checkpoint has supervision for volume velocity and Cp. Its wall shear, Cd and Cl are unlabelled.
+
+Expand the controls to query the cell containing a physical (x, y, z) in metres. The output includes the actual sampled cell centre, u/v/w in m/s and Cp. Pausing enables a trapezoidal average of the decoded velocity components and Cp from the oldest retained frame to the selected frame. Slices, streamlines, tracer advection and probes then use the same averaged field. Resuming switches back to instantaneous fields. A steady field is its own time average.
+
+The cylinder and hexagonal prism display the original CFD STL in metres. The viewport cuts that surface at the selected plane and interpolates the slice colours from decoded fluid samples. The AI sampling lattice supplies probes and tracer integration. The optional slice grid shows the sampling cells. A preset with only a solid mask uses its exposed cell faces for geometry.
+
+For a development case list, pass repeated `--transient BUNDLE` and/or `--steady CASE.json`. Lattice bundles export `decoder_single.onnx` alongside their step graph. For modal bundles, `--physical-decoder DIR` locates `DIR/<bundle-name>/basis.f32` and its manifest. For mixed directories pass `--gallery FILE.json` with `bundle` and optional `readouts` paths relative to that file. The same packaged diffusion graph applies to the whole list. For a custom steady case, supply the compatible `--steady-model DIR`. Use `--ort DIR` for the matching ONNX Runtime Web distribution.
+
+A gallery entry may also declare `surface` with a binary STL `file` in metres and its `sha256`. Match its coordinates to the bound CFD case including placement.
+
+Run the timing and visible-workbench checks locally with the server running. To score the C geometry holdouts, serve their matching bundles with `--transient` before capturing the fields.
+
+```sh
+tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
+node "$tools/live_benchmark.mjs" http://127.0.0.1:50620/ output/live --all-frames --audit-feedback
+node "$tools/workbench_acceptance.mjs" http://127.0.0.1:50620/ output/workbench
+```
+
+The feedback audit compares latent states with intermediate decoding skipped and then compares the decoded field when both runs query the same state. Native VTI files used by the scorer stay on the evaluation machine. Match controls, masks, cells and times when scoring. Acceptance times visible updates including postprocessing and rendering. Standalone timing includes the shared diffusion inference and synchronized field readback.
 
 ### Inspect a wake and train on longer rollouts
 

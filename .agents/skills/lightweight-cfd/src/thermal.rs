@@ -314,6 +314,8 @@ mod tests {
         solver.download_floats(&read, size).await.unwrap()
     }
 
+    // warm-front.json is authored for the default 96x40x8 lattice.
+    #[cfg(not(feature = "wide-span"))]
     #[test]
     fn bounded_warm_front_is_sharper_at_the_same_physical_time() {
         pollster::block_on(async {

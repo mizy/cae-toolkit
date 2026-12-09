@@ -32334,12 +32334,12 @@ async function yL(e, { cameraDirection: t = [
 		for (let r = 0; r < 3; r++) e[t + r] = x(r, n[r]);
 	}
 	let C, w = [];
-	function T(e) {
+	function T(e, t) {
 		if (C === e) return;
 		C = e;
 		for (let e of w) i.remove(e), e.dispose(), e.geometry.dispose(), e.material.dispose();
 		if (w = [], !e) return;
-		let t = [{
+		let n = [{
 			points: e.intersections,
 			physical: !1,
 			color: 16772451,
@@ -32352,20 +32352,20 @@ async function yL(e, { cameraDirection: t = [
 			radius: 65e-5,
 			round: !1
 		}];
-		for (let { points: e, physical: n, color: r, radius: a, round: o } of t) {
+		for (let { points: e, physical: r, color: a, radius: o, round: c } of n) {
 			if (!e.length) continue;
-			let t = s[0] * a, c = new Ma(o ? new Oo(t, 8, 6) : new Eo(t), new Ji({
-				color: r,
+			let n = c && t ? t : s[0] * o, l = new Ma(c ? new Oo(n, 8, 6) : new Eo(n), new Ji({
+				color: a,
 				depthTest: !1,
 				depthWrite: !1,
 				transparent: !0,
 				toneMapped: !1
-			}), e.length), l = new P();
-			for (let [t, r] of e.entries()) {
-				let [e, i, a] = n ? r : r.map((e, t) => x(t, e));
-				c.setMatrixAt(t, l.makeTranslation(e, i, a));
+			}), e.length), u = new P();
+			for (let [t, n] of e.entries()) {
+				let [e, i, a] = r ? n : n.map((e, t) => x(t, e));
+				l.setMatrixAt(t, u.makeTranslation(e, i, a));
 			}
-			c.renderOrder = 4, i.add(c), w.push(c);
+			l.renderOrder = 4, i.add(l), w.push(l);
 		}
 	}
 	let ee = new F(), E = /* @__PURE__ */ new Map();
@@ -32377,13 +32377,13 @@ async function yL(e, { cameraDirection: t = [
 		if (n?.items === t) return;
 		n && (i.remove(n.mesh), n.mesh.geometry.dispose(), n.mesh.material.dispose());
 		let r = t.reduce((e, { pts: t }) => e + (t.length - 2) * 9, 0), o = new Float32Array(r), s = new Float32Array(o.length), c = 0;
-		for (let { pts: e, fill: n } of t) {
-			let t = te(n);
-			for (let n = 1; n + 1 < e.length; n++) for (let r of [
-				e[0],
-				e[n],
-				e[n + 1]
-			]) S(o, c, r), s.set(t, c), c += 3;
+		for (let { pts: e, fill: n, fills: r } of t) {
+			let t = r ? null : te(n);
+			for (let n = 1; n + 1 < e.length; n++) for (let i of [
+				0,
+				n,
+				n + 1
+			]) S(o, c, e[i]), s.set(t ?? te(r[i]), c), c += 3;
 		}
 		let l = new gi();
 		l.setAttribute("position", new I(o, 3)), l.setAttribute("color", new I(s, 3));
@@ -32478,12 +32478,12 @@ async function yL(e, { cameraDirection: t = [
 		let u = new ho(...s.map((e) => e / c)), d = new So(u);
 		u.dispose(), o && r.removeModel(o.id), o = l(new Za(d, new za({ color: 5534843 })), "CFD domain"), m(), le();
 	}
-	function de({ dim: e, edges: t, body: n, cut: o, sliceKey: s, sliceContour: c, wallPoints: l, visible: d, sliceOpacity: p = .91 }) {
+	function de({ dim: e, edges: t, body: n, cut: o, sliceKey: s, sliceContour: c, wallPoints: l, visible: d, sliceOpacity: p = .91, intersectionRadiusM: m }) {
 		ue(e, t), D("body", n), D("slice", o), a.slice.mesh.material.opacity = p;
 		for (let e of ["slice", "body"]) a[e].mesh.visible = d[e] && a[e].items.length > 0;
 		f = !!d.surface, u && u.root.visible !== f && r.setVisible(u.id, f);
-		let m = d.mesh && d.slice;
-		if (m && g !== s) {
+		let h = d.mesh && d.slice;
+		if (h && g !== s) {
 			_ && (i.remove(_), _.geometry.dispose(), _.material.dispose());
 			let e = o.reduce((e, { pts: t, gridSides: n }) => e + (n ? n.filter(Boolean).length : t.length), 0), t = new Float32Array(e * 6), n = 0;
 			for (let { pts: e, gridSides: r } of o) for (let i = 0; i < e.length; i++) (!r || r[i]) && (S(t, n, e[i]), S(t, n + 3, e[(i + 1) % e.length]), n += 6);
@@ -32495,7 +32495,7 @@ async function yL(e, { cameraDirection: t = [
 				depthWrite: !1
 			})), _.renderOrder = 2, i.add(_), g = s;
 		}
-		if (_ && (_.visible = m), c !== v) {
+		if (_ && (_.visible = h), c !== v) {
 			if (y &&= (i.remove(y), y.geometry.dispose(), y.material.dispose(), null), c?.length) {
 				let e = new Float32Array(c.length * 6);
 				for (let t = 0; t < c.length; t++) S(e, 6 * t, c[t][0]), S(e, 6 * t + 3, c[t][1]);
@@ -32509,7 +32509,7 @@ async function yL(e, { cameraDirection: t = [
 			}
 			v = c;
 		}
-		y && (y.visible = d.slice), T(l), r.invalidate();
+		y && (y.visible = d.slice), T(l, m), r.invalidate();
 	}
 	function fe(e, t) {
 		if (!s) return;
@@ -32525,6 +32525,25 @@ async function yL(e, { cameraDirection: t = [
 			zoom: 1
 		});
 	}
+	function pe(e, t) {
+		if (!s) return;
+		let n = new N();
+		n.setComponent(e, x(e, t) * i.scale.x + i.position.getComponent(e));
+		let a = r.camera.clone();
+		a.position.copy(n).setComponent(e, n.getComponent(e) + 2), a.up.set(0, e === 1 ? 0 : 1, e === 1 ? -1 : 0), a.lookAt(n);
+		let o = s[e === 0 ? 2 : 0] * i.scale.x, c = s[e === 1 ? 2 : 1] * i.scale.x, l = 1.76 * Math.min(r.viewportAspect / o, 1 / c);
+		r.restoreCameraView({
+			...r.captureCameraView(),
+			projection: "orthographic",
+			target: n,
+			position: a.position,
+			rotation: a.quaternion,
+			up: a.up,
+			zoom: l,
+			near: .005,
+			far: 6
+		});
+	}
 	return {
 		display: de,
 		streamlines: ce,
@@ -32532,6 +32551,7 @@ async function yL(e, { cameraDirection: t = [
 		reset: le,
 		setSurface: p,
 		focusSide: fe,
+		focusSlice: pe,
 		fit: () => r.fitToActive(!0),
 		getProjection: () => r.projectionKind,
 		setProjection: (e) => r.setProjection(e),

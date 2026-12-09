@@ -14,16 +14,17 @@
 .project label.grid-toggle{display:flex}.project [hidden]{display:none!important}.project .vhead,.project .vfoot{pointer-events:none}.project .vhead button{pointer-events:auto}
 .view-actions{display:flex;align-items:flex-start;gap:5px}.view-actions button{white-space:nowrap}.camera:disabled{opacity:.5}
 </style>
-<link rel="stylesheet" href="./volume-workbench.css?layout=2&wall=1" data-workbench-style>
+<link rel="stylesheet" href="./volume-workbench.css?layout=3" data-workbench-style>
 <link rel="stylesheet" href="./viewer/nav-cube.css" data-workbench-style>
 </head><body><main>
-<div class="topbar"><span class="brand" aria-hidden="true"><i></i><i></i><i></i></span><b>轻量风洞</b><span class="sep">/</span><span>三维 CFD 工作台</span></div>
+<div class="topbar"><span class="brand" aria-hidden="true"><i></i><i></i><i></i></span><b>轻量风洞</b><span class="sep">/</span><span>三维 CFD 工作台</span><a href="./" data-project data-workbench-home>案例库</a></div>
 <div class="casebar"><header class="intro"><div><h1 id="case-title">锥形体绕流</h1><p id="case-subtitle">有限展向实体 · 三维不可压缩流 · 规则体网格</p></div><span class="state" role="status" id="status">读取 CFD 全场</span></header>
-<div class="solver-bar" data-project>
+<div id="case-actions-slot" data-project></div>
+<div id="solver-bar" class="solver-bar" data-project>
 <label>算例 <select id="example"><option value="ahmed">Ahmed 体 · 25°</option><option value="wind-tunnel">数值风洞 · Ahmed 25°</option><option value="ahmed-les">Ahmed 体 · Smagorinsky LES</option><option value="tapered">有限展向锥形体</option><option value="cylinder">圆柱涡街 · Re 100</option></select></label>
 <label id="tunnel-wall-label" hidden>试验段壁面 <select id="tunnel-walls"><option value="closed">固定壁面</option><option value="slip-ceiling">固定地板、侧壁 · 滑移顶壁</option><option value="ground-only">固定地板 · 滑移顶壁、侧壁</option></select></label>
-<label>求解模式 <select id="mode"><option value="transient">非稳态 · 时间推进</option><option value="steady">稳态 · 收敛判定</option></select></label>
-<label>求解网格 <select id="resolution" title="切换网格会重新载入该档工况"><option value="5">5 mm · 加密</option><option value="10">10 mm · 标准</option></select></label>
+<label data-live-only>求解模式 <select id="mode"><option value="transient">非稳态 · 时间推进</option><option value="steady">稳态 · 收敛判定</option></select></label>
+<label data-live-only>求解网格 <select id="resolution" title="切换网格会重新载入该档工况"><option value="5">5 mm · 加密</option><option value="10">10 mm · 标准</option></select></label>
 <label id="budget-label" hidden>稳态步数上限 <input type="number" id="budget" min="1" max="1000000" step="1" value="8000"></label>
 <button id="steady-reset" class="restart" hidden>重设稳态工况</button>
 </div></div>
@@ -31,13 +32,20 @@
 <canvas id="scene" tabindex="0" aria-label="三维流场，拖动或使用方向键旋转，滚轮或加减键缩放"></canvas>
 <div class="vhead">
   <div class="view-title"><strong id="field-title">三维速度场</strong><small id="grid">96 × 40 × 8</small></div>
+  <div id="field-tools" class="field-tools" data-project>
+    <select id="quick-quantity" aria-label="显示物理量" disabled><option>场量</option></select>
+    <button class="camera" type="button" data-dock="case" aria-controls="case-panel" aria-expanded="false">案例</button>
+    <button class="camera" type="button" data-dock="bc" aria-controls="bc-panel" aria-expanded="false">边界条件</button>
+    <button class="camera" id="dock-solve" type="button" data-dock="solve" aria-controls="solve-panel" aria-expanded="false">求解方式</button>
+    <button class="camera" id="view-inspector" type="button" data-dock="post" aria-controls="post-panel" aria-expanded="false">后处理</button>
+    <button class="camera" type="button" data-dock="results" aria-controls="results-panel" aria-expanded="false">结果</button>
+  </div>
   <div class="view-actions">
-    <button class="camera" id="particle-motion" disabled>暂停粒子</button>
-    <button class="camera" id="home">复位视角</button>
-    <button class="camera" id="view-wall" data-project hidden>斜背近景</button>
-    <button class="camera" id="view-fit" data-project title="适配计算域">适配</button>
+    <button class="camera" id="particle-motion" data-view-secondary data-flow-only disabled>暂停粒子</button>
+    <button class="camera" id="home" data-view-secondary>复位视角</button>
+    <button class="camera" id="view-wall" data-view-secondary data-project hidden>斜背近景</button>
+    <button class="camera" id="view-fit" data-view-secondary data-project title="适配计算域">适配</button>
     <button class="camera" id="view-options" data-project aria-haspopup="menu" aria-controls="view-menu" aria-expanded="false">视图</button>
-    <button class="camera" id="view-inspector" data-project aria-controls="inspector" aria-expanded="false">展开配置</button>
     <button class="camera" id="view-fullscreen" data-project aria-pressed="false">全屏</button>
   </div>
 </div>
@@ -54,6 +62,7 @@
 <div id="view-menu" class="view-menu" role="menu" aria-label="视口命令" data-project hidden>
   <button type="button" role="menuitem" data-action="fit">适配计算域</button>
   <button type="button" role="menuitem" data-action="reset">复位视角</button>
+  <button type="button" role="menuitem" data-view-command="view-wall" hidden>斜背近景</button>
   <button type="button" role="menuitem" data-action="normal">垂直查看当前切面</button>
   <button type="button" role="menuitem" data-action="iso">等轴视图</button>
   <button type="button" role="menuitemcheckbox" data-action="orthographic">正交投影</button>
@@ -62,8 +71,9 @@
   <button type="button" role="menuitemcheckbox" data-toggle="cell-edges">切面网格线</button>
   <button type="button" role="menuitemcheckbox" id="wall-points-menu" data-toggle="wall-points" hidden>切割交点和壁面求解点</button>
   <button type="button" role="menuitemcheckbox" data-toggle="body">实体</button>
-  <button type="button" role="menuitemcheckbox" data-toggle="lines">瞬时流线</button>
-  <button type="button" role="menuitemcheckbox" data-toggle="particles">示踪粒子</button>
+  <button type="button" role="menuitemcheckbox" data-toggle="lines" data-flow-only>瞬时流线</button>
+  <button type="button" role="menuitemcheckbox" data-toggle="particles" data-flow-only>示踪粒子</button>
+  <button type="button" role="menuitem" data-view-command="particle-motion" data-flow-only hidden>暂停粒子</button>
   <div role="separator"></div>
   <button type="button" role="menuitemcheckbox" data-action="fullscreen">全屏视口</button>
 </div>
@@ -73,15 +83,19 @@
   <div class="scale"><div class="gradient" id="gradient"></div><div class="ticks"><span id="low">—</span><span id="mid">—</span><span id="high">—</span></div></div>
   <span id="slice-intersection-key" class="wall-point-key intersection-key" hidden>STL 截线 × 网格线</span>
   <span id="slice-wall-key" class="wall-point-key solver-point-key" hidden>壁面求解点 · 当前网格层</span>
+  <span id="slice-inactive-key" class="wall-point-key inactive-volume-key" hidden>已封闭的微小流体格 · 无场值</span>
   <span id="slice-sampling-note" class="slice-sampling-note" hidden>格心在实体内时，流体侧颜色由邻近场值重建</span>
 </div></section>
-<aside id="inspector" class="side" aria-label="仿真配置"><div class="group"><h2>显示物理量</h2><div class="segments" id="quantity" aria-label="显示物理量"><button data-value="speed" aria-pressed="true">速度</button><button data-value="pressure" aria-pressed="false">压力</button><button data-value="curl" aria-pressed="false">涡量</button><button data-value="w" aria-pressed="false">展向速度</button></div></div>
-<div class="group"><h2>测量切面</h2><div class="segments" id="axis" aria-label="切面方向"><button data-value="0" aria-pressed="true">YZ</button><button data-value="1" aria-pressed="false">XZ</button><button data-value="2" aria-pressed="false">XY</button></div><div class="sliderline"><input id="position" type="range" aria-label="切面位置" min="0" max="95" value="34"><output id="plane-position" for="position">—</output></div><label class="toggle">扫动切面<input id="sweep" type="checkbox"></label></div>
-<div class="group"><h2>三维图层</h2><label class="toggle">瞬时流线<input id="lines" type="checkbox" checked></label><label class="toggle">示踪粒子<input id="particles" type="checkbox" checked></label><label class="toggle">流场切面<input id="slice" type="checkbox" checked></label><label class="toggle">实体<input id="body" type="checkbox" checked></label><label id="body-representation-label" hidden>实体表面<select id="body-representation"><option value="surface">原始三角面</option><option value="voxel">体素掩码表面</option></select></label><label class="toggle grid-toggle" data-project>切面网格线<input id="cell-edges" type="checkbox"></label><label class="toggle" id="wall-points-label" hidden>切割交点和壁面求解点<input id="wall-points" type="checkbox" checked></label></div>
-<div class="control"><label class="title" for="inlet">目标入口速度</label><div class="sliderline"><input type="range" id="inlet" min=".4" max="1.4" step=".1" value="1"><output id="inlet-label">1.0 m/s</output></div><button class="live" id="live" disabled>开始实时求解</button><small class="help" id="help">正在读取原生 CFD 求解快照。</small></div></aside></section>
-<div class="results-dock"><section class="stats" aria-label="流场数据"><div><small>物理时间</small><strong class="mono" id="time">—</strong><em>s</em></div><div><small>最大中心速度</small><strong class="mono" id="max-speed">—</strong><em>m/s</em></div><div><small>截面静压降</small><strong class="mono" id="drop">—</strong><em>Pa</em></div><div><small>最大局部散度</small><strong class="mono" id="div">—</strong><em>s⁻¹</em></div></section>
-<div class="force-charts"><div class="chart-panel" data-project><div><small>阻力 Fx</small><strong id="force">—</strong></div><svg viewBox="0 0 600 48" preserveAspectRatio="none" role="img" aria-label="总阻力随时间变化"><path id="drag-line" fill="none" stroke="#197c69" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><small id="force-bounds"></small></div>
+<aside id="inspector" class="side" aria-label="工作台面板"><div id="post-panel" data-dock-panel="post"><div class="group quantity-group"><h2>显示物理量</h2><div class="segments" id="quantity" aria-label="显示物理量"><button data-value="speed" data-flow-only aria-pressed="true">速度</button><button data-value="pressure" data-flow-only aria-pressed="false">压力</button><button data-value="curl" data-flow-only aria-pressed="false">涡量</button><button data-value="w" data-flow-only aria-pressed="false">展向速度</button><button data-value="fraction" aria-pressed="false" hidden>流体体积占比</button></div></div>
+<div id="slice-panel" class="group"><h2>测量切面</h2><div class="segments" id="axis" aria-label="切面方向"><button data-value="0" aria-pressed="true">YZ</button><button data-value="1" aria-pressed="false">XZ</button><button data-value="2" aria-pressed="false">XY</button></div><div class="sliderline"><input id="position" type="range" aria-label="切面位置" min="0" max="95" value="34"><output id="plane-position" for="position">—</output></div><label class="toggle">扫动切面<input id="sweep" type="checkbox"></label></div>
+<div id="layers-panel" class="group"><h2>三维图层</h2><div class="layer-controls"><label class="toggle"><span id="slice-layer-name">流场切面</span><input id="slice" type="checkbox" checked></label><label class="toggle">实体<input id="body" type="checkbox" checked></label><label class="toggle" data-flow-only>瞬时流线<input id="lines" type="checkbox" checked></label><label class="toggle" data-flow-only>示踪粒子<input id="particles" type="checkbox" checked></label><label class="toggle grid-toggle" data-project>切面网格线<input id="cell-edges" type="checkbox"></label><label class="toggle" id="wall-points-label" hidden><span id="wall-points-name">切割交点和壁面求解点</span><input id="wall-points" type="checkbox" checked></label><label id="body-representation-label" hidden>实体表面<select id="body-representation"><option value="surface">原始三角面</option><option value="voxel">体素掩码表面</option></select></label></div><div id="layer-keys" data-project></div></div>
+</div>
+<div id="case-panel" class="group" data-dock-panel="case"><h2>案例</h2><div id="case-details" data-project></div></div>
+<div id="bc-panel" class="group" data-dock-panel="bc"><h2>边界条件</h2><div id="bc-fields" class="dock-fields"><label class="title" for="inlet" data-live-only>目标入口速度</label><div class="sliderline" data-live-only><input type="range" id="inlet" min=".4" max="1.4" step=".1" value="1"><output id="inlet-label">1.0 m/s</output></div></div></div>
+<div id="solve-panel" class="group" data-dock-panel="solve"><h2>求解方式</h2><div id="solve-fields" class="dock-fields"></div><button class="live" id="live" data-live-only disabled>开始实时求解</button><small class="help" id="help">正在读取原生 CFD 求解快照。</small></div><div id="results-panel" data-dock-panel="results" data-project></div></aside></section>
+<div class="results-dock" id="results-dock"><section class="stats" aria-label="流场数据" data-flow-only><div><small>物理时间</small><strong class="mono" id="time">—</strong><em>s</em></div><div><small>最大中心速度</small><strong class="mono" id="max-speed">—</strong><em>m/s</em></div><div><small>截面静压降</small><strong class="mono" id="drop">—</strong><em>Pa</em></div><div><small>最大局部散度</small><strong class="mono" id="div">—</strong><em>s⁻¹</em></div></section>
+<div class="force-charts" data-live-only><div class="chart-panel" data-project><div><small>阻力 Fx</small><strong id="force">—</strong></div><svg viewBox="0 0 600 48" preserveAspectRatio="none" role="img" aria-label="总阻力随时间变化"><path id="drag-line" fill="none" stroke="#197c69" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><small id="force-bounds"></small></div>
 <div class="chart-panel" data-project><div><small>升力 Fy</small><strong id="lift">—</strong></div><svg viewBox="0 0 600 48" preserveAspectRatio="none" role="img" aria-label="总升力随时间变化"><path id="lift-line" fill="none" stroke="#98572b" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><small id="lift-bounds"></small></div>
-</div><div class="solver-bar results-footer" data-project><time id="force-range"></time><a id="snapshot-spectrum" href="./acoustics.html#loading">分析原生快照的升阻力频谱</a></div>
-<details><summary>工况与数据来源</summary><p id="source"></p><p id="validation" hidden></p><p>Ahmed 案例可切换显示原始三角面和固体体素掩码的表面。示踪粒子沿当前三维速度场播放。暂停求解后，粒子仍可独立播放。拖动位置滑块可固定切面，勾选「扫动切面」可沿法向往返观察。瞬时流线与粒子可独立显示。</p></details></div>
+</div><div class="solver-bar results-footer" data-project data-live-only><time id="force-range"></time><a id="snapshot-spectrum" href="./acoustics.html#loading">分析原生快照的升阻力频谱</a></div>
+<details><summary>工况与数据来源</summary><p id="source"></p><p id="validation" hidden></p><p id="display-note">Ahmed 案例可切换显示原始三角面和固体体素掩码的表面。示踪粒子沿当前三维速度场播放。暂停求解后，粒子仍可独立播放。拖动位置滑块可固定切面，勾选「扫动切面」可沿法向往返观察。瞬时流线与粒子可独立显示。</p></details></div>
 </main><script type="module" src="./volume-preview.js"></script></body></html>

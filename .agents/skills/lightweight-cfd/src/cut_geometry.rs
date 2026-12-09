@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-fn default_minimum_fluid_fraction() -> f32 {
+pub(super) fn default_minimum_fluid_fraction() -> f32 {
     0.05
 }
 

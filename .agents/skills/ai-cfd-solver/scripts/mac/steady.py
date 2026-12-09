@@ -18,21 +18,30 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def encode_state(model, surface, upper, conditions, controls, *, geometry_offset=None):
+    """@entry Bind the steady geometry and return the single coordinate-query state."""
+    bounds = torch.stack((upper * 0, upper))
+    # Load probes are unused in this volume-only prediction.
+    empty = upper.new_empty((0, 3))
+    field = model.bind_surface(
+        surface, bounds, conditions, empty, empty, upper[:0], upper,
+        geometry_offset=geometry_offset,
+    )
+    initial = field.start(upper.new_zeros(4))
+    frame = initial.step(0.5, controls)
+    return frame.z, field.geometry, field.a, field.b
+
+
 class Encoder(nn.Module):
     def __init__(self, model):
         super().__init__()
         self.model = model
 
     def forward(self, surface, upper, conditions):
-        bounds = torch.stack((upper * 0, upper))
-        # Load probes are unused in this volume-only prediction.
-        empty = upper.new_empty((0, 3))
-        field = self.model.bind_surface(
-            surface, bounds, conditions, empty, empty, upper[:0], upper
+        return encode_state(
+            self.model, surface, upper, conditions,
+            conditions.new_tensor([1.0, 0.0, 0.0, 0.0, 0.0]),
         )
-        initial = field.start(upper.new_zeros(4))
-        frame = initial.step(0.5, conditions.new_tensor([1.0, 0.0, 0.0, 0.0, 0.0]))
-        return frame.z, field.geometry, field.a, field.b
 
 
 class Decoder(nn.Module):
@@ -40,17 +49,27 @@ class Decoder(nn.Module):
         super().__init__()
         self.model = model
 
-    def forward(self, state, geometry, a, b, upper, xyz, detail):
+    def point_features(self, state, geometry, a, b, upper, xyz, detail):
         bounds = torch.stack((upper * 0, upper))
         empty = upper.new_empty((0, 3))
         field = CaseField(
             self.model, bounds, geometry, a, b, empty, empty, upper[:0], upper
         )
         ids, w = self.model.stencil(xyz, bounds)
-        features = field.interpolate_features(state, xyz, ids, w, detail)
-        return torch.cat(
-            (self.model.velocity(features), self.model.pressure(features)), dim=-1
-        )
+        return field.interpolate_features(state, xyz, ids, w, detail)
+
+    def decode_features(self, features, detail):
+        velocity = self.model.velocity(features)
+        if self.model.config.get("external_freestream"):
+            # Residual velocity approaches the declared +X freestream at the physical box boundary.
+            distance = detail[:, 14:15]
+            velocity = velocity * (distance / 0.02).clamp(0, 1)
+            velocity = velocity + velocity.new_tensor([1.0, 0.0, 0.0])
+        return torch.cat((velocity, self.model.pressure(features)), dim=-1)
+
+    def forward(self, state, geometry, a, b, upper, xyz, detail):
+        features = self.point_features(state, geometry, a, b, upper, xyz, detail)
+        return self.decode_features(features, detail)
 
 
 def load(path):
@@ -62,12 +81,25 @@ def load(path):
     return model
 
 
+def export_decoder(decoder, state, upper, path):
+    """Write the shared variable-length coordinate-query ONNX contract."""
+    torch.onnx.export(
+        decoder,
+        (*state, upper, torch.full((3, 3), .1), torch.zeros(3, decoder.model.detail_width)),
+        path,
+        input_names=["state", "geometry", "a", "b", "upper", "xyz", "detail"],
+        output_names=["volume"],
+        dynamic_axes={"xyz": {0: "points"}, "detail": {0: "points"}, "volume": {0: "points"}},
+        dynamo=False, opset_version=17, external_data=False,
+    )
+
+
 def export(args):
     model = load(args.checkpoint)
     side = model.side
     enc, dec = Encoder(model).eval(), Decoder(model).eval()
     top = torch.tensor([2.4, 1.0, 0.2])
-    inp = (torch.zeros(side**3, 10), top, torch.tensor([1.4, 1.0, 0.0, 0.0, 0.0]))
+    inp = (torch.zeros(side**3, model.surface_width), top, torch.tensor([1.4, 1.0, 0.0, 0.0, 0.0]))
     opts = {"dynamo": False, "opset_version": 17, "external_data": False}
     args.out.mkdir(parents=True, exist_ok=True)
     torch.backends.mha.set_fastpath_enabled(False)
@@ -81,19 +113,7 @@ def export(args):
             output_names=["state", "geometry", "a", "b"],
             **opts,
         )
-        torch.onnx.export(
-            dec,
-            (*state, top, torch.ones(3, 3) * 0.1, torch.zeros(3, 13)),
-            args.out / "decoder.onnx",
-            input_names=["state", "geometry", "a", "b", "upper", "xyz", "detail"],
-            output_names=["volume"],
-            dynamic_axes={
-                "xyz": {0: "points"},
-                "detail": {0: "points"},
-                "volume": {0: "points"},
-            },
-            **opts,
-        )
+        export_decoder(dec, state, top, args.out / "decoder.onnx")
     meta = {
         "format": "ai-cfd-mac-steady-v1",
         "side": side,
@@ -105,6 +125,8 @@ def export(args):
         "reference_speed": "inlet_speed",
         "volume": ["u/U", "v/U", "w/U", "Cp"],
     }
+    if model.config.get("external_freestream"):
+        meta["boundary_profile"] = "external-freestream"
     (args.out / "model.json").write_text(json.dumps(meta, indent=2))
 
 

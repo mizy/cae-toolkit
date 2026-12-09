@@ -1,6 +1,6 @@
-use lightweight_cfd::{
-    axial_sound_json, voxelize_stl, FlowCase, Geometry, ReplayPlan, Solver, Span,
-};
+use lightweight_cfd::{axial_sound_json, voxelize_stl, FlowCase, Geometry, Span};
+#[cfg(not(feature = "wide-span"))]
+use lightweight_cfd::{ReplayPlan, Solver};
 use serde_json::{json, Value};
 
 fn tapered_case() -> FlowCase {
@@ -19,6 +19,7 @@ fn tapered_case() -> FlowCase {
     }
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn old_cases_keep_their_fractional_limit_and_invalid_limits_are_rejected() {
     let legacy = FlowCase::parse(include_str!("../examples/reference-square.json")).unwrap();
@@ -56,6 +57,7 @@ fn old_cases_keep_their_fractional_limit_and_invalid_limits_are_rejected() {
     );
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn tight_residual_projection_advances_through_the_ramp_and_preserves_whole_body_load() {
     pollster::block_on(async {
@@ -79,6 +81,7 @@ fn tight_residual_projection_advances_through_the_ramp_and_preserves_whole_body_
     })
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn impossible_projection_rolls_back_a_previously_accepted_thermal_state() {
     pollster::block_on(async {

@@ -80,6 +80,16 @@ function openSegment(field, x, y, z, dx, dy, dz) {
 // Both the WebGPU viewer and portable Canvas view consume these same positions.
 export function createVolumeTracers(initialField, count) {
   const tickSeconds=Math.min(1/120,.025/(initialField.meta.run?.case?.inlet_speed_m_s||1));
+  const [nx, ny, nz] = initialField.dim;
+  const wetCells = new Uint32Array(initialField.mask.length);
+  const inletCells = new Uint32Array(ny * nz);
+  let wetCount = 0, inletCount = 0;
+  for (let cell = 0; cell < initialField.mask.length; cell++) {
+    if (initialField.mask[cell]) continue;
+    wetCells[wetCount++] = cell;
+    if (cell % nx === 0) inletCells[inletCount++] = cell;
+  }
+  if (!wetCount) count = 0;
   const positions = new Float32Array(count * 3);
   const previous = new Float32Array(count * 3);
   const tails = new Float32Array(count * 3);
@@ -89,21 +99,18 @@ export function createVolumeTracers(initialField, count) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return (seed + .5) / 4294967296;
   }
-  function seedParticle(field, offset, inlet) {
-    const [nx, ny, nz] = field.dim;
-    let x, y, z;
-    do {
-      x = inlet ? .25 : random() * nx;
-      y = random() * ny;
-      z = random() * nz;
-      // Round before testing so the stored position is in the tested voxel.
-      x=Math.fround(x); y=Math.fround(y); z=Math.fround(z);
-    } while (z>=nz || !fluid(field,x,y,z));
-    positions[offset]=x; positions[offset+1]=y; positions[offset+2]=z;
+  function seedParticle(offset, inlet) {
+    // Some imported fields have no samples on the inlet plane.
+    const useInlet = inlet && inletCount > 0;
+    const cells = useInlet ? inletCells : wetCells;
+    const cell = cells[Math.floor(random() * (useInlet ? inletCount : wetCount))];
+    positions[offset] = cell % nx + (useInlet ? .25 : .25 + .5 * random());
+    positions[offset + 1] = Math.floor(cell / nx) % ny + .25 + .5 * random();
+    positions[offset + 2] = Math.floor(cell / (nx * ny)) + .25 + .5 * random();
     for(let a=offset;a<offset+3;a++) previous[a]=tails[a]=positions[a];
   }
 
-  for(let i=0;i<count;i++)seedParticle(initialField,3*i,false);
+  for(let i=0;i<count;i++)seedParticle(3*i,false);
 
   function step(field, maxSubsteps) {
     const [hx, hy, hz] = field.meta.spacing_m;
@@ -130,12 +137,12 @@ export function createVolumeTracers(initialField, count) {
         const dz=rect?moved(field,2,z,dt*velocity[2])-z:dt*velocity[2]/hz;
         if(!openSegment(field,x,y,z,dx,dy,dz)){lost=true;break;}
         x=Math.fround(x+dx); y=Math.fround(y+dy); z=Math.fround(z+dz);
-        if(z<0 || z>=nz){if(sealedSpan(field)){lost=true;break;}z=wrap(z,nz);split=true;}
+        if(z<0 || z>=nz){if(sealedSpan(field)){lost=true;break;}z=Math.fround(wrap(z,nz));if(z>=nz)z=0;split=true;}
         if(!fluid(field,x,y,z)){lost=true;break;}
       }
       if(lost){
         // Most tracers re-enter at the inlet. Interior seeds also sample the wake.
-        seedParticle(field,i,random()<.88);
+        seedParticle(i,random()<.88);
       }else{
         positions[i]=x; positions[i+1]=y; positions[i+2]=z;
         if(split)for(let a=i;a<i+3;a++)previous[a]=tails[a]=positions[a];
@@ -144,7 +151,7 @@ export function createVolumeTracers(initialField, count) {
   }
 
   function advance(field, seconds, maxSubsteps = Infinity) {
-    if(field.max===0)return false;
+    if(count===0 || field.max===0)return false;
     carry+=seconds;
     const steps=Math.floor(carry/tickSeconds);
     carry-=steps*tickSeconds;
@@ -155,7 +162,7 @@ export function createVolumeTracers(initialField, count) {
 }
 
 // Integrate instantaneous streamlines in both directions from inlet and wake seeds.
-export function volumeStreamlines(field) {
+export function volumeStreamlines(field, density = 1) {
   const [nx,ny,nz]=field.dim, paths=[];
   if(!field.max)return paths;
   const v=[0,0,0];
@@ -179,9 +186,11 @@ export function volumeStreamlines(field) {
       paths.push({pts:[p,q],cell,kind:'line'});p=q;
     }
   }
-  for(const z of [.22,.52,.78]) for(let j=0;j<14;j++)trace([.5,ny*(j+.5)/14,nz*z],1,nx*2);
-  for(let i=0;i<5;i++)for(let j=0;j<5;j++){
-    const p=[nx*(.35+i*.10),ny*(.38+j*.065),nz*.52];
+  const inletRows = Math.round(14 * density);
+  const wakeRows = Math.max(2, Math.round(5 * Math.sqrt(density)));
+  for(const z of [.22,.52,.78]) for(let j=0;j<inletRows;j++)trace([.5,ny*(j+.5)/inletRows,nz*z],1,nx*2);
+  for(let i=0;i<wakeRows;i++)for(let j=0;j<wakeRows;j++){
+    const p=[nx*(.35+.40*i/(wakeRows-1)),ny*(.38+.26*j/(wakeRows-1)),nz*.52];
     for(const sign of [-1,1])trace(p,sign,35);
   }
   return paths;

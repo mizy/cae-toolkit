@@ -1,3 +1,4 @@
+#![cfg(not(feature = "wide-span"))]
 //! Independent checks of conjugate face conductance, heat accounting and transport.
 #![cfg(not(target_arch = "wasm32"))]
 

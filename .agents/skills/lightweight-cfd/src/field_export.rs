@@ -207,7 +207,9 @@ impl Solver {
         let faces = FaceGrid::from_gpu(vel, &self.case, self.display_inlet, depth);
         let dx = self.case.cell_size_m;
         let time = f64::from(self.step) * f64::from(self.case.time_step_s);
-        let mask: Vec<_> = self.cut_mesh.as_ref()
+        let mask: Vec<_> = self
+            .cut_mesh
+            .as_ref()
             .map_or_else(|| self.case.volume_mask(), |mesh| mesh.mask.clone())
             .into_iter()
             .map(|m| m as u8)
@@ -276,7 +278,10 @@ impl Solver {
         floats(&mut xml, "divergence_s_inv", 1, &divergence);
         data_array(&mut xml, "solid_mask", "UInt8", 1, cells, &mask);
         if let Some(mesh) = &self.cut_mesh {
-            let fractions: Vec<_> = mesh.packed[..cells].iter().flat_map(|row| row[..3].iter().copied()).collect();
+            let fractions: Vec<_> = mesh.packed[..cells]
+                .iter()
+                .flat_map(|row| row[..3].iter().copied())
+                .collect();
             let volume: Vec<_> = mesh.packed[..cells].iter().map(|row| row[3]).collect();
             floats(&mut xml, "positive_face_open_fraction", 3, &fractions);
             floats(&mut xml, "fluid_volume_fraction", 1, &volume);
@@ -317,7 +322,10 @@ impl Solver {
         if self.case.span != Span::Full || self.thermal.is_some() {
             return Err("volume preview requires a full-span isothermal flow".into());
         }
-        let mask = self.cut_mesh.as_ref().map_or_else(|| self.case.volume_mask(), |mesh| mesh.mask.clone());
+        let mask = self
+            .cut_mesh
+            .as_ref()
+            .map_or_else(|| self.case.volume_mask(), |mesh| mesh.mask.clone());
         let raw = self.field_readback(NZ as usize).await?;
         if raw.iter().any(|v| !v.is_finite()) {
             return Err("nonfinite value in accepted field".into());

@@ -48,6 +48,21 @@ def test_failed_and_wrong_partition_samples_rejected_before_opening_labels(tmp_p
             read_sample(tmp_path, row, 6)
 
 
+def test_external_freestream_anchors_velocity_at_the_physical_boundary():
+    model = LatentSolver(width=12, side=4, heads=3, layers=1, external_freestream=True).eval()
+    top = torch.tensor([1.5, 1.0, 1.0])
+    xyz = torch.tensor([[0.5, 1.0, 0.5], [0.5, 0.5, 0.5]])
+    detail = torch.zeros(2, model.detail_width)
+    detail[1, -1] = 0.5
+    with torch.inference_mode():
+        model.velocity.weight.zero_()
+        model.velocity.bias.fill_(0.25)
+        state = Encoder(model)(torch.zeros(4**3, model.surface_width), top,
+                               torch.tensor([1.0, 1.0, 0.0, 0.0, 0.0]))
+        values = Decoder(model)(*state, top, xyz, detail)
+    torch.testing.assert_close(values[:, :3], torch.tensor([[1.0, 0.0, 0.0], [1.25, 0.25, 0.25]]))
+
+
 def test_browser_boundary_features_match_native_surface_quadrature(tmp_path):
     import subprocess
 

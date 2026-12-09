@@ -10,9 +10,61 @@
     "physicalDecoder": "field-decoder",
     "decoder_weights_sha256": "3cfe74597c08e3141fed748fb6a6b577d5151459a7a51a89440539a2df26bb82"
   },
+  "workbench": {
+    "fieldDecoder": {
+      "directory": "assets/shared-field-decoder",
+      "sha256": "867e48c03fb703db3e098f755c2010d02e982a5421432fffc5d6a06c4c53b20b"
+    },
+    "results": [
+      {"id": "aerozoo-open-0509", "archive": "aerozoo-lattice22-0509", "name": "AeroZoo 钝体外流 · 0509", "prediction": "side8", "referenceName": "OpenFOAM 参考"},
+      {"id": "aerozoo-open-1382", "archive": "aerozoo-lattice22-1382", "name": "AeroZoo 钝体外流 · 1382", "prediction": "side8", "referenceName": "OpenFOAM 参考"},
+      {"id": "aerozoo-open-2201", "archive": "aerozoo-lattice22-2201", "name": "AeroZoo 钝体外流 · 2201", "prediction": "side8", "referenceName": "OpenFOAM 参考"},
+      {"id": "block-flow360-trained", "name": "有限展向方块 · Flow360 对照", "prediction": "scratch-long", "referenceName": "Flow360 参考"},
+      {"id": "block-open-freestream", "name": "孤立方块 · 开放远场", "prediction": "ai-wide", "referenceName": "本地有限元参考"},
+      {"id": "comsol-001", "name": "公开圆柱 · COMSOL 001", "prediction": "local", "referenceName": "COMSOL 参考"},
+      {"id": "comsol-003", "name": "小直径圆柱 · COMSOL 003", "prediction": "local", "referenceName": "COMSOL 参考"},
+      {"id": "cyl-wake", "name": "圆柱涡街 · 固定工况", "prediction": "wake-ai", "referenceName": "本地 CFD 参考"},
+      {"id": "dam", "name": "溃坝撞挡板", "prediction": "ai", "referenceName": "本地 CFD 参考"},
+      {"id": "degas", "name": "储液罐夹气上浮", "prediction": "ai", "referenceName": "本地 CFD 参考"},
+      {"id": "block_validation", "name": "有限展向方块 · 稳态", "prediction": "diffusion", "referenceName": "本地 CFD 参考"},
+      {"id": "plate_validation", "name": "分流板通道 · 稳态", "prediction": "diffusion", "referenceName": "本地 CFD 参考"}
+    ],
+    "transient": [
+      {
+        "name": "圆柱绕流",
+        "bundle": "wake-and-vof-20261207/cylinder/bundle/cylinder-wake",
+        "readouts": "wake-and-vof-20261207/cylinder/readouts",
+        "surface": {
+          "file": "C-multigeometry-20261205/meshes/cylinder.stl",
+          "sha256": "e16250d00e2bd16a643a77dbc320f2f2f020a3944e9bc7d57ec7f9e93a882a17"
+        },
+        "checkpointSha256": "adc08d6bece863baae3c6c235363be6477aa530cba571e92286c34eedfcb9762",
+        "coordinateBasisSha256": "c12f883eef3f1e637bddfb7f1f5cc889a33d1eab2cd49ad8fa2d2695a281ddb7"
+      },
+      {
+        "bundle": "wake-and-vof-20261207/vof-bundles/dam",
+        "readouts": "wake-and-vof-20261207/vof-readouts",
+        "checkpointSha256": "bb33bcedf3eefb9ca141f8c047c0f73622fd0a897a8887645d91ce95ca3a83ef",
+        "coordinateBasisSha256": "4713aa9c3096d78c46517b08b2153b16cdbe7689af71cbf02608302b9a6d700c"
+      },
+      {
+        "bundle": "wake-and-vof-20261207/vof-bundles/degas",
+        "readouts": "wake-and-vof-20261207/vof-readouts",
+        "checkpointSha256": "c9f688042e3bcba79fdfddaf469ed455884e8ab81cdab47704bd6da4f37824de",
+        "coordinateBasisSha256": "758e11d301d72f89047478c7561e7925e736ce4f47c0ce5a015fa521a6c5193c"
+      },
+      {
+        "bundle": "C-wake-accuracy-20261206/bundles-bounded/hex-prism-1.0",
+        "surface": {
+          "file": "C-multigeometry-20261205/meshes/hex-prism.stl",
+          "sha256": "9f2c71008a6427316d1b5cbc865ca774bda4535e72057d27a3a5fe86e2259386"
+        },
+        "checkpointSha256": "878be742ade40e256058951bec1c6c7b9ea0ab543e3c56fbb2c171c85ce815a8"
+      }
+    ]
+  },
   "steady": {
     "model": "assets/mac-steady-v1",
-    "corrector": "steady-diffusion-webgpu-20261205",
     "cases": [
       "block_validation",
       "plate_validation"

@@ -8,6 +8,7 @@ import torch
 from adaptive_geometry import GeometryCode, GeometryEncoder, GeometryReader
 from batched_geometry import BatchedGeometryCode
 from boundary_geometry import BoundaryGeometry, local_features
+from observed_flow import ObservedFlow, observation_scope
 from torch import Tensor, nn
 from torch.nn import functional as F
 
@@ -52,13 +53,20 @@ class SpatialBlock(nn.Module):
         self.coarse_norm = nn.LayerNorm(width)
         self.mixer = nn.Sequential(nn.LayerNorm(width), mlp(width, 2 * width, width))
 
-    def forward(self, state, side):
+    def forward(self, state, side, local_attention_bias=None):
         half = side // 2
         width = state.shape[-1]
         groups = state.reshape(-1, half, 2, half, 2, half, 2, width)
         groups = groups.permute(0, 1, 3, 5, 2, 4, 6, 7).reshape(-1, 8, width)
         local = self.local_norm(groups)
-        groups = groups + self.local(local, local, local, need_weights=False)[0]
+        if local_attention_bias is not None:
+            local_attention_bias = local_attention_bias.to(local).reshape(-1, 8, 8)
+            local_attention_bias = local_attention_bias.repeat_interleave(
+                self.local.num_heads, dim=0
+            )
+        groups = groups + self.local(
+            local, local, local, attn_mask=local_attention_bias, need_weights=False
+        )[0]
         coarse = self.coarse_norm(groups.mean(dim=1)).reshape(-1, half**3, width)
         context = self.global_attention(coarse, coarse, coarse, need_weights=False)[0]
         groups = groups + context.reshape(-1, 1, width)
@@ -78,6 +86,8 @@ class LatentSolver(nn.Module):
         invariant_readout=False,
         adaptive_geometry=False,
         latent_rms_limit=None,
+        observed_flow=None,
+        external_freestream=False,
     ):
         super().__init__()
         if (
@@ -102,6 +112,10 @@ class LatentSolver(nn.Module):
         }
         if adaptive_geometry:
             self.config["adaptive_geometry"] = True
+        if external_freestream:
+            self.config["external_freestream"] = True
+        self.surface_width = 11 if external_freestream else 10
+        self.detail_width = 15 if external_freestream else 13
         if latent_rms_limit is not None:
             if not math.isfinite(latent_rms_limit) or latent_rms_limit <= 0:
                 raise ValueError("Latent RMS limit must be finite and positive")
@@ -111,7 +125,7 @@ class LatentSolver(nn.Module):
         self.register_buffer("grid", torch.cartesian_prod(axis, axis, axis))
         self.register_buffer("corners", torch.tensor(list(product((0, 1), repeat=3))))
         # Normal and boundary type describe the flow. Force-surface selection belongs to the readout.
-        self.geometry = mlp(9 + 1 + 3 + 3 + 5, width, width)
+        self.geometry = mlp(self.surface_width + 3 + 3 + 5, width, width)
         self.hyper = mlp(width, width, 2 * rank * width)
         self.initial = mlp(width + 5, width, width)
         self.controls = mlp(6, width, width)
@@ -124,13 +138,17 @@ class LatentSolver(nn.Module):
         self.load_features = mlp(width + 6, width, width)
         self.load_score = nn.Linear(width, 1)
         self.load_head = mlp(width + 7, width, 2)
-        self.local_geometry = nn.Linear(13, width, bias=False)
+        self.local_geometry = nn.Linear(self.detail_width, width, bias=False)
         self.geometry_encoder = (
             GeometryEncoder(width, heads) if adaptive_geometry else None
         )
         self.geometry_reader = (
             GeometryReader(width, heads) if adaptive_geometry else None
         )
+        self.observed_flow = None
+        if observed_flow is not None:
+            self.config["observed_flow"] = dict(observed_flow)
+            self.observed_flow = ObservedFlow(side**3, width, observed_flow["rank"], observed_flow["centers"])
         self.supervised = None
 
     @classmethod
@@ -252,6 +270,7 @@ class LatentSolver(nn.Module):
         reference,
         invariant=False,
         geometry_code=None,
+        geometry_offset=None,
     ):
         """Bind one surface or a batch with precomputed, weight-independent geometry samples."""
         if (geometry_code is None) != (self.geometry_encoder is None):
@@ -267,6 +286,10 @@ class LatentSolver(nn.Module):
             dim=-1,
         )
         geometry = self.geometry(inputs)
+        if geometry_offset is not None:
+            if geometry_offset.shape != geometry.shape:
+                raise ValueError("Expected a geometry offset at each latent site")
+            geometry = geometry + geometry_offset
         if geometry_code is not None:
             lattice_xyz = bounds[..., :1, :] + self.grid * (
                 bounds[..., 1:, :] - bounds[..., :1, :]
@@ -294,6 +317,9 @@ class LatentSolver(nn.Module):
 
     def bind(self, case, *, geometry_code=None):
         """@entry Build the model for one geometry and fixed operating condition."""
+        if (self.observed_flow is not None
+                and observation_scope(case) != self.config["observed_flow"]["scope"]):
+            raise ValueError("Observed-flow checkpoint requires its trained geometry and conditions")
         mask = case["load_mask"]
         if self.geometry_encoder is not None and geometry_code is None:
             if case.get("voxel_grid") is None:
@@ -430,7 +456,7 @@ class CaseField:
             )
         return self.invariant_state if self.use_invariant_readout else current
 
-    def step(self, state, boundary, dt):
+    def step(self, state, boundary, dt, *, local_attention_bias=None, refine_features=None):
         """@entry Advance the high-dimensional field by one physical time interval."""
         dt = torch.as_tensor(dt, dtype=state.dtype, device=state.device).reshape(())
         if (
@@ -440,13 +466,17 @@ class CaseField:
             or not torch.isfinite(boundary).all()
         ):
             raise ValueError("Expected positive dt and five finite step controls")
+        if self.net.observed_flow is not None:
+            return self.net.observed_flow.step(state, boundary, dt)
         features = (
             state + self.geometry + self.net.controls(torch.cat((boundary, dt[None])))
         )
         if self.geometry_code is not None:
             features = self.net.geometry_reader(features, self.geometry_code)
         for block in self.net.blocks:
-            features = block(features, self.net.side)
+            features = block(features, self.net.side, local_attention_bias)
+        if refine_features is not None:
+            features = refine_features(features)
         updated = state + dt * self.net.rate(self.adapt(features))
         return bound_latent(updated, self.net.config.get("latent_rms_limit"))
 
@@ -474,6 +504,13 @@ class CaseField:
 
     def query(self, state, xyz, kind, patch=None):
         """@entry Decode physical channels only at requested coordinates."""
+        observation = self.net.observed_flow
+        if kind == "volume" and observation is not None:
+            if xyz.shape == (0, 3):
+                return state.new_empty((0, 4))
+            self.net.stencil(xyz, self.bounds)
+            coordinates = observation.coordinate_features(xyz, self.bounds, self.boundary.at(xyz))
+            return observation.decode(observation.modes(state), coordinates)
         features = self.features_at(state, xyz)
         pressure_features = features
         stationary = self.stationary_state(state)

@@ -1,5 +1,8 @@
 #![cfg(all(feature = "wide-span", not(target_arch = "wasm32")))]
-use lightweight_cfd::{FlowCase, Geometry, ReplayCursor, ReplayPlan, Span, TunnelWall, Wall, WindTunnel, NX, NY, NZ};
+use lightweight_cfd::{
+    FlowCase, Geometry, ReplayCursor, ReplayPlan, Span, TunnelWall, Turbulence, Wall, WindTunnel,
+    NX, NY, NZ,
+};
 use serde_json::Value;
 use std::process::Command;
 
@@ -95,11 +98,17 @@ fn axial_profile_respects_open_area_and_conserves_flow() {
     for value in invalid.axial_inlet_profile.as_mut().unwrap() {
         *value *= 2.;
     }
-    assert!(invalid.validate().unwrap_err().contains("area-weighted mean"));
+    assert!(invalid
+        .validate()
+        .unwrap_err()
+        .contains("area-weighted mean"));
 
     let mut cursor = ReplayCursor::new(ReplayPlan::from_case(case.clone(), 64).unwrap());
     let mut solver = pollster::block_on(lightweight_cfd::Solver::from_case(&case)).unwrap();
-    assert_eq!(solver.pressure_path(true), "axial-section-flux-with-pcg-fallback");
+    assert_eq!(
+        solver.pressure_path(true),
+        "axial-section-flux-with-pcg-fallback"
+    );
     loop {
         let steps = cursor.next_count();
         if steps == 0 {
@@ -120,7 +129,11 @@ fn axial_profile_respects_open_area_and_conserves_flow() {
 #[test]
 fn wind_tunnel_persists_independent_boundaries_in_accepted_field() {
     let mut case = FlowCase::parse(include_str!("../web/samples/ahmed-25.json")).unwrap();
-    let tunnel = WindTunnel { floor: TunnelWall::NoSlip, ceiling: TunnelWall::Slip, sides: TunnelWall::NoSlip };
+    let tunnel = WindTunnel {
+        floor: TunnelWall::NoSlip,
+        ceiling: TunnelWall::Slip,
+        sides: TunnelWall::NoSlip,
+    };
     case.wind_tunnel = Some(tunnel);
     let profile: Vec<f32> = (0..NY as usize * NZ as usize)
         .map(|row| {
@@ -133,15 +146,25 @@ fn wind_tunnel_persists_independent_boundaries_in_accepted_field() {
     case.axial_inlet_profile = Some(profile.clone());
     let mut invalid = case.clone();
     invalid.axial_inlet_profile.as_mut().unwrap()[0] = 0.;
-    assert!(invalid.validate().unwrap_err().contains("positive on open faces"));
+    assert!(invalid
+        .validate()
+        .unwrap_err()
+        .contains("positive on open faces"));
     let mut solver = pollster::block_on(lightweight_cfd::Solver::from_case(&case)).unwrap();
-    assert_eq!(solver.pressure_path(true), "volume-coarse-inverse-with-pcg-fallback");
+    assert_eq!(
+        solver.pressure_path(true),
+        "volume-coarse-inverse-with-pcg-fallback"
+    );
     let mut cursor = ReplayCursor::new(ReplayPlan::from_case(case.clone(), 64).unwrap());
     loop {
         let steps = cursor.next_count();
-        if steps == 0 { break; }
-        let frames = pollster::block_on(solver.advance_batch(cursor.speed(), 4, true, steps)).unwrap();
-        assert!(frames.chunks_exact(lightweight_cfd::FRAME_FLOATS)
+        if steps == 0 {
+            break;
+        }
+        let frames =
+            pollster::block_on(solver.advance_batch(cursor.speed(), 4, true, steps)).unwrap();
+        assert!(frames
+            .chunks_exact(lightweight_cfd::FRAME_FLOATS)
             .all(|frame| frame[4] <= case.divergence_tolerance_per_s()));
     }
     let field = pollster::block_on(solver.field_vti(cursor.into_plan())).unwrap();
@@ -195,4 +218,24 @@ fn equilibrium_floor_matches_the_wall_law_on_an_empty_slip_sided_tunnel() {
         max_velocity_error < 0.01,
         "Changing scope in an empty tunnel changed velocity by {max_velocity_error} m/s"
     );
+}
+
+#[test]
+fn k_omega_sst_case_roundtrips_and_rejects_unsupported_surfaces() {
+    let mut case = FlowCase::parse(include_str!("../web/samples/ahmed-25.json")).unwrap();
+    case.immersed_wall = None;
+    case.turbulence = Some(Turbulence::KOmegaSst {
+        intensity: 0.01,
+        length_m: 0.1,
+    });
+    case.validate().unwrap();
+    let encoded = serde_json::to_string(&case).unwrap();
+    assert_eq!(FlowCase::parse(&encoded).unwrap(), case);
+
+    let ahmed = FlowCase::parse(include_str!("../web/samples/ahmed-25.json")).unwrap();
+    case.immersed_wall = ahmed.immersed_wall.clone();
+    assert!(case
+        .validate()
+        .unwrap_err()
+        .contains("without immersed or cut geometry"));
 }

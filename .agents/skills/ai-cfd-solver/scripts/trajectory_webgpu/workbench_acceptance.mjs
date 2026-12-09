@@ -16,7 +16,7 @@ const page = await browser.newPage({viewport: {width: 1440, height: 1000}});
 const issues = [];
 const loadedGraphs = new Set();
 const report = {format: 'ai-cfd-3d-workbench-acceptance-v3', browser: browser.version(), url, issues};
-page.on('pageerror', error => issues.push({type: 'pageerror', message: String(error)}));
+page.on('pageerror', error => issues.push({type: 'pageerror', message: error.stack || String(error)}));
 page.on('console', message => {
   if (message.type() === 'error') issues.push({type: 'console', message: message.text()});
 });
@@ -131,6 +131,8 @@ async function nonblankCanvas() {
 try {
   const open = performance.now();
   await page.goto(url, {waitUntil: 'domcontentloaded'});
+  await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'ready', null, {timeout: 120000});
+  await page.locator('#mode button[data-value=transient]').click();
   report.transient = {initial: await ready('transient'), ready_ms: performance.now() - open};
   assert.ok(report.transient.initial.fluidPoints > 1000);
   assert.equal(report.transient.initial.adapter.vendor.toLowerCase(), 'apple');
@@ -164,6 +166,7 @@ try {
   assert.ok(held.timeS > .4 && held.particlesAnimated > 0);
   await page.locator('#frame').fill('8');
   report.transient.scrub = await viewState({frame: 8, latestFrame: paused, playing: false});
+  await page.evaluate(() => { document.querySelectorAll('#inspector details').forEach(d => { d.open = true; }); });
   const probe = page.locator('#probe-result');
   const xyz = async values => {
     for (const [index, axis] of ['x', 'y', 'z'].entries()) await page.locator('#probe-' + axis).fill(String(values[index]));
@@ -216,9 +219,9 @@ try {
   report.transient.pressureRefresh = await updates('transient-0', 'cp', paused + 1, paused + 31);
   await page.waitForFunction(() => window.cfdWorkbench?.latestFrame >= 125);
   const pausedAgain = await pause();
-  assert.equal((await viewState({latestFrame: pausedAgain})).historyFrames, 121);
-  assert.equal(Number(await page.locator('#frame').getAttribute('min')), pausedAgain - 120);
-  assert.match(await page.locator('#field-description').textContent(), /超出训练时段/);
+  assert.equal((await viewState({latestFrame: pausedAgain})).historyFrames, pausedAgain + 1);
+  assert.equal(Number(await page.locator('#frame').getAttribute('min')), 0);
+  assert.match(await page.locator('#field-description').textContent(), /第 \d+ \/ \d+ 帧/);
   report.transient.pauseResume = {paused, held: held.latestFrame, scrubbed: 8,
     firstResumed: report.transient.pressureRefresh.events[0].step, pausedAgain};
   await page.locator('#frame').fill('20');
@@ -259,7 +262,8 @@ try {
   const switched = performance.now();
   await page.locator('#mode button[data-value=steady]').click();
   report.steady = {initial: await ready('steady'), switch_ms: performance.now() - switched};
-  assert.ok(report.steady.initial.steadyCorrectionMs > 0);
+  assert.ok(report.steady.initial.fieldDecodeMs > 0);
+  assert.equal(report.steady.initial.fieldDecoderSha256, report.transient.initial.fieldDecoderSha256);
   await page.locator('#time-average').check();
   const steadyAverage = await viewState({mode: 'steady', fieldMode: 'average'});
   assert.deepEqual(steadyAverage.range, report.steady.initial.range);
@@ -296,9 +300,11 @@ try {
     window.cfdWorkbench?.caseId === 'transient-1', {timeout: 120000});
   report.transient.secondCase = await page.evaluate(() => structuredClone(window.cfdWorkbench));
   await page.locator('#play').click();
-  report.transient.secondCaseRefresh = await updates('transient-1', 'cp', 10, 60);
-  const secondPaused = await pause();
-  assert.ok(secondPaused >= 60);
+  report.transient.secondCaseRefresh = await updates('transient-1', 'alpha', 10, 40);
+  // The two-phase case stops by itself at the end of its validated window.
+  await page.waitForFunction(() => document.querySelector('#status').textContent === '已到验证时段末尾', null, {timeout: 30000});
+  const secondPaused = await page.evaluate(() => window.cfdWorkbench.latestFrame);
+  assert.equal(secondPaused, 40);
   await page.locator('#frame').fill('20');
   await viewState({frame: 20, latestFrame: secondPaused, playing: false});
   report.transient.secondCaseRender = await nonblankCanvas();
@@ -309,9 +315,8 @@ try {
   assert.equal(report.transient.reset.playing, false);
   report.loadedGraphs = [...loadedGraphs].sort();
   assert.deepEqual(report.loadedGraphs, [
-    '/steady/diffusion/corrector.onnx', '/steady/model/decoder.onnx', '/steady/model/encoder.onnx',
-    '/transient/0/physical/decoder.onnx', '/transient/0/step.onnx',
-    '/transient/1/physical/decoder.onnx', '/transient/1/step.onnx',
+    '/field-decoder/decoder.onnx', '/steady/model/decoder.onnx', '/steady/model/encoder.onnx',
+    '/transient/0/step.onnx', '/transient/1/step.onnx',
   ]);
 
   await page.setViewportSize({width: 390, height: 844});

@@ -37,18 +37,18 @@ def load_data(paths):
     traces, inputs, xyz = [], [], None
     for speed, path in zip((0.8, 1.2), paths, strict=True):
         with np.load(path, allow_pickle=False) as case:
+            volume = case["volume"]
+            coordinates = case["volume_xyz"]
             if (
-                case["volume"].shape != (121, 7548, 4)
+                volume.shape != (121, len(coordinates), 4)
                 or not np.isclose(case["conditions"][1], speed)
-                or not np.isfinite(case["volume"]).all()
-                or np.count_nonzero(case["volume"][0])
+                or not np.isfinite(volume).all()
+                or np.count_nonzero(volume[0])
             ):
                 raise ValueError(
                     f"Expected the finite-span cylinder trajectory from rest at {speed} m/s"
                 )
-            traces.append(
-                torch.as_tensor(case["volume"], device="cuda", dtype=torch.float64)
-            )
+            traces.append(torch.as_tensor(volume, device="cuda", dtype=torch.float32))
             controls = torch.as_tensor(
                 case["controls"], device="cuda", dtype=torch.float64
             )
@@ -62,8 +62,8 @@ def load_data(paths):
                 )
             )
             if xyz is not None:
-                np.testing.assert_array_equal(xyz, case["volume_xyz"])
-            xyz = case["volume_xyz"]
+                np.testing.assert_array_equal(xyz, coordinates)
+            xyz = coordinates
             times = case["times"]
             dt = float(np.median(np.diff(times)))
             np.testing.assert_allclose(times * 0.14, np.arange(121) * 0.02, atol=1e-6)
@@ -99,19 +99,24 @@ def fit(paths, output):
     acceleration[:, 3] = pattern
     coefficients = speeds[:, None].expand(-1, 4).clone()
     coefficients[:, 3] = speeds.square()
-    train = (
-        truth - ramp[:, :, None, None] * speeds[:, None, None, None] * acceleration
-    ) / coefficients[:, None, None, :]
-    flat = (train / scale).flatten(2)
-    matrix = flat.flatten(0, 1)
-    eigs, vectors = torch.linalg.eigh(matrix @ matrix.T)
     ids = np.array(
         [
             np.linalg.norm(xyz * 0.14 - q, axis=-1).argmin()
             for q in ([0.55, 0.19, 0.045], [0.65, 0.19, 0.045])
         ]
     )
-    truth_probe = truth[:, 60:, ids, 1]
+    truth_probe = truth[:, 60:, ids, 1].double()
+    # Form the snapshot Gram matrix in spatial chunks, keeping only one dense
+    # volume in VRAM. Solve the small temporal eigensystem in double precision.
+    truth.sub_(ramp[:, :, None, None] * speeds[:, None, None, None] * acceleration)
+    truth.div_(coefficients[:, None, None, :] * scale)
+    matrix = truth.reshape(242, -1)
+    gram = controls.new_zeros((len(matrix), len(matrix)))
+    for block in matrix.split(8192, dim=1):
+        block = block.double().contiguous()
+        gram.addmm_(block, block.T)
+    eigs, vectors = torch.linalg.eigh(gram)
+    matrix_energy = gram.diag().mean()
     centered = truth_probe - truth_probe.mean(1, keepdim=True)
     records = []
     best = float("inf")
@@ -121,10 +126,10 @@ def fit(paths, output):
         singular = eigs[-rank:].flip(0).sqrt()
         # Downweight the smallest modes in state-space distances.
         normalization = singular.clamp_min(singular[0] * 0.035) / len(matrix) ** 0.5
-        modes = (v.T @ matrix) / singular[:, None]
-        z = (matrix @ modes.T / normalization).reshape(2, 121, rank)
-        decode_basis = normalization[:, None] * modes * scale.repeat(len(xyz))
-        probe_weights = decode_basis.reshape(rank, len(xyz), 4)[:, ids, 1]
+        projection = (normalization / singular)[:, None] * v.T
+        decode_basis = (projection.float() @ matrix) * scale.repeat(len(xyz))
+        z = (v * (singular / normalization)).reshape(2, 121, rank)
+        probe_weights = decode_basis.reshape(rank, len(xyz), 4)[:, ids, 1].double()
         current = z[:, :-1].flatten(0, 1)
         next_z = z[:, 1:].flatten(0, 1)
         control = controls.flatten(0, 1)
@@ -177,7 +182,7 @@ def fit(paths, output):
                         ).sqrt().clamp_min(1e-12)
                         error = ((estimate - z) * normalization).square().sum(
                             -1
-                        ).mean() / matrix.square().sum(-1).mean()
+                        ).mean() / matrix_energy
                         probe_error = (probe - truth_probe).square().mean() / 0.085**2
                         score = float(
                             error
@@ -213,6 +218,9 @@ def fit(paths, output):
                                 "train_speeds": [0.8, 1.2],
                                 "acceleration_pressure": acceleration.cpu().float(),
                                 "geometry_sha256": geometry,
+                                "inlet_profile": (1 + controls[0, :, 1] / 1.6)
+                                .cpu()
+                                .float(),
                             }
     if checkpoint is None:
         raise RuntimeError("No finite cylinder rollout was found")

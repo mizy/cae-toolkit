@@ -7,8 +7,8 @@ use crate::{NX, NY, NZ};
 use serde::Serialize;
 use std::collections::HashMap;
 
-type Point = [f64; 3];
-type Facet = [Point; 3];
+pub(super) type Point = [f64; 3];
+pub(super) type Facet = [Point; 3];
 
 #[derive(Debug, Serialize)]
 pub struct StlRaster {
@@ -113,10 +113,10 @@ fn parse(bytes: &[u8]) -> Result<Vec<Facet>, String> {
     parse_ascii(bytes)
 }
 
-fn sub(a: Point, b: Point) -> Point {
+pub(super) fn sub(a: Point, b: Point) -> Point {
     std::array::from_fn(|i| a[i] - b[i])
 }
-fn cross(a: Point, b: Point) -> Point {
+pub(super) fn cross(a: Point, b: Point) -> Point {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -187,13 +187,25 @@ struct Shell {
     signed_volume: f64,
 }
 
+struct MeshAudit {
+    volume_m3: f64,
+    shell_count: usize,
+    reversed_facets: Vec<usize>,
+    neighbors: Vec<[usize; 3]>,
+}
+
 /// Require two oppositely directed triangles per edge, even when multiple
 /// solids were supplied. Sum enclosed shell volumes with nesting parity so
 /// disconnected solids and internal cavities may use independently reversed winding.
-fn audit(facets: &[Facet]) -> Result<(f64, usize), String> {
+fn audit(facets: &[Facet], cut: bool) -> Result<MeshAudit, String> {
     let mut components = Components((0..facets.len()).collect());
     let mut points = HashMap::<[u64; 3], usize>::new();
-    let mut edges = HashMap::<[usize; 2], (usize, usize, bool)>::new();
+    let mut edges = HashMap::<[usize; 2], (usize, usize, usize, bool)>::new();
+    let mut neighbors = if cut {
+        vec![[usize::MAX; 3]; facets.len()]
+    } else {
+        Vec::new()
+    };
     for (idx, f) in facets.iter().enumerate() {
         let n = cross(sub(f[1], f[0]), sub(f[2], f[0]));
         if dot(n, n) == 0. {
@@ -206,16 +218,22 @@ fn audit(facets: &[Facet]) -> Result<(f64, usize), String> {
         });
         for i in 0..3 {
             let (a, b) = (ids[i], ids[(i + 1) % 3]);
-            let e = edges.entry([a.min(b), a.max(b)]).or_insert((idx, 0, a < b));
+            let e = edges
+                .entry([a.min(b), a.max(b)])
+                .or_insert((idx, 0, i, a < b));
             e.1 += 1;
             if e.1 > 2 {
                 return Err("non-manifold STL edge shared by more than two facets".into());
             }
             if e.1 == 2 {
-                if e.2 == (a < b) {
+                if e.3 == (a < b) {
                     return Err("inconsistent STL winding at a shared edge".into());
                 }
                 components.join(e.0, idx);
+                if cut {
+                    neighbors[e.0][e.2] = idx;
+                    neighbors[idx][i] = e.0;
+                }
             }
         }
     }
@@ -243,6 +261,7 @@ fn audit(facets: &[Facet]) -> Result<(f64, usize), String> {
     let mut shells: Vec<_> = shells.into_values().collect();
     shells.sort_by_key(|s| s.facets[0]);
     let mut volume = 0.;
+    let mut reversed_facets = Vec::new();
     for s in &shells {
         if s.signed_volume == 0. {
             return Err("closed STL shell has zero signed volume".into());
@@ -269,16 +288,73 @@ fn audit(facets: &[Facet]) -> Result<(f64, usize), String> {
                     == 1
             })
             .count();
-        volume += if containing % 2 == 0 {
+        let exterior = containing % 2 == 0;
+        volume += if exterior {
             s.signed_volume.abs()
         } else {
             -s.signed_volume.abs()
         };
+        if cut && exterior != (s.signed_volume > 0.) {
+            reversed_facets.extend_from_slice(&s.facets);
+        }
     }
     if volume <= 0. || !volume.is_finite() {
         return Err("invalid material volume from STL shells".into());
     }
-    Ok((volume, shells.len()))
+    Ok(MeshAudit {
+        volume_m3: volume,
+        shell_count: shells.len(),
+        reversed_facets,
+        neighbors,
+    })
+}
+
+fn scaled_facets(bytes: &[u8], scale_to_m: f32) -> Result<(Vec<Facet>, [Point; 2]), String> {
+    let mut facets = parse(bytes)?;
+    if facets.is_empty() {
+        return Err("STL contains no triangles".into());
+    }
+    let mut bounds = empty_bounds();
+    for point in facets.iter_mut().flatten() {
+        for coordinate in point.iter_mut() {
+            *coordinate *= f64::from(scale_to_m);
+            if !coordinate.is_finite() {
+                return Err("STL coordinates must be finite after unit conversion".into());
+            }
+        }
+        bounds_extend(&mut bounds, *point);
+    }
+    Ok((facets, bounds))
+}
+
+pub(super) struct CutSurface {
+    pub facets: Vec<Facet>,
+    pub neighbors: Vec<[usize; 3]>,
+    pub bounds_m: [Point; 2],
+    pub volume_m3: f64,
+    pub shell_count: usize,
+}
+
+/// The signed integrals require outward material normals, including the
+/// inward-oriented surfaces of cavities. Legacy parity rasterization accepts
+/// the same meshes without changing their triangle order or bounds.
+pub(super) fn oriented_cut_surface(bytes: &[u8], scale_to_m: f32) -> Result<CutSurface, String> {
+    if !(scale_to_m > 0. && scale_to_m.is_finite()) {
+        return Err("STL scale_to_m must be finite and positive".into());
+    }
+    let (mut facets, bounds_m) = scaled_facets(bytes, scale_to_m)?;
+    let mut audit = audit(&facets, true)?;
+    for i in audit.reversed_facets {
+        facets[i].swap(1, 2);
+        audit.neighbors[i].swap(0, 2);
+    }
+    Ok(CutSurface {
+        facets,
+        neighbors: audit.neighbors,
+        bounds_m,
+        volume_m3: audit.volume_m3,
+        shell_count: audit.shell_count,
+    })
 }
 
 fn row_range(lo: f64, hi: f64, h: f64, n: u32) -> std::ops::Range<u32> {
@@ -315,24 +391,9 @@ fn voxelize(
     {
         return Err("STL cell_size_m and scale_to_m must be finite and positive".into());
     }
-    let mut facets = parse(bytes)?;
-    if facets.is_empty() {
-        return Err("STL contains no triangles".into());
-    }
+    let (mut facets, original_bounds) = scaled_facets(bytes, scale_to_m)?;
     let h = f64::from(cell_size_m);
     let dims = [NX, NY, NZ];
-    let mut original_bounds = empty_bounds();
-    for f in &mut facets {
-        for p in f {
-            for v in p.iter_mut() {
-                *v *= f64::from(scale_to_m);
-                if !v.is_finite() {
-                    return Err("STL coordinates must be finite after unit conversion".into());
-                }
-            }
-            bounds_extend(&mut original_bounds, *p);
-        }
-    }
     let size: Point = std::array::from_fn(|i| original_bounds[1][i] - original_bounds[0][i]);
     let mut translation = [0.; 3];
     let mut bounds = original_bounds;
@@ -373,7 +434,8 @@ fn voxelize(
     } else if (0..3).any(|i| bounds[0][i] <= 0. || bounds[1][i] >= f64::from(dims[i]) * h) {
         return Err("STL must be finite and lie strictly inside the physical domain; coordinates are used after scale_to_m".into());
     }
-    let (volume, shell_count) = audit(&facets)?;
+    let mesh_audit = audit(&facets, false)?;
+    let volume = mesh_audit.volume_m3;
     let mut rows = vec![Vec::new(); (NY * NZ) as usize];
     for f in &facets {
         let mut bb = empty_bounds();
@@ -443,7 +505,7 @@ fn voxelize(
         solid_runs: runs,
         solid_cells: count,
         triangle_count: facets.len(),
-        shell_count,
+        shell_count: mesh_audit.shell_count,
         bounds_m: bounds,
         original_bounds_m: original_bounds,
         translation_m: translation,

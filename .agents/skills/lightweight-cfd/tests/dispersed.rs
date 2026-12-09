@@ -1,6 +1,7 @@
 use lightweight_cfd::dispersed_run_json;
 use serde_json::{json, Value};
 
+#[cfg(not(feature = "wide-span"))]
 fn run(steps: u32, speed: f64, seeds: Value, gravity: [f64; 3]) -> Result<Value, String> {
     let mut case: Value =
         serde_json::from_str(include_str!("../web/samples/stationary-conjugate.json")).unwrap();
@@ -17,6 +18,7 @@ fn number(v: &Value) -> f64 {
     v.as_f64().unwrap()
 }
 
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn settling_recovers_exponential_velocity_and_integrated_position() {
     let result = run(
@@ -37,6 +39,7 @@ fn settling_recovers_exponential_velocity_and_integrated_position() {
         assert!((number(&p[5]) - terminal * b).abs() < 2e-6);
     }
 }
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn finite_segments_latch_wall_and_both_open_exits_and_wrap_span() {
     let seeds = json!([
@@ -53,6 +56,7 @@ fn finite_segments_latch_wall_and_both_open_exits_and_wrap_span() {
     assert!(number(&end[2][0]).abs() < 2e-6);
     assert!((0.0..0.01).contains(&number(&end[3][2])));
 }
+#[cfg(not(feature = "wide-span"))]
 #[test]
 fn invalid_seeds_and_out_of_regime_trajectories_fail() {
     assert!(

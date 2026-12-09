@@ -1,6 +1,7 @@
 use lightweight_cfd::{
-    voxelize_stl, voxelize_stl_centered, FlowCase, Geometry, MeshSource, Pressure, ReplayCursor,
-    ReplayPlan, Solver, Span, FRAME_FLOATS, FRAME_LIFT, NX, NY, NZ, REPLAY_FORMAT,
+    cut_stl_case, stl_cut_geometry_json, voxelize_stl, voxelize_stl_centered, FlowCase, Geometry,
+    MeshSource, Pressure, ReplayCursor, ReplayPlan, Solver, Span, FRAME_FLOATS, FRAME_LIFT, NX, NY,
+    NZ, REPLAY_FORMAT,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -15,7 +16,7 @@ enum Output {
     Sections,
 }
 
-const USAGE: &str = "lightweight-cfd [steps] [speed] [learned|rbf|baseline] [plane|full]\nlightweight-cfd --case FILE [--steps N] [--json | --sections | --vti]\nlightweight-cfd --case VOF.json [--steps N] [--json] [--field OUTPUT.f32]\nlightweight-cfd --stl MESH.stl [--scale-to-m FACTOR] [--center] [--settings CASE.json] [--steps N] [--json | --sections | --vti | --case-only]";
+const USAGE: &str = "lightweight-cfd [steps] [speed] [learned|rbf|baseline] [plane|full]\nlightweight-cfd --case FILE [--steps N] [--json | --sections | --vti | --vtr]\nlightweight-cfd --case VOF.json [--steps N] [--json] [--field OUTPUT.f32]\nlightweight-cfd --stl MESH.stl [--scale-to-m FACTOR] [--center] [--settings CASE.json] [--steps N] [--json | --sections | --vti | --case-only]\nlightweight-cfd --stl MESH.stl --cut-cells --settings DUCT.json [--scale-to-m FACTOR] [--steps N] [--json | --sections | --vtr | --case-only]\nlightweight-cfd --stl-cut-geometry MESH.stl EDGES.json [--scale-to-m FACTOR]\nlightweight-cfd --local-grid MESH.stl CASE.json [--leaves]\nlightweight-cfd --local-mac MESH.stl CASE.json --steps N [--gaussian-pressure]";
 
 fn load(text: &str, is_replay: bool, steps: Option<u32>) -> Result<ReplayPlan, String> {
     if !is_replay {
@@ -43,6 +44,7 @@ fn import_stl(args: &[String]) -> Result<(FlowCase, u32, Output, bool), String> 
     let mut options = args[1..].iter();
     let mut settings = None;
     let mut center = false;
+    let mut cut = false;
     let mut scale = 1.;
     let mut steps = 60;
     let mut output = Output::Csv;
@@ -50,14 +52,9 @@ fn import_stl(args: &[String]) -> Result<(FlowCase, u32, Output, bool), String> 
     while let Some(arg) = options.next() {
         match arg.as_str() {
             "--center" if !center => center = true,
+            "--cut-cells" if !cut => cut = true,
             "--settings" => settings = Some(options.next().ok_or("missing settings file")?),
-            "--scale-to-m" => {
-                scale = options
-                    .next()
-                    .ok_or("missing scale")?
-                    .parse()
-                    .map_err(|_| "invalid STL scale")?
-            }
+            "--scale-to-m" => scale = parse_scale(options.next().ok_or("missing scale")?)?,
             "--steps" => steps = parse_steps(options.next().ok_or("missing step count")?)?,
             "--json" if !case_only && output == Output::Csv => output = Output::Json,
             "--sections" if !case_only && output == Output::Csv => output = Output::Sections,
@@ -67,6 +64,11 @@ fn import_stl(args: &[String]) -> Result<(FlowCase, u32, Output, bool), String> 
             _ => return Err(format!("unexpected option {arg}\n{USAGE}")),
         }
     }
+    if cut && (center || settings.is_none()) {
+        return Err(
+            "--cut-cells requires positioned STL coordinates and --settings DUCT.json".into(),
+        );
+    }
     let mut case = if let Some(p) = settings {
         // Geometry comes from the STL. Validate material and boundary inputs
         // together with the resulting body (e.g. volumetric heat generation).
@@ -75,6 +77,10 @@ fn import_stl(args: &[String]) -> Result<(FlowCase, u32, Output, bool), String> 
     } else {
         FlowCase::default()
     };
+    let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    if cut {
+        return Ok((cut_stl_case(&bytes, scale, case)?, steps, output, case_only));
+    }
     if case.cell_edges_m.is_some() {
         return Err("STL import uses a uniform grid; provide a pre-rasterized voxel case for rectilinear cell edges".into());
     }
@@ -83,11 +89,7 @@ fn import_stl(args: &[String]) -> Result<(FlowCase, u32, Output, bool), String> 
     } else {
         voxelize_stl
     };
-    let mesh = rasterize(
-        &fs::read(path).map_err(|e| format!("{path}: {e}"))?,
-        case.cell_size_m,
-        scale,
-    )?;
+    let mesh = rasterize(&bytes, case.cell_size_m, scale)?;
     case.span = Span::Full;
     case.geometry = Geometry::VoxelBody {
         solid_runs: mesh.solid_runs,
@@ -105,6 +107,86 @@ fn import_stl(args: &[String]) -> Result<(FlowCase, u32, Output, bool), String> 
     });
     case.validate()?;
     Ok((case, steps, output, case_only))
+}
+
+fn parse_scale(value: &str) -> Result<f32, String> {
+    value.parse().map_err(|_| "invalid STL scale".into())
+}
+
+/// @entry Export geometry independently of the selected solver boundary model.
+fn export_stl_cuts(args: &[String]) -> Result<(), String> {
+    let (mesh, grid, scale) = match args {
+        [mesh, grid] => (mesh, grid, 1.),
+        [mesh, grid, option, scale] if option == "--scale-to-m" => {
+            (mesh, grid, parse_scale(scale)?)
+        }
+        _ => {
+            return Err(
+                "usage: --stl-cut-geometry MESH.stl EDGES.json [--scale-to-m FACTOR]".into(),
+            )
+        }
+    };
+    let bytes = fs::read(mesh).map_err(|e| format!("{mesh}: {e}"))?;
+    let text = fs::read_to_string(grid).map_err(|e| format!("{grid}: {e}"))?;
+    let input: Value = serde_json::from_str(&text).map_err(|e| format!("{grid}: {e}"))?;
+    let edges = input.get("cell_edges_m").unwrap_or(&input);
+    println!(
+        "{}",
+        stl_cut_geometry_json(&bytes, scale, &edges.to_string())?
+    );
+    Ok(())
+}
+
+/// @entry Preview the local grid or run the same pressure solver used by WebGPU.
+fn run_local_mac(args: &[String]) -> Result<(), String> {
+    let (mode, rest) = args.split_first().ok_or(USAGE)?;
+    let [mesh, input, options @ ..] = rest else {return Err(USAGE.into());};
+    let bytes = fs::read(mesh).map_err(|e| format!("{mesh}: {e}"))?;
+    let case = fs::read_to_string(input).map_err(|e| format!("{input}: {e}"))?;
+    if mode == "--local-grid" {
+        let include_leaves = match options {
+            [] => false,
+            [arg] if arg == "--leaves" => true,
+            _ => return Err(USAGE.into()),
+        };
+        println!("{}",lightweight_cfd::local_grid_preview_json(&bytes,&case,include_leaves)?);
+        return Ok(());
+    }
+    let (steps, gaussian_pressure) = match options {
+        [flag, n] if flag == "--steps" => (parse_steps(n)?, false),
+        [flag, n, guess] if flag == "--steps" && guess == "--gaussian-pressure" => (parse_steps(n)?, true),
+        _ => return Err(USAGE.into()),
+    };
+    if steps==0 {return Err("use --local-grid for geometry without any physical steps".into());}
+    let clock = std::time::Instant::now();
+    let mut plan = lightweight_cfd::LocalMacPlan::prepare(&bytes,&case)?;
+    let meshing_s=clock.elapsed().as_secs_f64();
+    if gaussian_pressure {
+        plan = plan.with_gaussian_pressure()?;
+    }
+    let prepared_s = clock.elapsed().as_secs_f64();
+    pollster::block_on(async {
+        let mut solver=plan.start().await?;
+        let initialized_s=clock.elapsed().as_secs_f64();
+        let mut failure=None;
+        for step in 1..=steps {
+            if let Err(e)=solver.advance().await {
+                eprintln!("accepted {} of {steps} steps",solver.accepted_steps());
+                failure=Some(e);
+                break;
+            }
+            if step % 64 == 0 {eprintln!("accepted {step} of {steps} steps at {:.3} s wall",clock.elapsed().as_secs_f64());}
+        }
+        let advanced_s=clock.elapsed().as_secs_f64();
+        println!("{}",solver.snapshot_json().await?);
+        eprintln!("{}",json!({
+            "meshing_s":meshing_s,"gaussian_setup_s":prepared_s-meshing_s,"device_setup_s":initialized_s-prepared_s,
+            "advance_with_checks_s":advanced_s-initialized_s,
+            "snapshot_and_output_s":clock.elapsed().as_secs_f64()-advanced_s,
+            "end_to_end_s":clock.elapsed().as_secs_f64(),"accepted_steps":solver.accepted_steps(),
+        }));
+        if let Some(e)=failure {Err(e)} else {Ok(())}
+    })
 }
 /// @entry Dispatch a physical case or an existing single-phase field/replay by its schema.
 fn run_case(args: &[String]) -> Result<(), String> {
@@ -353,6 +435,12 @@ async fn execute(run: ReplayPlan, output: Output) -> Result<(), String> {
 /// @entry Native CSV run or reproducible local JSON case/replay.
 fn main() -> Result<(), String> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args.first().is_some_and(|a| matches!(a.as_str(), "--local-grid" | "--local-mac")) {
+        return run_local_mac(&args);
+    }
+    if args.first().is_some_and(|a| a == "--stl-cut-geometry") {
+        return export_stl_cuts(&args[1..]);
+    }
     if args.first().is_some_and(|a| a == "--case") {
         return run_case(&args);
     }

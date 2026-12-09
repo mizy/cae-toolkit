@@ -1,35 +1,24 @@
 import {FRAME_STRIDE} from './run-history.js';
+import {caseById} from './cases.js';
+import {applyCaseChrome,fillCaseSelector} from './case-chrome.js';
+import {mountStaticCase} from './static-case.js';
 
 // @entry Independent transient and steady runs on the selected physical lattice.
-export async function mountWorkbench({readVti,summarize,reframe,selectView,surfaceHash}) {
+export async function mountWorkbench({readVti,summarize,reframe,selectView,scene,surfaceHash}) {
   const el=id=>document.getElementById(id);
   const params=new URLSearchParams(location.search);
-  const requested=params.get('case');
-  const example=['ahmed','ahmed-les','wind-tunnel','tapered','cylinder'].includes(requested)?requested:params.has('grid')?'tapered':'ahmed';
-  const wind=example==='wind-tunnel', les=example==='ahmed-les', ahmed=example==='ahmed'||les||wind, cylinder=example==='cylinder';
-  el('example').value=example;
+  const def=caseById(params.get('case'))??caseById(params.has('grid')?'tapered':'ahmed');
+  const example=def.id;
+  const wind=example==='wind-tunnel', les=example==='ahmed-les', ahmed=def.family==='ahmed';
+  fillCaseSelector(el('example'),example);
   el('example').onchange=()=>{const url=new URL(location.href);url.searchParams.set('case',el('example').value);location.assign(url);};
-  if(cylinder){
-    el('case-title').textContent='圆柱绕流';document.title='圆柱绕流 · 三维 CFD 工作台';
-    el('case-subtitle').textContent='贯穿周期展向的圆柱 · Re 100 · 非稳态脱涡';
-    el('validation').hidden=false;
-    el('validation').textContent='5 mm 网格的两个尾迹探针记录到交替横流，3–6 s 内测得脱涡周期约 0.396 s。此处涡量按正负着色。';
-    selectView(2,'curl');
-  }
-  if(ahmed){
-    el('case-title').textContent=les?'Ahmed 体 · Smagorinsky LES':'Ahmed 体 · 25° 尾斜面';document.title='Ahmed 体 · 三维 CFD 工作台';
-    el('case-subtitle').textContent='40 m/s · 车底、斜背与近尾迹局部加密 · 标准 Ahmed 车体';
-    el('cell-edges').checked=true;
-    el('resolution').replaceChildren(new Option('局部加密 · 96 × 40 × 64','graded'));
-    el('resolution').disabled=true;
-    Object.assign(el('inlet'),{min:20,max:50,step:1});
-    el('validation').hidden=false;
-    selectView(2,'speed');
+  applyCaseChrome(def,el,selectView);
+  if(def.kind==='static'){
+    await mountStaticCase(def,{el,summarize,reframe,scene});
+    return;
   }
   if(wind){
     if(!navigator.gpu)throw Error('数值风洞需要 WebGPU。请在支持 WebGPU 的浏览器打开。');
-    el('case-title').textContent='数值风洞 · Ahmed 25°';
-    document.title='数值风洞 · 三维 CFD 工作台';
     el('tunnel-wall-label').hidden=false;
     const walls=el('tunnel-walls');
     const selected=params.get('walls');
@@ -38,7 +27,7 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView,surfa
   }
   const fine=params.get('grid')!=='10';
   const resolution=fine?'5':'10';
-  const sample=les?'ahmed-les':ahmed?'ahmed-25':example+(fine?'-refined':'-preview');
+  const sample=def.sample??example+(fine?'-refined':'-preview');
   const sampleUrl='./samples/'+sample;
   let history, native, liveStart;
   let rev='';

@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from ai_cfd import case_training_loss, rollout, targets_for_window
 from case_data import create_channel, read_case, validate
 from latent_solver import LatentSolver, time_weights
+from observed_flow import observation_scope
 
 
 @pytest.fixture
@@ -46,6 +47,24 @@ def test_state_query_and_recurrence(example):
         field.step(initial, c["controls"][0], 0)
 
 
+def test_local_attention_prior_and_refinement_change_the_same_latent_state(example):
+    case, net = example
+    field = net.bind(case)
+    initial = field.initialize(case["initial_xyz"], case["initial_values"])
+    args = (initial, case["controls"][0], case["times"][1])
+    windows = (net.side // 2) ** 3
+    baseline = field.step(*args)
+    same = field.step(*args, local_attention_bias=torch.zeros(windows, 8, 8))
+    torch.testing.assert_close(same, baseline)
+
+    bias = (1 - torch.eye(8)).mul(-1e4).expand(windows, -1, -1)
+    masked = field.step(*args, local_attention_bias=bias)
+    refined = field.step(*args, local_attention_bias=bias, refine_features=lambda z: z * .5)
+    assert not torch.allclose(masked, baseline)
+    assert not torch.allclose(refined, masked)
+    assert refined.shape == initial.shape
+
+
 def test_stream_does_not_read_future_labels_or_future_controls(example):
     c, net = example
     points = {k: c[k + "_xyz"][:4] for k in ("volume", "wall")}
@@ -63,6 +82,44 @@ def test_stream_does_not_read_future_labels_or_future_controls(example):
         torch.testing.assert_close(result["volume"][:4], changed["volume"][:4])
         torch.testing.assert_close(result["mean_wall"], changed["mean_wall"])
         assert not torch.equal(changed["volume"][4:], result["volume"][4:])
+
+
+def test_observed_flow_checkpoint_uses_previous_state_and_queries_coordinates(example, tmp_path):
+    case, _ = example
+    case = {**case, "controls": case["controls"][:1].expand_as(case["controls"]).clone()}
+    model = LatentSolver(width=12, heads=3, side=4, observed_flow={
+        "rank": 2, "centers": 3, "scope": observation_scope(case),
+    })
+    with torch.no_grad():
+        observed = model.observed_flow
+        observed.basis[:, :2].copy_(torch.eye(2))
+        observed.control.copy_(case["controls"][0])
+        observed.update.weight.zero_()
+        observed.update.bias.copy_(torch.tensor([.3, -.1]))
+    flags = {kind: torch.ones(size, dtype=torch.bool) for kind, size in
+             (("volume", 4), ("wall", 4), ("coefficients", 2))}
+    path = tmp_path / "observed.pt"
+    torch.save({"format": "ai-cfd-model-v3", "config": model.config,
+                "state": model.state_dict(), "supervised": flags}, path)
+    model = LatentSolver.from_checkpoint(path)
+    with torch.inference_mode():
+        field = model.bind(case)
+        start = field.start((case["initial_xyz"], case["initial_values"]))
+        advanced = start.step(case["times"].diff()[0], case["controls"][0])
+        xyz = case["volume_xyz"][:7]
+        assert advanced.z.shape == start.z.shape
+        assert not torch.equal(advanced.z, start.z)
+        volume = field.query(advanced.z, xyz, "volume")
+        torch.testing.assert_close(volume[:, :3], advanced(*xyz.T, "velocity"))
+        torch.testing.assert_close(volume[:, 3], advanced(*xyz.T, "Cp"))
+        points = {kind: case[kind + "_xyz"][:3] for kind in ("volume", "wall")}
+        unlabeled = {key: value for key, value in case.items() if key not in flags}
+        torch.testing.assert_close(rollout(model, case, points, (0, 2), 4)["volume"],
+                                   rollout(model, unlabeled, points, (0, 2), 4)["volume"])
+        with pytest.raises(ValueError, match="constant step controls"):
+            advanced.step(case["times"].diff()[0], case["controls"][0] + 1)
+        with pytest.raises(ValueError, match="trained geometry and conditions"):
+            model.bind({**case, "conditions": case["conditions"] + 1})
 
 
 def test_mean_and_scalar_supervision_train_without_instantaneous_fields(example):
