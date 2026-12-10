@@ -17,10 +17,13 @@ export function sampleVolumeCell(field, point) {
 }
 
 // @entry Estimate section flux drift from cell-centered axial velocities on a uniform grid.
-export function streamwiseFluxDeviation(values, indices, nx) {
-  const flux = new Float64Array(nx);
-  for (let i = 0; i < indices.length; i++) flux[indices[i] % nx] += values[4 * i];
-  const inlet = flux[0];
+export function streamwiseFluxDeviation(values, indices, {dims, inlet_axis: axis = 0, inlet_sign: sign = 1}) {
+  const stride = [1, dims[0], dims[0] * dims[1]][axis];
+  const flux = new Float64Array(dims[axis]);
+  for (let i = 0; i < indices.length; i++) {
+    flux[Math.floor(indices[i] / stride) % flux.length] += sign * values[4 * i + axis];
+  }
+  const inlet = flux[sign > 0 ? 0 : flux.length - 1];
   if (Math.abs(inlet) < 1e-12) return undefined;
   return flux.reduce((max, value) => Math.max(max, Math.abs(value / inlet - 1)), 0);
 }

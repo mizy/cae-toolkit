@@ -56,8 +56,15 @@ export async function mountStaticCase(def,{el,summarize,reframe,scene}) {
   select.value=String(last);
   select.onchange=()=>{show(Number(select.value),false).catch(e=>{el('status').textContent='读取失败';el('help').textContent=String(e?.message||e);});};
   label.append(select);
-  document.querySelector('.solver-bar').append(label);
-  const focus=()=>scene?.focusSide(def.focus.point,def.focus.height);
+  label.className='pane-stat-window';
+  (document.querySelector('#pane-statistics') ?? document.querySelector('.solver-bar')).append(label);
+  const focus=()=>{
+    const canvas=el('scene');
+    const embedded=window.frameElement?.hasAttribute('data-cfd-workbench-frame');
+    const height=embedded ? Math.max(def.focus.height,2.55*canvas.clientHeight/Math.max(1,canvas.clientWidth)) : def.focus.height;
+    const point=embedded ? [def.focus.point[0]+.32,def.focus.point[1]+.14,def.focus.point[2]] : def.focus.point;
+    scene?.focusSide(point,height,embedded ? [.18,.20,1] : undefined);
+  };
   if(scene&&def.focus){
     const button=document.createElement('button');
     button.className='camera';button.id='view-vehicle';button.textContent='对准车体';button.onclick=focus;

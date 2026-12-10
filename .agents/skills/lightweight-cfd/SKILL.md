@@ -7,7 +7,9 @@ description: Configure, simulate, compare and replay low-speed single-phase chan
 
 Serve the browser workbench with `python3 -m http.server 8741 --bind 127.0.0.1 --directory web` from this directory. Open the [case library](http://127.0.0.1:8741/) to select a case or a comparison tool. Each selection has a shareable `?case=` URL. Local snapshots can be added through the same-origin manifest keys `local` and `cut` in `workbench-inspections.json`. Solver pages use a secure context (localhost or HTTPS) and WebGPU. Rebuild with `wasm-pack build --target web --out-dir web/pkg`.
 
-Set `"dual_momentum": true` in a local MAC case to test staggered control volumes on a single-level or locally refined grid. Use the parent cell count as `max_cells` for the single-level control. The native `--local-mac` and browser `solve_local_mac_json` entry points share the Rust implementation. The two-level path assembles the momentum volumes from the clipped leaf cells, uses shared edge fluxes, and checks the sum of the clipped apertures against each pressure face. It uses first-order upwinding by default and retains the local MAC pressure projection and per-step acceptance checks. Treat the two-level path as experimental until matched physical flow-field comparisons pass.
+Set `"dual_momentum": true` in a local MAC case to test staggered control volumes on a single-level or locally refined grid. Use the parent cell count as `max_cells` for the single-level control. The native `--local-mac` and browser `solve_local_mac_json` entry points share the Rust implementation. The two-level path assembles the momentum volumes from the clipped leaf cells, uses shared edge fluxes, and checks the sum of the clipped apertures against each pressure face. It uses the local MAC pressure projection and per-step acceptance checks. Treat the two-level path as experimental until matched physical flow-field comparisons pass.
+
+With `dual_momentum` enabled, the case JSON defaults to `"momentum_scheme": "linear_upwind"`. This bounded second-order scheme reconstructs the upstream value at the actual open-panel centroid and limits it to the donor stencil's range. Underdetermined donor gradients fall back to first order. Set `"momentum_scheme": "upwind"` to reproduce the old first-order default, or `"momentum_scheme": "linear"` to interpolate the two neighbouring values at the shared panel. The solver writes the resolved scheme to the exported case. Legacy inputs that explicitly select `dual_reconstruction`, `dual_centroid_reconstruction`, or `cut_transport_correction` continue to use their requested reconstruction. Both entry points validate that an explicit scheme is used separately from those flags.
 
 On this path `"wale_coefficient": 0.325` selects experimental WALE and `"smagorinsky_coefficient": 0.12` selects experimental static Smagorinsky. Set at most one coefficient. Both estimate viscosity from the accepted velocity gradient using the nominal leaf filter width. They add normal and cross shear to the shared momentum fluxes and include the added diffusion in the transport check. Viscous traction on the physical walls still comes from the cut-wall treatment. Omit both coefficients for molecular transport.
 
@@ -30,6 +32,23 @@ cargo run --release -- --case saved-flow-run.json --json
 ```
 
 The original positional form `cargo run --release -- 480 1 learned plane` still runs the reference square. Both clients call `Solver::from_case` and `advance_batch`. For a recorded run they use the same Rust replay cursor. Exported revision, GPU, one-based control events, batch sizes, actual solver paths and tolerances identify the computation. Replays recompute the field through the solver. See [worked examples](examples/README.md).
+
+## Dimensional accuracy benchmarks
+
+Open an accuracy benchmark from the [case library](http://127.0.0.1:8741/) and switch among its available analytical, independent CFD or experimental references. The [1D Poiseuille case](http://127.0.0.1:8741/?case=poiseuille-1d) has steady and startup tabs that compare the solver and analytical solution at the same vertical coordinates. Run the [native report generator](benchmarks/dimensional-accuracy.md) to produce new JSON and Markdown reports.
+
+## Two-dimensional cut-face MAC
+
+From the same workbench case library open [the pressure-driven plane channel](http://127.0.0.1:8741/?case=planar-channel), [35-degree expansion](http://127.0.0.1:8741/?case=planar-ramp), or [square wake](http://127.0.0.1:8741/?case=planar-square). Each offers startup playback from accepted fields, a fresh WebGPU run and a steady tab. The plane channel uses the analytical Poiseuille solution. The expansion and square use independent body-fitted FEM on common complete fluid cells. Their scene panels link to the editable JSON and cut-grid inspector. [Methods and measured errors](benchmarks/dimensional-accuracy.md#xy-obstacle-comparisons)
+
+Use `physics: "planar_mac"` in a [case JSON](web/samples/planar-ramp.json). `geometry.bounds_m` contains the lower and upper XY corners. `geometry.solids` accepts simple closed polygon outlines with an implicit final segment, including wall-attached solids. Leave it empty for a clear channel. Select `grid.cells: [nx, ny]` for uniform spacing or `grid.cell_edges_m: [x_edges, y_edges]` for explicitly graded spacing. Specify a uniform left velocity inlet, a right pressure outlet, and independent `slip` or `no_slip` bottom and top conditions in `boundary_conditions`. Solid contours are stationary no-slip. Fluid properties, step size, ramp and acceptance limit use SI. The planar path handles single-phase incompressible flow and defaults to bounded `linear_upwind` on the actual open-face centroids.
+
+```sh
+cargo run --release -- --case web/samples/planar-ramp.json --mesh-only
+cargo run --release -- --case web/samples/planar-ramp.json --steps 1600 --face-fields
+```
+
+The XY graph shares the Rust/wgpu cut momentum and pressure solver with native and WebGPU. Unit depth is used to integrate exact areas and openings. It allocates one pressure value per active XY cell and only X or Y normal velocity faces. Outputs are per unit span. `cell_field` rows are `[u_m_s, v_m_s, pressure_pa]`, referenced by `grid.cells[].value_index`. Optional `face_field` rows follow `grid.faces` and contain `[accepted_normal_m_s, signed_flux_m2_s, predicted_normal_m_s]`, oriented along the positive coordinate axis. The shared-face incidence, open length and centroid are available without a GPU through `planar_mac_grid_json`. Open a browser session with `PlanarMacSession.open`, advance it with `advance`, and obtain a snapshot with `snapshot_json`.
 
 ## Steady stopping under fixed controls
 

@@ -1,4 +1,5 @@
 // @entry Inspect a full accepted 3-D CFD field, then optionally continue with the shared WebGPU solver.
+import {readWorkbenchRecord} from './workbench-records.js';
 import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './volume-tracers.js';
 
 (() => {
@@ -8,8 +9,9 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
   const useViewer = !el('embedded-snapshot') && !new URLSearchParams(location.search).has('classic');
   const query=new URLSearchParams(location.search);
   const localCheck=useViewer && query.has('local-preview');
+  const savedId=query.get('result');
   const cutCheck=useViewer && (localCheck || query.has('cut-preview'));
-  const surfaceCase=useViewer && (cutCheck || ['ahmed','ahmed-les','wind-tunnel'].includes(query.get('case') || (query.has('grid')?'tapered':'ahmed')));
+  const surfaceCase=useViewer && !savedId && (cutCheck || ['ahmed','ahmed-les','wind-tunnel'].includes(query.get('case') || (query.has('grid')?'tapered':'ahmed')));
   let inspection;
   const ctx = useViewer ? null : canvas.getContext('2d');
   let scene;
@@ -45,10 +47,12 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
       return new Type(bytes.buffer,4);
     }
     const meta=JSON.parse(new TextDecoder().decode(array('manifest_utf8',Uint8Array)));
-    if(meta.format!=='lightweight-cfd-field-v1' || meta.active_depth<2) throw Error('需要完整三维 CFD 场');
+    if(meta.format!=='lightweight-cfd-field-v1' || (!savedId && meta.active_depth<2)) throw Error('不支持的全场数据格式');
     const dim=meta.grid_cells, cells=dim.reduce((a,b)=>a*b,1);
     const u=array('velocity_m_s',Float32Array), p=array('pressure_pa',Float32Array), mask=array('solid_mask',Uint8Array);
     if(u.length!==3*cells || p.length!==cells || mask.length!==cells) throw Error('体网格尺寸不匹配');
+    if (savedId && (!Number.isFinite(meta.step) || !Number.isFinite(meta.time_s) ||
+        !Number.isFinite(meta.max_abs_fluid_divergence_s_inv))) throw Error('存档缺少网格步数、时间或验收数据');
     const result=summarize(meta,u,p,mask);
     if(meta.body_wall_method==='cut_cells'){
       result.fraction=array('fluid_volume_fraction',Float32Array);
@@ -641,11 +645,11 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
       el('status').textContent='读取切割数据';
     }
     Promise.all([
-      import('./vendor/mz-3d-viewer/scene.js?viewer=529afd2-cut-preview'),
+      import('./vendor/mz-3d-viewer/scene.js?viewer=529afd2-workbench-theme'),
       localCheck ? import('./volume-local-preview.js').then(module=>module.loadLocalPreview(query))
         : cutCheck ? import('./volume-cut-preview.js').then(module=>module.loadCutPreview(query,readVti))
         : import('./volume-workbench.js'),
-      import('./volume-viewport-controls.js?layout=3'),
+      import('./volume-viewport-controls.js?layout=5'),
       surfaceCase && import('./volume-stl-slice.js?wall=2'),
     ])
       .then(async ([viewer,page,controls,wallGeometry])=>{
@@ -668,7 +672,25 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
           el('wall-points-label').hidden=false;
           el('wall-points-menu').hidden=false;
         }
-        if(inspection)showInspection();
+        if (savedId) {
+          const saved=await readWorkbenchRecord(savedId);
+          if (!['field','volume-frame'].includes(saved?.kind)) throw Error('此浏览器找不到该全场结果。');
+          let next;
+          if (saved.kind === 'volume-frame') {
+            const cells=saved.frameMeta.grid_cells.reduce((a,b)=>a*b,1);
+            const bytes=await saved.blob.arrayBuffer();
+            if (bytes.byteLength!==cells*17) throw Error('全场快照尺寸不匹配。');
+            next=summarize(saved.frameMeta,new Float32Array(bytes,0,3*cells),
+              new Float32Array(bytes,12*cells,cells),new Uint8Array(bytes,16*cells,cells));
+            el('source').textContent='Rust/wgpu · '+(saved.frameMeta.solver_revision ?? '已保存记录');
+          } else next=readVti(await saved.blob.text());
+          document.querySelectorAll('[data-live-only]').forEach(node=>node.hidden=true);
+          el('case-title').textContent=saved.title;
+          selectView(2,'speed');
+          reframe(next,true);
+          el('status').textContent=saved.failed?'只读 · 最后接受场':'只读 · 已保存全场快照';
+          el('help').textContent='快照包含一个已接受场时刻，可通过案例的历史结果查看其它记录。';
+        }else if(inspection)showInspection();
         else{
           await page.mountWorkbench({readVti,summarize,reframe,selectView,scene,surfaceHash:registeredSurface?.hash});
           if(surfaceCase && field?.meta.run.case.immersed_wall)el('view-wall').hidden=false;

@@ -32511,12 +32511,12 @@ async function yL(e, { cameraDirection: t = [
 		}
 		y && (y.visible = d.slice), T(l, m), r.invalidate();
 	}
-	function fe(e, t) {
+	function fe(e, t, direction = [0, 0, 1]) {
 		if (!s) return;
 		let n = new N(...e).multiplyScalar(i.scale.x).add(i.position);
 		r.setProjection("perspective");
 		let a = r.camera.clone(), o = t / (2 * s[0] * Math.tan(fn.degToRad(a.fov / 2)));
-		a.position.copy(n).z += o, a.up.set(0, 1, 0), a.lookAt(n), r.restoreCameraView({
+		a.position.copy(n).addScaledVector(new N(...direction).normalize(), o), a.up.set(0, 1, 0), a.lookAt(n), r.restoreCameraView({
 			...r.captureCameraView(),
 			target: n,
 			position: a.position,
@@ -32552,6 +32552,10 @@ async function yL(e, { cameraDirection: t = [
 		setSurface: p,
 		focusSide: fe,
 		focusSlice: pe,
+		captureCameraView: () => r.captureCameraView(),
+		restoreCameraView: (view) => r.restoreCameraView(view),
+		onFrame: (listener) => { r.onRender = listener; },
+		setBackground: (color) => { r.scene.background.set(color); r.invalidate(); },
 		fit: () => r.fitToActive(!0),
 		getProjection: () => r.projectionKind,
 		setProjection: (e) => r.setProjection(e),

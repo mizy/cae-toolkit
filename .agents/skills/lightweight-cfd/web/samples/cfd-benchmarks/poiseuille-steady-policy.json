@@ -1,0 +1,6 @@
+{
+  "window_s": 1.0,
+  "max_steps": 24000,
+  "consecutive_windows": 3,
+  "relative_change": 0.0001
+}

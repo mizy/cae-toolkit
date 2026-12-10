@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="cfd-accuracy.css">
+  <title>CFD 精度基准 · 轻量 CFD</title>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div>
+        <a class="home-link" href="./">案例库</a>
+        <h1 id="case-title">CFD 精度基准</h1>
+        <p id="condition"></p>
+      </div>
+      <div class="actions">
+        <button id="import" type="button">打开报告</button>
+        <input id="report-file" type="file" accept=".json,application/json" aria-label="选择精度基准报告" hidden>
+        <button id="restore-report" type="button" hidden>恢复示例报告</button>
+        <button id="export" type="button" disabled>导出 JSON 报告</button>
+      </div>
+    </header>
+    <p id="status" role="status">正在载入报告</p>
+    <div id="suite" hidden>
+      <nav id="poiseuille-modes" class="mode-tabs" role="tablist" aria-label="求解模式" hidden>
+        <a id="mode-startup" href="?example=poiseuille" role="tab" aria-controls="case-panel" data-mode="startup">非稳态</a>
+        <a id="mode-steady" href="?example=poiseuille&amp;mode=steady" role="tab" aria-controls="case-panel" data-mode="steady">稳态</a>
+      </nav>
+      <section id="case-panel" class="panel" aria-labelledby="case-title">
+        <div id="controls" class="controls">
+          <label id="reference-choice" hidden>参考来源 <select id="reference"></select></label>
+          <div id="startup-controls" class="startup-controls" hidden>
+            <button id="rerun" class="primary" type="button">运行非稳态</button>
+            <div id="timeline" class="timeline" hidden>
+              <button id="play" type="button">播放</button>
+              <label>物理时间 <input id="time-slider" type="range" min="0" step="1"></label>
+            </div>
+            <output id="startup-time" for="time-slider"></output>
+          </div>
+        </div>
+        <p id="run-error" class="error" hidden></p>
+        <section id="scenario" class="scenario" aria-labelledby="scenario-title" hidden>
+          <h2 id="scenario-title">场景与条件</h2>
+          <p>压差推动流体在两块静止平板之间流动。本题的流向速度在相同高度处一致，一排格子就能表示它随高度 <var>y</var> 的变化。</p>
+          <div class="channel-diagram" aria-label="从左侧高压入口流向右侧低压出口，上下为固定无滑移壁">
+            <div class="channel-port">入口表压<strong id="inlet-pressure"></strong></div>
+            <div class="channel">
+              <div class="channel-wall">上壁 · 固定无滑移 · 速度 0</div>
+              <div class="channel-fluid"><span id="channel-height"></span><span>流向 <var>x</var> →</span></div>
+              <div class="channel-wall">下壁 · 固定无滑移 · 速度 0</div>
+            </div>
+            <div class="channel-port">出口表压<strong id="outlet-pressure"></strong></div>
+          </div>
+          <dl id="scenario-details" class="scenario-details"></dl>
+        </section>
+        <div id="result">
+          <section id="mesh" aria-labelledby="mesh-title" hidden>
+            <div class="plot-toolbar">
+              <h2 id="mesh-title">一维速度对照</h2>
+              <span id="mesh-size"></span>
+            </div>
+            <div class="mesh-body">
+              <p>上方是上壁，下方是下壁。左右同一高度对照同一格，颜色表示沿风道的流向速度。</p>
+              <div id="mesh-rows" class="mesh-rows">
+                <div id="mesh-upper" class="wall-label"></div>
+                <div class="mesh-column">
+                  <span class="mesh-row-label">求解结果</span>
+                  <div id="mesh-cells" class="mesh-cells" role="group" aria-label="求解结果"></div>
+                </div>
+                <div id="mesh-reference-row" class="mesh-column" hidden>
+                  <span class="mesh-row-label">解析答案</span>
+                  <div id="mesh-reference-cells" class="mesh-cells" role="group" aria-label="解析答案"></div>
+                </div>
+                <div id="mesh-lower" class="wall-label"></div>
+              </div>
+              <div class="mesh-legend">
+                <span>流向速度</span><span id="mesh-min"></span><span class="mesh-scale" aria-hidden="true"></span><span id="mesh-max"></span>
+              </div>
+              <div class="mesh-inspect">
+                <p id="mesh-readout" aria-live="polite"></p>
+                <div class="actions">
+                  <button id="mesh-prev" type="button">下移一格</button>
+                  <button id="mesh-next" type="button">上移一格</button>
+                </div>
+              </div>
+              <dl id="mesh-values" class="mesh-values">
+                <div><dt>求解结果</dt><dd id="mesh-value"></dd></div>
+                <div id="mesh-exact" hidden><dt>解析答案</dt><dd id="mesh-exact-value"></dd></div>
+                <div id="mesh-delta" hidden>
+                  <dt>相对误差</dt><dd id="mesh-delta-value"></dd>
+                  <dd id="mesh-delta-absolute" class="secondary-value"></dd>
+                </div>
+              </dl>
+              <p id="mesh-comparison-note" hidden>
+                <span id="mesh-reference-caption"></span>
+                <button id="mesh-worst" class="mesh-worst" type="button"></button>
+              </p>
+            </div>
+          </section>
+          <section id="figure" aria-labelledby="plot-title">
+            <div class="plot-toolbar">
+              <h3 id="plot-title"></h3>
+              <label id="series-choice">曲线 <select id="series"></select></label>
+            </div>
+            <canvas id="plot" role="img"></canvas>
+            <div class="legend">
+              <span>轻量 CFD</span>
+              <span id="reference-key"></span>
+            </div>
+          </section>
+          <div class="table-scroll">
+            <table aria-label="基准指标">
+              <thead><tr><th scope="col">指标</th><th scope="col">求解值</th><th scope="col">参考值</th><th scope="col">差异</th></tr></thead>
+              <tbody id="metrics"></tbody>
+            </table>
+          </div>
+          <p id="source"></p>
+          <p id="method"></p>
+        </div>
+      </section>
+      <section id="run-details" class="panel details" aria-labelledby="run-title">
+        <h2 id="run-title">求解记录</h2>
+        <dl id="run"></dl>
+        <dl id="checks"></dl>
+      </section>
+    </div>
+  </main>
+  <dialog id="export-dialog" aria-labelledby="export-title">
+    <div class="plot-toolbar">
+      <h2 id="export-title">导出 JSON 报告</h2>
+      <form method="dialog"><button>关闭</button></form>
+    </div>
+    <textarea id="report-json" aria-label="报告 JSON" spellcheck="false" readonly rows="10"></textarea>
+    <div class="actions">
+      <a id="download" class="action" download="cfd-benchmark-report.json">下载 JSON</a>
+      <button id="copy" type="button">复制 JSON</button>
+      <span id="export-status" role="status"></span>
+    </div>
+  </dialog>
+  <script type="module" src="cfd-accuracy.js"></script>
+</body>
+</html>

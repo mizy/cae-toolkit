@@ -1,3 +1,6 @@
+import {bindViewportTheme} from './workbench-tools.js';
+import {mountVolumePane} from './workbench-pane.js';
+
 // @entry Bind viewport commands to the same camera and layer controls as the workbench.
 export function mountViewportControls(scene, canvas) {
   const get = id => document.getElementById(id);
@@ -40,10 +43,15 @@ export function mountViewportControls(scene, canvas) {
     for (const button of dockButtons) button.setAttribute('aria-expanded', String(button.dataset.dock === name));
   }
   setDock();
-  for (const button of dockButtons) button.onclick = () => {
-    const name = button.dataset.dock;
-    setDock(openDock === name ? undefined : name);
-  };
+  if (window.frameElement?.hasAttribute('data-cfd-workbench-frame')) {
+    mountVolumePane(stage,workspace,dockButtons,panels);
+    bindViewportTheme(scene);
+  } else {
+    for (const button of dockButtons) button.onclick = () => {
+      const name = button.dataset.dock;
+      setDock(openDock === name ? undefined : name);
+    };
+  }
 
   const isFull = () => document.fullscreenElement === workspace || workspace.classList.contains('full-viewport');
   function syncFullscreen() {
@@ -111,6 +119,7 @@ export function mountViewportControls(scene, canvas) {
     options.setAttribute('aria-expanded', 'false');
     if (restoreFocus) returnFocus.focus({preventScroll: true});
   }
+  document.addEventListener('cfd:immersive', () => closeMenu());
   options.onclick = () => {
     if (!menu.hidden) return closeMenu(true);
     const button = options.getBoundingClientRect();
@@ -160,7 +169,7 @@ export function mountViewportControls(scene, canvas) {
     if (!menu.hidden && !menu.contains(event.target) && !options.contains(event.target)) closeMenu();
   });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
     if (!menu.hidden) {
       event.preventDefault();
       closeMenu(true);

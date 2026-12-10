@@ -1,6 +1,7 @@
 //! Shared native/WebGPU pressure projection on nonconforming Cartesian leaves.
 use crate::local_mesh::{
-    build_local_mesh, Leaf, LocalMacCase, LocalMesh, MeshReport, MAX_INCOMPRESSIBLE_MACH,
+    build_mesh, Leaf, LocalMacCase, LocalMesh, LocalMomentumScheme, MeshReport,
+    EXTERIOR, MAX_INCOMPRESSIBLE_MACH,
 };
 use crate::{local_momentum, read_gpu_floats, solver_revision};
 use serde::Serialize;
@@ -79,7 +80,7 @@ const ENTRIES: [&str; 27] = [
 ];
 
 #[derive(Clone, Copy, Default, Serialize)]
-struct StepMetrics {
+pub(super) struct StepMetrics {
     max_abs_divergence_s_inv: f32,
     momentum_transport_number: f32,
     maximum_normal_speed_m_s: f32,
@@ -98,12 +99,27 @@ impl LocalMacPlan {
     pub fn prepare(stl: &[u8], case_json: &str) -> Result<Self, String> {
         let case: LocalMacCase = serde_json::from_str(case_json).map_err(|e| e.to_string())?;
         let surface = crate::stl::oriented_cut_surface(stl, case.scale_to_m)?;
-        let mesh = build_local_mesh(&surface, stl, &case)?;
+        Self::from_surface(stl, &surface, case, false)
+    }
+
+    pub(super) fn from_surface(
+        source: &[u8],
+        surface: &crate::stl::CutSurface,
+        mut case: LocalMacCase,
+        planar: bool,
+    ) -> Result<Self, String> {
+        if case.inlet_pressure_pa.is_some() && !planar {
+            return Err("local MAC inlet_pressure_pa currently requires the planar solver".into());
+        }
+        if case.dual_momentum && !case.uses_legacy_momentum_reconstruction() {
+            case.momentum_scheme.get_or_insert(LocalMomentumScheme::LinearUpwind);
+        }
+        let mesh = build_mesh(surface, source, &case, planar)?;
         if !mesh.report.blockers.is_empty() {
             return Err(mesh.report.blockers.join(". "));
         }
         let mut dual = if case.dual_momentum {
-            Some(local_momentum::build(&surface, &case, &mesh)?)
+            Some(local_momentum::build(surface, &case, &mesh)?)
         } else {
             None
         };
@@ -123,6 +139,39 @@ impl LocalMacPlan {
             gaussian: None,
             cut_transport_edges,
         })
+    }
+
+    pub(super) fn mesh(&self) -> &LocalMesh {
+        &self.mesh
+    }
+
+    pub(super) fn with_planar_parabolic_inlet(mut self) -> Result<Self, String> {
+        let y = &self.case.cell_edges_m[1];
+        let mut inlet = Vec::new();
+        for (index, face) in self.mesh.faces.iter().enumerate() {
+            if face.incidence[0] != EXTERIOR {
+                continue;
+            }
+            let j = y.partition_point(|&edge| edge < face.center[1]);
+            if j == 0 || j == y.len() ||
+                (face.measure[0] - (y[j] - y[j - 1])).abs() > 1e-5 * face.measure[0] {
+                return Err("parabolic inlet requires open strips aligned to the XY grid".into());
+            }
+            inlet.push((j, index));
+        }
+        inlet.sort_unstable();
+        let Some(&(first, _)) = inlet.first() else { return Err("missing planar inlet".into()) };
+        if !inlet.iter().enumerate().all(|(k, &(j, _))| j == first + k) {
+            return Err("parabolic inlet requires one contiguous opening".into());
+        }
+        let origin = f64::from(y[first - 1]);
+        let height = f64::from(y[inlet.last().unwrap().0]) - origin;
+        for (j, index) in inlet {
+            let [a, b] = [y[j - 1], y[j]].map(|edge| (f64::from(edge) - origin) / height);
+            // Exact strip average of the unit-mean parabola 6 y (1-y).
+            self.mesh.faces[index].measure[2] = (3. * (a + b) - 2. * (a*a + a*b + b*b)) as f32;
+        }
+        Ok(self)
     }
 
     /// @entry Enable an experimental coarse pressure guess for the frozen geometry.
@@ -335,17 +384,34 @@ impl LocalMac {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
+        let x = &case.cell_edges_m[0];
+        let outlet_x = x[x.len() - 1];
+        let gradient = case.inlet_pressure_pa.map_or(0., |p| {
+            (p - case.outlet_pressure_pa) / (outlet_x - x[0])
+        });
+        let drive = gradient / case.density_kg_m3;
+        if !drive.is_finite() {
+            return Err("non-finite pressure-driven acceleration".into());
+        }
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("local MAC projection and transport"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "const SUBGRID_STRESS: bool = {};\nconst WALE_CW_SQUARED: f32 = {:e};\nconst SMAGORINSKY_CS_SQUARED: f32 = {:e};\nconst CUT_CENTROIDS: bool = {};\nconst CUT_TRANSPORT_CORRECTION: bool = {};\n{}",
+                    "const SUBGRID_STRESS: bool = {};\nconst WALE_CW_SQUARED: f32 = {:e};\nconst SMAGORINSKY_CS_SQUARED: f32 = {:e};\nconst CUT_CENTROIDS: bool = {};\nconst CENTERED_MOMENTUM: bool = {};\nconst LINEAR_UPWIND: bool = {};\nconst CUT_TRANSPORT_CORRECTION: bool = {};\nconst PLANAR_MOMENTUM: bool = {};\nconst PRESSURE_INLET: bool = {};\nconst DRIVE_ACCELERATION: f32 = {:e};\nconst PRESSURE_GRADIENT: f32 = {:e};\nconst OUTLET_X: f32 = {:e};\n{}\n{}",
                     case.has_subgrid_stress(),
                     case.wale_coefficient.unwrap_or_default().powi(2),
                     case.smagorinsky_coefficient.unwrap_or_default().powi(2),
-                    case.dual_centroid_reconstruction,
+                    case.fits_momentum_gradients(),
+                    case.momentum_scheme == Some(LocalMomentumScheme::Linear),
+                    case.momentum_scheme == Some(LocalMomentumScheme::LinearUpwind),
                     case.cut_transport_correction,
-                    include_str!("local_mac.wgsl")
+                    case.cell_edges_m[2].len() == 2,
+                    case.inlet_pressure_pa.is_some(),
+                    drive,
+                    gradient,
+                    outlet_x,
+                    include_str!("local_mac.wgsl"),
+                    include_str!("local_momentum_advection.wgsl")
                 )
                 .into(),
             ),
@@ -353,7 +419,7 @@ impl LocalMac {
         let pipelines = std::array::from_fn(|i| {
             let entry = ENTRIES[i];
             let needed = if i == Kernel::DualSlopes as usize {
-                case.dual_centroid_reconstruction
+                case.fits_momentum_gradients()
             } else if i >= Kernel::DualFlux as usize {
                 dual.is_some()
             } else {
@@ -469,7 +535,7 @@ impl LocalMac {
                 if batch == 0 {
                     self.dispatch(&mut pass, Kernel::Center, self.cell_groups);
                     self.dispatch(&mut pass, Kernel::Slopes, self.cell_groups);
-                    if self.case.dual_centroid_reconstruction {
+                    if self.case.fits_momentum_gradients() {
                         self.dispatch(&mut pass, Kernel::DualSlopes, self.face_groups);
                     }
                     if self.dual_edges > 0 {
@@ -579,17 +645,7 @@ impl LocalMac {
         if !self.case.cell_edges_m[0].contains(&x_m) {
             return Err("axial face samples require an exact x grid edge".into());
         }
-        let size = self.face_data.size();
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("local MAC accepted face velocity staging"),
-            size,
-            usage: U::MAP_READ | U::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        encoder.copy_buffer_to_buffer(&self.face_data, 0, &staging, 0, size);
-        self.queue.submit([encoder.finish()]);
-        let values = read_gpu_floats(&self.device, &staging, size).await?;
+        let values = self.read_face_state().await?;
         Ok(self
             .mesh
             .faces
@@ -600,8 +656,21 @@ impl LocalMac {
             .collect())
     }
 
-    /// @entry Export accepted velocities and physical pressure on the actual leaves, plus port fluxes.
-    pub async fn snapshot_json(&self) -> Result<String, String> {
+    pub(super) async fn read_face_state(&self) -> Result<Vec<f32>, String> {
+        let size = self.face_data.size();
+        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("local MAC accepted face velocity staging"),
+            size,
+            usage: U::MAP_READ | U::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(&self.face_data, 0, &staging, 0, size);
+        self.queue.submit([encoder.finish()]);
+        read_gpu_floats(&self.device, &staging, size).await
+    }
+
+    pub(super) async fn read_cells_and_ports(&self) -> Result<Vec<f32>, String> {
         let cell_bytes = self.mesh.cells.len() as u64 * VECTOR_BYTES;
         let mut encoder = self.device.create_command_encoder(&Default::default());
         for (kernel, groups, offset, size) in [
@@ -621,6 +690,24 @@ impl LocalMac {
         if values.iter().any(|v| !v.is_finite()) {
             return Err("local MAC field export contains a non-finite value".into());
         }
+        Ok(values)
+    }
+
+    pub(super) fn mesh(&self) -> &LocalMesh {
+        &self.mesh
+    }
+
+    pub(super) fn device_name(&self) -> &str {
+        &self.device_name
+    }
+
+    pub(super) fn step_checks(&self) -> (StepMetrics, StepMetrics, u32, u32) {
+        (self.last, self.peak, self.projection_iterations_dispatched, self.check_readbacks)
+    }
+
+    /// @entry Export accepted velocities and physical pressure on the actual leaves, plus port fluxes.
+    pub async fn snapshot_json(&self) -> Result<String, String> {
+        let values = self.read_cells_and_ports().await?;
         let (field, ports) = values.split_at(self.mesh.cells.len() * 4);
         #[derive(Serialize)]
         struct Snapshot<'a> {

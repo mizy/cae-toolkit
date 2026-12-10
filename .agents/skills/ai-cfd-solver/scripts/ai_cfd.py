@@ -623,15 +623,7 @@ def predict(args):
 
     model = LatentSolver.from_checkpoint(args.checkpoint)
     case = read_case(args.case)
-    # Only the released C checkpoint has a matching production field decoder.
-    scripts = Path(__file__).resolve().parent
-    release = json.loads((scripts / "trajectory_webgpu/current.json").read_text())["transient"]
-    base_digest = file_digest(args.checkpoint)
     decoder_path = args.field_decoder
-    release_decoder = decoder_path is None and base_digest == release["checkpoint_sha256"]
-    if release_decoder:
-        output = scripts.parents[3] / "outputs/ai-cfd-solver"
-        decoder_path = output / release["physicalDecoder"] / "field-decoder.pt"
     decoder = None
     readout_info = {
         "volume_decoder": "observed_flow_coordinate" if model.observed_flow is not None else "coordinate"
@@ -640,10 +632,8 @@ def predict(args):
         from field_diffusion import ConditionalFieldDiffusion
 
         digest = file_digest(decoder_path)
-        if release_decoder and digest != release["decoder_weights_sha256"]:
-            raise ValueError("Unexpected release field decoder checkpoint")
         decoder = ConditionalFieldDiffusion.from_checkpoint(decoder_path)
-        if decoder.base_sha256 != base_digest:
+        if decoder.base_sha256 != file_digest(args.checkpoint):
             raise ValueError("Physical decoder was trained for another trajectory checkpoint")
         readout_info = {
             "volume_decoder": "single_frame_physical_diffusion",

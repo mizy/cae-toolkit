@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "geometry": {"type": "empty"},
+  "grid_cells": [96, 40, 8],
+  "cell_size_m": 0.01,
+  "time_step_s": 0.0025,
+  "density_kg_m3": 1.0,
+  "kinematic_viscosity_m2_s": 0.004,
+  "inlet_speed_m_s": 0.0,
+  "inlet_pressure_pa": 0.05,
+  "outlet_pressure_pa": 0.0,
+  "wall": "no_slip",
+  "wall_flux": "quadratic",
+  "inlet": "pressure",
+  "span": "full",
+  "pressure": "baseline"
+}

@@ -283,27 +283,55 @@ impl Default for FlowCase {
     }
 }
 
-type Point = [f64; 2];
+pub(super) type Point = [f64; 2];
 
-fn edges(points: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
+pub(super) fn edges(points: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
     points
         .iter()
         .copied()
         .zip(points.iter().copied().cycle().skip(1))
 }
 
-fn cross(a: Point, b: Point, c: Point) -> f64 {
+pub(super) fn cross(a: Point, b: Point, c: Point) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 fn aligned(a: Point, b: Point, p: Point) -> bool {
     cross(a, b, p) == 0. && (0..2).all(|d| p[d] >= a[d].min(b[d]) && p[d] <= a[d].max(b[d]))
 }
-fn overlap(a: Point, b: Point, c: Point, d: Point) -> bool {
+pub(super) fn overlap(a: Point, b: Point, c: Point, d: Point) -> bool {
     cross(a, b, c) * cross(a, b, d) < 0. && cross(c, d, a) * cross(c, d, b) < 0.
         || aligned(a, b, c)
         || aligned(a, b, d)
         || aligned(c, d, a)
         || aligned(c, d, b)
+}
+
+pub(super) fn signed_area(points: &[Point]) -> f64 {
+    let Some(&origin) = points.first() else { return 0.; };
+    edges(points).map(|(a, b)| cross(origin, a, b)).sum::<f64>() * 0.5
+}
+
+pub(super) fn validate_simple_polygon(points: &[Point]) -> Result<(), String> {
+    if points.len() < 3 || points.iter().flatten().any(|x| !x.is_finite()) {
+        return Err("polygon needs at least three distinct finite vertices".into());
+    }
+    for (i, (a, b)) in edges(points).enumerate() {
+        if a == b {
+            return Err("polygon contains a zero-length edge; omit the repeated closing vertex".into());
+        }
+        for (j, (c, d)) in edges(points).enumerate().skip(i + 2) {
+            if i == 0 && j == points.len() - 1 {
+                continue;
+            }
+            if overlap(a, b, c, d) {
+                return Err("polygon boundary intersects itself".into());
+            }
+        }
+    }
+    if signed_area(points) == 0. {
+        return Err("obstacle has zero area".into());
+    }
+    Ok(())
 }
 
 impl Geometry {
@@ -372,25 +400,7 @@ impl Geometry {
                 NY as f64 * dx
             ));
         }
-        for (i, (a, b)) in edges(&points).enumerate() {
-            if a == b {
-                return Err(
-                    "polygon contains a zero-length edge; omit the repeated closing vertex".into(),
-                );
-            }
-            for (j, (c, d)) in edges(&points).enumerate().skip(i + 2) {
-                if i == 0 && j == points.len() - 1 {
-                    continue;
-                }
-                if overlap(a, b, c, d) {
-                    return Err("polygon boundary intersects itself".into());
-                }
-            }
-        }
-        if self.area_m2() == 0. {
-            return Err("obstacle has zero area".into());
-        }
-        Ok(())
+        validate_simple_polygon(&points)
     }
     pub fn area_m2(&self) -> f64 {
         edges(&self.polygon())

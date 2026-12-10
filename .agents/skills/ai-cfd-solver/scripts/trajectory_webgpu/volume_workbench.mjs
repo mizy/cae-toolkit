@@ -1,28 +1,146 @@
 // @entry Inspect stored results and run optional AI inference in a common viewport.
-import {openSteady} from './field_steady.mjs';
 import {createFieldScene} from './field_scene.mjs';
-import {createRunner} from './runtime.mjs';
-import {liveControls} from './live_controls.mjs';
 import {createLiveHistory} from './live_history.mjs';
-import {loadSteadyReference, openResultArchive} from './result_archive.mjs';
-import {loadSharedFieldDecoder} from './shared_field_decoder.mjs';
+import {loadLatentModel, openLatentCase} from './latent_live.mjs';
+import {loadLiveReference, openResultArchive} from './result_archive.mjs';
+import {buildSceneCases} from './result_catalog.mjs';
+import {mountCatalogue, mountPresetDetail} from './case_library.mjs';
 import {averageVolumeThrough, sampleVolumeCell, streamwiseFluxDeviation} from './volume_postprocess.mjs';
 
 const el = id => document.getElementById(id);
 const controls = Object.fromEntries([
-  'case', 'variant', 'difference', 'predict', 'play', 'replay', 'previous-frame', 'single-step', 'latest', 'frame', 'position', 'position-mm',
+  'case-select',
+  'variant', 'predict', 'play', 'replay', 'previous-frame', 'single-step', 'latest', 'frame', 'position', 'position-mm',
   'slice', 'body', 'lines', 'particles', 'grid', 'slice-opacity', 'line-density', 'time-average',
 ].map(id => [id, el(id)]));
 const probeCoordinates = ['probe-x', 'probe-y', 'probe-z'].map(el);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 controls.particles.checked = !reducedMotion.matches;
+const shell = {
+  catalogue: el('catalogue'), workspacePage: el('workspace-page'), link: el('catalogue-link'),
+  active: el('active-case'), theme: el('theme'), immersive: el('immersive'),
+};
+const themeKey = 'ai-cfd.workbench.theme';
+let theme = 'dark';
+try { if (localStorage.getItem(themeKey) === 'light') theme = 'light'; } catch { /* Optional storage. */ }
+let immersive = false;
+
+function setTheme(next) {
+  theme = next;
+  document.documentElement.dataset.theme = theme;
+  shell.theme.textContent = theme === 'dark' ? '浅色' : '深色';
+  shell.theme.setAttribute('aria-label', '切换' + shell.theme.textContent + '主题');
+  try { localStorage.setItem(themeKey, theme); } catch { /* Optional storage. */ }
+}
+
+function setImmersive(next) {
+  immersive = Boolean(next);
+  document.body.toggleAttribute('data-immersive', immersive);
+  shell.immersive.setAttribute('aria-pressed', String(immersive));
+  shell.immersive.textContent = immersive ? '退出沉浸' : '沉浸';
+  dispatchEvent(new Event('resize'));
+}
+
+const dockButtons = [...document.querySelectorAll('[data-dock]')];
+const dockPanels = [...document.querySelectorAll('[data-dock-panel]')];
+
+function setDock(id, open) {
+  for (const panel of dockPanels) panel.hidden = !(open && panel.dataset.dockPanel === id);
+  for (const button of dockButtons) {
+    button.setAttribute('aria-expanded', String(open && button.dataset.dock === id));
+  }
+  if (open) el('workspace').dataset.dock = id;
+  else delete el('workspace').dataset.dock;
+  if (open && id === 'post') updateProbe();
+}
+
+function toggleDock(id) {
+  const panel = dockPanels.find(item => item.dataset.dockPanel === id);
+  if (!panel) return;
+  setDock(id, panel.hidden);
+}
+
+for (const button of dockButtons) button.onclick = () => toggleDock(button.dataset.dock);
+for (const button of document.querySelectorAll('[data-dock-close]')) {
+  button.onclick = () => setDock('', false);
+}
+let dockDrag;
+for (const panel of dockPanels) {
+  const head = panel.querySelector('.dock-head');
+  if (!head) continue;
+  head.title = '拖动移动 · 双击复位';
+  head.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('button') ||
+        matchMedia('(max-width: 760px)').matches) return;
+    const panelRect = panel.getBoundingClientRect();
+    const stageRect = el('stage').getBoundingClientRect();
+    panel.style.left = panelRect.left - stageRect.left + 'px';
+    panel.style.top = panelRect.top - stageRect.top + 'px';
+    panel.style.right = 'auto';
+    dockDrag = {panel, pointer: event.pointerId, dx: event.clientX - panelRect.left, dy: event.clientY - panelRect.top};
+    head.setPointerCapture(event.pointerId);
+    head.dataset.dragging = '';
+  });
+  head.addEventListener('pointermove', event => {
+    if (!dockDrag || dockDrag.panel !== panel || dockDrag.pointer !== event.pointerId) return;
+    const stageRect = el('stage').getBoundingClientRect();
+    const x = Math.max(6, Math.min(stageRect.width - panel.offsetWidth - 6,
+      event.clientX - stageRect.left - dockDrag.dx));
+    const y = Math.max(6, Math.min(stageRect.height - panel.offsetHeight - 6,
+      event.clientY - stageRect.top - dockDrag.dy));
+    panel.style.left = x + 'px';
+    panel.style.top = y + 'px';
+    panel.style.right = 'auto';
+  });
+  const finishDrag = event => {
+    if (!dockDrag || dockDrag.panel !== panel || dockDrag.pointer !== event.pointerId) return;
+    dockDrag = undefined;
+    delete head.dataset.dragging;
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) head.addEventListener(type, finishDrag);
+  head.addEventListener('dblclick', event => {
+    if (event.target.closest('button')) return;
+    panel.style.left = panel.style.top = panel.style.right = panel.style.bottom = '';
+  });
+}
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && el('workspace').dataset.dock) setDock('', false);
+});
+
+function showCatalogue() {
+  shell.catalogue.hidden = false;
+  shell.workspacePage.hidden = true;
+  shell.active.hidden = true;
+  shell.immersive.hidden = true;
+  shell.link.textContent = '案例库';
+  shell.link.setAttribute('aria-current', 'page');
+  document.title = 'AI CFD 工作台';
+  document.body.removeAttribute('data-workbench-active');
+}
+
+function showWorkspace() {
+  shell.catalogue.hidden = true;
+  shell.workspacePage.hidden = false;
+  shell.active.hidden = false;
+  shell.immersive.hidden = false;
+  shell.link.textContent = '案例库';
+  shell.link.removeAttribute('aria-current');
+  document.body.setAttribute('data-workbench-active', '');
+}
+
+setTheme(theme);
+shell.theme.onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark');
+shell.immersive.onclick = () => setImmersive(!immersive);
 
 let descriptor, renderer, adapterInfo, inferenceApi, activeRunner, activeId;
 let requested = 0, processed = 0, working = false, selectedMode = 'transient';
 let volume, displayed = null, probeField = null;
 let modeCases = {};
-let fieldDecoder, sharedDecoder;
-const sceneByMode = {};
+let sceneCases = {steady: [], transient: []};
+let selectedType = 'transient';
+let latentModelConfig, latentModel;
+let selectedScene, viewMode = 'compare', referenceRenderer, referenceLoading, referenceFailure = false;
+let lastCamera, lastReference, lastReferenceOptions;
 let raf = 0, dirty = false, playing = false, replaying = false, clock = 0, replayTime = 0;
 let inFlight, inspectHistory = false;
 let seekTicket = 0, seeking = false, inspectedFrame;
@@ -72,66 +190,13 @@ function readSurface(bytes, {origin_m: origin, spacing_m: spacing, dims}) {
   return positions;
 }
 
-async function openTransient(ort, config) {
-  const base = config.bundleUrl;
-  const [manifest, meta, bytes, indexBytes, surfaceBytes] = await Promise.all([
-    response(base + 'manifest.json').then(r => r.json()),
-    response(base + 'view.json').then(r => r.json()),
-    response(base + 'input.f32').then(r => r.arrayBuffer()),
-    response(base + 'wet-indices.u32').then(r => r.arrayBuffer()),
-    config.surfaceUrl && response(config.surfaceUrl).then(r => r.arrayBuffer()),
-  ]);
-  if (surfaceBytes) meta.surface = readSurface(surfaceBytes, meta);
-  const input = new Float32Array(bytes);
-  const indices = new Uint32Array(indexBytes);
-  const split = manifest.sites * manifest.width;
-  if (
-    input.length !== split + (manifest.frames - 1) * 6 ||
-    indices.length !== manifest.points || meta.times_s.length !== manifest.frames
-  ) throw new Error('非稳态模型的输入与显示网格不匹配');
-  const timeline = liveControls(input.subarray(split), meta.times_s);
-  if (!config.physicalDecoderUrl) throw new Error('模型缺少单帧物理场解码器');
-  const runner = await createRunner(ort, base, manifest, {live: true, physicalDecoderUrl: config.physicalDecoderUrl});
-  return {
-    meta,
-    async predict() {
-      return {...await runner.reset(input.subarray(0, split)), indices};
-    },
-    advance: step => runner.advance(timeline.at(step)),
-    time: timeline.time,
-    dispose: runner.dispose,
-  };
-}
-
-async function openLive(ort, mode, config) {
-  const open = mode === 'steady' ? openSteady : openTransient;
-  if (!fieldDecoder) throw Error('实时预测缺少统一扩散模型');
-  sharedDecoder ??= loadSharedFieldDecoder(ort, fieldDecoder).catch(error => {
-    sharedDecoder = undefined;
+async function openLive(ort, config) {
+  if (!config.latent || !latentModelConfig) throw new Error('实时案例缺少共享高维场模型');
+  latentModel ??= loadLatentModel(ort, latentModelConfig, response).catch(error => {
+    latentModel = undefined;
     throw error;
   });
-  const bind = await sharedDecoder;
-  const runner = await open(ort, config);
-  let decode;
-  const live = {
-    ...runner,
-    async predict() {
-      const result = await runner.predict();
-      decode ??= bind(runner.meta, result.indices);
-      const start = performance.now();
-      const field = await decode(result.field);
-      return {...result, field, fieldDecodeMs: performance.now() - start};
-    },
-  };
-  if (runner.advance) {
-    live.advance = async step => {
-      const start = performance.now();
-      const result = await runner.advance(step);
-      const field = await decode(result.field);
-      return {...result, field, total_ms: performance.now() - start};
-    };
-  }
-  return live;
+  return openLatentCase(ort, await latentModel, config, response, readSurface);
 }
 
 function bindVolume(meta, indices) {
@@ -292,11 +357,23 @@ function syncStepControl() {
   controls['previous-frame'].disabled = locked || frame <= firstAvailableFrame();
   controls['single-step'].disabled = locked || (historical ? frame >= volume.latest : controls.play.disabled);
   controls['single-step'].textContent = historical ? '下一帧' : '单步';
-  controls.difference.disabled = locked || !volume.reference || showingSteadyReference() || quantity === 'interface';
+  const hasPair = Boolean(volume?.reference?.frames.has(frame));
+  const viewButtons = el('view-mode').querySelectorAll('button');
+  for (const button of viewButtons) {
+    const value = button.dataset.value;
+    button.disabled = !volume || (value === 'ai' && descriptor.referenceOnly) ||
+      (value === 'reference' && !descriptor.referenceOnly && !hasPair) ||
+      (value === 'difference' && (!hasPair || quantity === 'interface'));
+  }
 }
 
-function showingSteadyReference() {
-  return selectedMode === 'steady' && volume?.reference && controls.variant.value === 'cfd';
+function syncCamera() {
+  if (!referenceRenderer || !lastReference || el('reference-pane').hidden) return;
+  const camera = renderer.captureCameraView();
+  if (lastCamera && camera.projection === lastCamera.projection && camera.zoom === lastCamera.zoom &&
+      ['position', 'rotation', 'up', 'target'].every(key => camera[key].equals(lastCamera[key]))) return;
+  referenceRenderer.restoreCameraView(camera);
+  lastCamera = camera;
 }
 
 function setPlaying(active, replay = volume?.recorded) {
@@ -334,27 +411,63 @@ function setPlaying(active, replay = volume?.recorded) {
   schedule();
 }
 
-function selectMode(mode) {
-  selectedMode = mode;
-  setPressed('mode', mode);
-  controls.case.replaceChildren(...modeCases[mode].map(item => new Option(item.name, item.id)));
-  const first = modeCases[mode].find(item => item.id === sceneByMode[mode]) ?? modeCases[mode][0];
+function selectType(type, preferredId) {
+  if (!sceneCases[type]?.length) return;
+  selectedType = type;
+  setPressed('mode', type);
+  controls['case-select'].replaceChildren(...sceneCases[type].map(item =>
+    new Option(item.descriptor.name, item.id)));
+  const first = sceneCases[type].find(item => item.id === preferredId || item.descriptor.id === preferredId) ??
+    sceneCases[type][0];
   if (!first) {
     status('当前服务没有此模式的模型', 'error');
     return;
   }
-  selectCase(first.id);
+  selectScene(first.id);
 }
 
-function selectCase(id) {
-  descriptor = modeCases[selectedMode].find(item => item.id === id);
-  if (!descriptor) return;
-  sceneByMode[selectedMode] = id;
-  controls.case.value = id;
+function selectScene(id) {
+  const scene = sceneCases[selectedType].find(item => item.id === id);
+  if (!scene) return;
+  descriptor = scene.descriptor;
+  selectedMode = scene.runtime;
+  selectedScene = id;
+  controls['case-select'].value = id;
   el('case-name').textContent = descriptor.name;
+  el('case-kicker').textContent = selectedMode === 'result' ?
+    (selectedType === 'steady' ? 'AI CFD · 稳态归档' : 'AI CFD · 非稳态归档') :
+    selectedMode === 'steady' ? 'AI CFD · 稳态预测' : 'AI CFD · 非稳态预测';
+  el('case-subtitle').textContent = descriptor.detail ?? descriptor.initialLabel ?? '';
+  el('dock-case-name').textContent = descriptor.name;
+  el('dock-case-type').textContent = selectedMode === 'result' ?
+    (selectedType === 'steady' ? '稳态归档结果' : '非稳态归档回放') :
+    selectedMode === 'steady' ? '稳态 AI 预测' : '非稳态 AI 预测';
+  el('dock-case-source').textContent = descriptor.model ?? '共享高维流场 + 条件扩散';
+  el('dock-case-detail').textContent = descriptor.detail ?? descriptor.initialLabel ?? '—';
+  const inletValue = descriptor.inlet ??
+    Number(descriptor.detail?.match(/([\d.]+)\s*m\/s/)?.[1]);
+  el('bc-inlet').textContent = Number.isFinite(inletValue) ? inletValue + ' m/s' : '—';
+  el('bc-detail').textContent = descriptor.detail ?? descriptor.initialLabel ?? '—';
+  el('solve-model').textContent = descriptor.model ?? '共享高维流场 + 条件扩散';
+  el('solve-backend').textContent = selectedMode === 'result' ? '归档场 · 不执行实时推理' : 'WebGPU · 浏览器本机';
+  el('solve-latent').textContent = '坐标查询 · 条件扩散修正';
+  el('solve-diffusion').textContent = latentModelConfig ?
+    (latentModelConfig.correctionGate ?? '条件扩散') + (Number.isFinite(latentModelConfig.gateScale) ? ' · 门控 ' + latentModelConfig.gateScale : '') : '—';
+  el('solve-checkpoint').textContent = latentModelConfig?.checkpointSha256 ?
+    latentModelConfig.checkpointSha256.slice(0, 16) + '…' : '—';
+  shell.active.textContent = descriptor.name;
+  shell.active.title = descriptor.name;
+  document.title = descriptor.name + ' · AI CFD';
+  for (const button of el('mode').querySelectorAll('button')) {
+    const supported = sceneCases[button.dataset.value].some(item => item.id === selectedScene);
+    button.disabled = !supported;
+    button.title = supported ? '' : '此案例暂无该模式';
+  }
   const archived = selectedMode === 'result';
   const phase = descriptor.phaseModel === 'water-air';
   const planar = descriptor.view?.planar;
+  el('quantity').querySelector('[data-value="u"]').textContent = descriptor.view?.inlet_axis ? '速度 X' : '轴向 u';
+  el('quantity').querySelector('[data-value="v"]').textContent = descriptor.view?.inlet_axis ? '速度 Y' : '横向 v';
   if (planar) axis = 2;
   setPressed('axis', axis);
   for (const button of el('axis').querySelectorAll('[data-value]')) button.hidden = Boolean(planar && button.dataset.value !== '2');
@@ -362,28 +475,28 @@ function selectCase(id) {
   if (planar && quantity === 'w') quantity = 'speed';
   el('inlet').textContent = descriptor.detail ?? descriptor.initialLabel ?? ('入口 ' + descriptor.inlet + ' m/s');
   el('source-name').textContent = '';
-  el('variant-picker').hidden = !archived;
-  controls.variant.replaceChildren(...(descriptor.variants ?? []).map(item => new Option(item.name, item.id)));
-  controls.variant.disabled = !archived;
-  controls.difference.checked = false;
-  el('difference-option').hidden = true;
+  const variants = (descriptor.variants ?? []).filter(item => item.id !== descriptor.reference);
+  el('variant-picker').hidden = variants.length < 2;
+  controls.variant.replaceChildren(...variants.map(item => new Option(item.name, item.id)));
+  controls.variant.disabled = variants.length < 2;
+  viewMode = 'compare';
+  setPressed('view-mode', viewMode);
   for (const key of ['alpha', 'interface']) el('quantity').querySelector(`[data-value="${key}"]`).hidden = !phase;
   const pressureUnit = descriptor.view?.pressure_label ?? (phase ? 'Pa' : 'Cp');
   el('quantity').querySelector('[data-value="cp"]').textContent =
     pressureUnit === '归一化压力' ? pressureUnit : '压力 ' + pressureUnit;
   quantity = phase ? 'alpha' : ['alpha', 'interface'].includes(quantity) ? 'speed' : quantity;
   setPressed('quantity', quantity);
-  el('model-info').textContent = descriptor.model;
-  controls.predict.hidden = archived;
-  controls.predict.textContent = selectedMode === 'transient' ? '从初态重算' : '重新预测';
+  controls.predict.textContent = selectedMode === 'transient' ? '从初态重算' : '重算';
+  el('solve-predict').textContent = controls.predict.textContent;
+  controls.predict.title = archived ? '此案例提供归档结果，暂无实时模型绑定' : '';
   controls.predict.disabled = true;
+  el('solve-predict').disabled = true;
   controls.play.disabled = controls.frame.disabled = controls.replay.disabled = true;
   controls.position.disabled = controls['position-mm'].disabled = true;
   controls.latest.hidden = true;
   const single = selectedMode === 'steady' || descriptor.view?.times_s.length === 1;
   el('timeline').hidden = single;
-  el('steady-note').hidden = !single;
-  el('steady-note').textContent = archived ? '单帧结果' : '稳态流场 · 示踪粒子沿固定流场运动';
   controls.replay.hidden = selectedMode !== 'transient';
   controls['previous-frame'].hidden = single;
   setPlaying(false);
@@ -393,6 +506,12 @@ function selectCase(id) {
   probeField = null;
   updateProbe();
   renderer.clear();
+  referenceRenderer?.clear();
+  el('primary-empty').hidden = true;
+  el('scene').hidden = false;
+  lastReference = lastReferenceOptions = lastCamera = undefined;
+  el('reference-pane').hidden = true;
+  el('flow-panes').classList.remove('paired');
   el('legend').hidden = true;
   el('field-description').textContent = '';
   el('metric').textContent = '';
@@ -407,6 +526,7 @@ function requestPrediction() {
   controls['time-average'].checked = false;
   status(selectedMode === 'result' ? '正在读取结果' : '正在预测', 'pending');
   controls.predict.disabled = true;
+  el('solve-predict').disabled = true;
   controls.play.disabled = controls.frame.disabled = controls.replay.disabled = true;
   if (!working) void runPredictions();
   syncAverageControl();
@@ -433,14 +553,14 @@ async function runPredictions() {
           else {
             const ort = await loadInferenceApi();
             if (ticket !== requested) continue;
-            activeRunner = await openLive(ort, mode, config);
+            activeRunner = await openLive(ort, config);
           }
           activeId = config.id;
         }
         if (ticket !== requested) continue;
         const start = performance.now();
         if (mode === 'result') {
-          const referenceId = config.reference !== variant ? config.reference : null;
+          const referenceId = config.reference;
           const [read, reference] = await Promise.all([
             activeRunner.load(variant),
             referenceId && activeRunner.load(referenceId),
@@ -459,11 +579,12 @@ async function runPredictions() {
           const sourceName = config.variants.find(item => item.id === variant).name;
           displayed = {mode, caseId: config.id, variant, sourceName, fluidPoints: indices.length};
           controls.play.disabled = volume.latest === 0;
-          el('difference-option').hidden = !reference;
-          if (!reference) controls.difference.checked = false;
           el('source-name').textContent = sourceName;
-          el('model-info').textContent = config.detail ?? '';
-          el('metric').textContent = `${volume.latest + 1} 帧 · ${indices.length.toLocaleString('zh-CN')} 采样点/帧`;
+          el('dock-case-detail').textContent = config.detail ?? '';
+          const comparison = meta.comparison;
+          el('metric').textContent = comparison ?
+            `速度误差 ${(100 * comparison.velocity_rmse_over_u).toFixed(1)}% 来流速度 · Cp RMSE ${comparison.cp_rmse.toFixed(3)}` :
+            `${volume.latest + 1} 帧 · ${indices.length.toLocaleString('zh-CN')} 采样点/帧`;
           setPlaying(false);
           draw();
           status('结果就绪', 'ready');
@@ -473,12 +594,12 @@ async function runPredictions() {
         if (ticket !== requested) continue;
         const elapsed = performance.now() - start;
         const {meta} = activeRunner;
-        const referenceConfig = mode === 'steady' && config.caseSha256 && modeCases.result.find(result =>
-          result.reference && result.view.case_sha256 === config.caseSha256);
+        const referenceConfig = modeCases.result.find(result => result.reference && (config.referenceId ?
+          result.id === config.referenceId : config.caseSha256 && result.view.case_sha256 === config.caseSha256));
         let reference, referenceError;
         if (referenceConfig) {
           try {
-            reference = await loadSteadyReference(referenceConfig, {...config, meta, indices}, response, readSurface);
+            reference = await loadLiveReference(referenceConfig, {...config, meta, indices}, response, readSurface);
           } catch (error) {
             referenceError = error.message;
           }
@@ -491,19 +612,13 @@ async function runPredictions() {
         inspectedFrame = undefined;
         commitFrame(volume, unpackFrame(volume, field, meta.times_s[0]), 0);
         if (reference) {
-          volume.reference = materializeResult(reference.meta, indices, reference.read);
-          volume.reference.fluxDeviation = streamwiseFluxDeviation(reference.read(0), indices, meta.dims[0]);
+          volume.reference = materializeResult({...reference.meta, surface: meta.surface ?? reference.meta.surface,
+            inlet_axis: meta.inlet_axis, inlet_sign: meta.inlet_sign}, indices, reference.read);
+          if (mode === 'steady') volume.reference.fluxDeviation = streamwiseFluxDeviation(reference.read(0), indices, meta);
         }
+        volume.referenceName = referenceConfig?.variants.find(item => item.id === referenceConfig.reference)?.name;
         if (mode === 'steady') {
-          const previous = controls.variant.value;
-          const choices = [new Option('AI 预测', 'ai')];
-          if (volume.reference) choices.push(new Option('同工况 CFD 参考', 'cfd'));
-          controls.variant.replaceChildren(...choices);
-          controls.variant.value = choices.some(choice => choice.value === previous) ? previous : 'ai';
-          controls.variant.disabled = el('variant-picker').hidden = choices.length < 2;
-          el('difference-option').hidden = !reference;
-          if (!reference) controls.difference.checked = false;
-          volume.fluxDeviation = streamwiseFluxDeviation(field, indices, meta.dims[0]);
+          volume.fluxDeviation = streamwiseFluxDeviation(field, indices, meta);
         }
         if (mode === 'transient') {
           volume.history = createLiveHistory(historySize);
@@ -513,7 +628,11 @@ async function runPredictions() {
         if (!keepSlice) sliceIndices = volume.dim.map(size => Math.floor(size * 0.5));
         index = sliceIndices[axis];
         displayed = {mode, caseId: config.id, predictionMs: elapsed, fieldDecodeMs,
-          fieldDecoderSha256: fieldDecoder.sha256, steadyReferenceAvailable: Boolean(reference),
+          checkpointSha256: latentModelConfig.checkpointSha256,
+          stepSha256: latentModelConfig.stepSha256, querySha256: latentModelConfig.querySha256,
+          correctionGate: latentModelConfig.correctionGate, gateScale: latentModelConfig.gateScale,
+          referenceAvailable: Boolean(reference),
+          ...(mode === 'steady' && {steadyReferenceAvailable: Boolean(reference)}),
           referenceError,
           fluidPoints: volume.indices.length};
         particleUpdates = 0;
@@ -522,11 +641,13 @@ async function runPredictions() {
         if (mode !== 'steady') {
           el('metric').textContent = `预测 ${Math.round(elapsed)} ms · ${indices.length.toLocaleString('zh-CN')} 流体点/帧`;
         }
-        controls.predict.disabled = false;
+        controls.predict.disabled = mode === 'result';
+        el('solve-predict').disabled = controls.predict.disabled;
         status('预测就绪', 'ready');
       } catch (error) {
         if (ticket !== requested) continue;
-        controls.predict.disabled = false;
+        controls.predict.disabled = mode === 'result';
+        el('solve-predict').disabled = controls.predict.disabled;
         status(String(error?.message ?? error), 'error');
       }
     }
@@ -539,7 +660,9 @@ async function runPredictions() {
 
 function draw() {
   if (!volume) return;
-  const showCfd = showingSteadyReference();
+  let referenceField = volume.reference?.frames.get(frame);
+  const hasReference = Boolean(referenceField);
+  const showCfd = viewMode === 'reference' && hasReference;
   const source = showCfd ? volume.reference : volume;
   let current = source.frames.get(frame) ?? inspectedFrame, averageWindow = null;
   if (controls['time-average'].checked) {
@@ -557,14 +680,34 @@ function draw() {
   } else {
     source.average = undefined;
   }
-  const compared = !showCfd && controls.difference.checked && quantity !== 'interface' ? volume.reference : null;
-  let reference = compared?.frames.get(frame);
-  if (reference && averageWindow) {
+  const compared = volume.reference;
+  if (referenceField && averageWindow && !showCfd) {
     if (compared.average?.window.lastFrame !== frame) {
       compared.average = averageVolumeThrough(compared.frames, frame);
     }
-    reference = compared.average.field;
+    referenceField = compared.average.field;
   }
+  const reference = viewMode === 'difference' && quantity !== 'interface' ? referenceField : undefined;
+  const paired = viewMode === 'compare';
+  const referenceName = volume.referenceName ?? descriptor.variants?.find(item => item.id === descriptor.reference)?.name;
+  const noAi = descriptor.referenceOnly;
+  const unavailable = !noAi && ((viewMode === 'reference' && !hasReference) ||
+    (viewMode === 'difference' && (!hasReference || quantity === 'interface')));
+  el('flow-panes').classList.toggle('paired', paired);
+  el('flow-panes').classList.toggle('reference-only', Boolean(noAi));
+  el('reference-pane').hidden = !paired;
+  el('primary-title').textContent = noAi ? '标准参考 · ' + displayed.sourceName : viewMode === 'reference' ?
+    '标准参考 · ' + (referenceName ?? 'CFD') : viewMode === 'difference' ? '差值 · AI − 参考' : 'AI 预测';
+  el('reference-title').textContent = noAi ? 'AI 预测' : '标准参考' + (referenceName ? ' · ' + referenceName : '');
+  el('scene').hidden = unavailable;
+  el('primary-empty').hidden = !unavailable;
+  el('primary-empty').textContent = quantity === 'interface' && viewMode === 'difference' ?
+    '气液界面无法做逐点差值，请选择体积分数' : '当前时刻暂无可对齐的参考场';
+  el('reference-empty').hidden = Boolean(referenceField && referenceRenderer && !referenceFailure);
+  el('reference-empty').textContent = noAi ? '此工况暂无 AI 预测' : referenceField ?
+    (referenceFailure ? '参考视口载入失败，可切换到「参考」查看' : '正在载入参考视口') :
+    volume.reference ? '当前时刻超出参考序列' : '此工况暂无可对齐的参考场';
+  el('reference-scene').hidden = !el('reference-empty').hidden;
   const {dim, meta} = current;
   controls.position.disabled = controls['position-mm'].disabled = dim[axis] === 1;
   controls.position.max = dim[axis] - 1;
@@ -590,9 +733,36 @@ function draw() {
     ? (volume.latest ? `${el('time').textContent} · 第 ${frame + 1} / ${volume.latest + 1} 帧` : '单帧结果')
     : selectedMode === 'steady' ?
       (showCfd ? '稳态 CFD 参考' : '稳态 AI 预测') :
-    '非稳态 · ' + el('time').textContent + ' · 第 ' + frame + ' / ' + volume.latest + ' 帧';
+    (showCfd ? '非稳态 CFD 参考' : '非稳态 AI 预测') + ' · ' + el('time').textContent + ' · 第 ' + frame + ' / ' + volume.latest + ' 帧';
   el('field-description').textContent = description + (averageWindow ? ' · 时间平均' : '') +
+    (!volume.recorded && volume.reference && !hasReference ? ' · 超出 CFD 参考时段' : '') +
     (volume.history?.failed ? ` · 本地存储不可用，仅保留最近 ${historySize} 帧` : '');
+  el('field-title').textContent = showCfd ? '三维参考流场' :
+    selectedType === 'steady' ? '稳态三维流场' : '非稳态三维流场';
+  el('grid-info').textContent = `${dim.join(' × ')} 网格 · ${volume.indices.length.toLocaleString('zh-CN')} 流体点`;
+  let maxSpeed = 0;
+  for (let offset = 0; offset < current.u.length; offset += 3) {
+    maxSpeed = Math.max(maxSpeed, Math.hypot(current.u[offset], current.u[offset + 1], current.u[offset + 2]));
+  }
+  el('stat-time').textContent = current.timeS.toFixed(3);
+  el('stat-max-speed').textContent = Number(maxSpeed.toPrecision(3)).toString();
+  el('stat-slice').textContent = Number((pos * 1000).toPrecision(4)).toString();
+  el('stat-latency').textContent = volume.recorded || !Number.isFinite(displayed.predictionMs) ?
+    (volume.recorded ? '归档' : '—') : String(Math.round(displayed.predictionMs));
+  el('stat-latency-unit').hidden = volume.recorded || !Number.isFinite(displayed.predictionMs);
+  const extent = meta.dims.map((count, axisIndex) =>
+    Number((count * meta.spacing_m[axisIndex] * 1000).toPrecision(4))).join(' × ') + ' mm';
+  el('bc-domain').textContent = `${extent} · ${meta.dims.join(' × ')} 格`;
+  el('solve-backend').textContent = volume.recorded ? '归档场 · 不执行实时推理' :
+    adapterInfo ? `WebGPU · ${adapterInfo.vendor} ${adapterInfo.architecture}` : 'WebGPU · 浏览器本机';
+  el('dock-result-metric').textContent = el('metric').textContent || description;
+  el('dock-result-latency').textContent = volume.recorded ? '归档结果' :
+    Number.isFinite(displayed.predictionMs) ? Math.round(displayed.predictionMs) + ' ms' : '—';
+  el('dock-result-points').textContent = volume.indices.length.toLocaleString('zh-CN');
+  el('dock-result-frames').textContent = volume.latest > firstAvailableFrame() ?
+    `${volume.latest + 1} 帧 · 当前第 ${frame + 1} 帧` : '单帧';
+  el('dock-result-time').textContent = current.timeS.toFixed(3) + ' s';
+  el('dock-result-latest').hidden = selectedMode === 'steady' || frame === volume.latest;
   if (selectedMode === 'steady') {
     const flux = 100 * source.fluxDeviation;
     const fluxText = Number.isFinite(flux) ? (flux < .01 ? '< 0.01%' : flux.toFixed(1) + '%') : null;
@@ -604,30 +774,52 @@ function draw() {
   }
   const layerOptions = {};
   for (const key of ['slice', 'body', 'lines', 'particles', 'grid']) layerOptions[key] = controls[key].checked;
-  const receipt = renderer.draw(current, {index, axis, quantity, reference, ...layerOptions,
+  const options = {index, axis, quantity, ...layerOptions,
     sliceOpacity: Number(controls['slice-opacity'].value) / 100,
     lineDensity: Number(controls['line-density'].value),
-    tracerSubsteps: selectedMode === 'transient' ? 4 : undefined});
+    tracerSubsteps: selectedMode === 'transient' ? 4 : undefined};
+  const scaleField = referenceField ?? current;
+  const receipt = renderer.draw(current, {...options, reference, scaleField});
+  if (paired && referenceField && !referenceFailure) {
+    if (!referenceRenderer && !referenceLoading) {
+      el('reference-scene').hidden = false;
+      referenceLoading = createFieldScene(el('reference-scene'), null).then(scene => {
+        referenceRenderer = scene;
+      }).catch(() => { referenceFailure = true; }).finally(update);
+    }
+    if (referenceRenderer) {
+      const signature = JSON.stringify(options);
+      if (referenceField !== lastReference || signature !== lastReferenceOptions) {
+        referenceRenderer.draw(referenceField, {...options, scaleField});
+        lastReference = referenceField;
+        lastReferenceOptions = signature;
+        lastCamera = undefined;
+      }
+      syncCamera();
+    }
+  } else lastReference = undefined;
   const [low, high] = receipt.range;
   const pressureLabel = meta.pressure_label ?? (current.alpha ? 'Pa' : 'Cp');
   const label = {
-    speed: '速度 · m/s', u: '轴向速度 · m/s', v: '横向速度 · m/s', w: '展向速度 · m/s',
+    speed: '速度 · m/s', u: (meta.inlet_axis ? 'X 速度' : '轴向速度') + ' · m/s',
+    v: (meta.inlet_axis ? 'Y 速度' : '横向速度') + ' · m/s', w: '展向速度 · m/s',
     cp: {'Pa': '静压 · Pa', 'Cp': '压力系数 · Cp'}[pressureLabel] ?? pressureLabel, omega_z: '展向涡量 · s⁻¹',
     swirl: '有符号涡核旋转强度 · s⁻¹', alpha: '水体积分数 · α', interface: '气液界面 · α = 0.5',
   }[quantity];
-  el('legend-title').textContent = reference ? label + ' · AI − CFD' : label;
+  el('legend-title').textContent = reference ? label + ' · AI − 参考' : label;
   el('color-ramp').classList.toggle('pressure', quantity !== 'speed' || Boolean(reference));
   el('low').textContent = Number(low.toPrecision(3)).toString();
   el('high').textContent = Number(high.toPrecision(3)).toString();
-  el('legend').hidden = quantity === 'interface';
-  probeField = current;
-  if (!el('workspace').classList.contains('inspector-closed')) updateProbe();
+  el('legend').hidden = unavailable || quantity === 'interface';
+  probeField = unavailable ? null : current;
+  if (el('workspace').dataset.dock === 'post') updateProbe();
   window.cfdWorkbench = {...displayed, adapter: volume.recorded ? undefined : adapterInfo, frame, quantity,
-    ...(selectedMode === 'steady' && {variant: showCfd ? 'cfd' : 'ai',
-      fluxDeviation: source.fluxDeviation}),
+    variant: showCfd ? (volume.recorded ? descriptor.reference : 'cfd') : (displayed.variant ?? 'ai'),
+    ...(selectedMode === 'steady' && {fluxDeviation: source.fluxDeviation}),
     latestFrame: volume.latest, historyFrames: volume.latest - firstAvailableFrame() + 1, frames: volume.latest + 1,
     timeS: current.timeS, slicePositionM: pos, ...receipt, particlesAnimated: particleUpdates, playing, replaying,
-    fieldMode: averageWindow ? 'average' : 'instantaneous', averageWindow, difference: Boolean(reference)};
+    fieldMode: averageWindow ? 'average' : 'instantaneous', averageWindow, difference: Boolean(reference),
+    viewMode, referenceVisible: Boolean(paired && referenceField && referenceRenderer)};
   syncStepControl();
 }
 
@@ -701,6 +893,7 @@ function animate(time) {
   }
   if (dirty) { dirty = false; draw(); }
   if (controls.particles.checked && renderer.advanceParticles(seconds)) {
+    if (lastReference) referenceRenderer.advanceParticles(seconds);
     particleUpdates++;
     if (window.cfdWorkbench) window.cfdWorkbench.particlesAnimated = particleUpdates;
   }
@@ -720,15 +913,24 @@ function pausePlayback() {
   }
 }
 
-for (const group of ['mode', 'axis', 'quantity']) {
+for (const group of ['mode', 'view-mode', 'axis', 'quantity']) {
   el(group).addEventListener('click', event => {
     const value = event.target.closest('button')?.dataset.value;
     if (value === undefined) return;
     if (group === 'mode') {
-      if (modeCases[value]?.length && value !== selectedMode) selectMode(value);
+      if (value !== selectedType && sceneCases[value]?.some(item => item.id === selectedScene)) {
+        selectType(value, selectedScene);
+        const route = new URL(location.href);
+        route.searchParams.set('type', value);
+        history.replaceState(null, '', route);
+      }
       return;
     }
     setPressed(group, value);
+    if (group === 'view-mode') {
+      viewMode = value;
+      lastCamera = undefined;
+    }
     if (group === 'quantity') quantity = value;
     if (group === 'axis') {
       axis = Number(value);
@@ -739,15 +941,17 @@ for (const group of ['mode', 'axis', 'quantity']) {
   });
 }
 controls.predict.onclick = requestPrediction;
-controls.case.onchange = event => selectCase(event.target.value);
-controls.variant.onchange = () => {
-  if (selectedMode === 'result') requestPrediction();
-  else if (selectedMode === 'steady') {
-    if (showingSteadyReference()) controls.difference.checked = false;
-    update();
-  }
+el('solve-predict').onclick = requestPrediction;
+controls['case-select'].onchange = () => {
+  const id = controls['case-select'].value;
+  if (!id) return;
+  selectScene(id);
+  const route = new URL(location.href);
+  route.searchParams.set('scene', id);
+  route.searchParams.set('type', selectedType);
+  history.replaceState(null, '', route);
 };
-controls.difference.onchange = update;
+controls.variant.onchange = requestPrediction;
 controls.play.onclick = () => {
   if (volume.recorded && replaying) pausePlayback();
   else setPlaying(!playing || replaying);
@@ -814,11 +1018,11 @@ for (const input of probeCoordinates) input.oninput = updateProbe;
 for (const key of ['slice', 'body', 'lines', 'particles', 'grid']) controls[key].onchange = update;
 el('fit').onclick = () => renderer?.reset();
 el('normal').onclick = () => renderer?.faceSlice(axis, index);
-el('inspector-toggle').onclick = () => {
-  const open = el('workspace').classList.toggle('inspector-closed') === false;
-  el('inspector-toggle').setAttribute('aria-expanded', String(open));
-  el('inspector-toggle').textContent = open ? '隐藏后处理' : '显示后处理';
-  if (open) updateProbe();
+el('dock-result-latest').onclick = () => {
+  if (!volume) return;
+  cancelSeek();
+  inspectHistory = false;
+  void showFrame(volume.latest);
 };
 function syncFullscreen() {
   const active = document.fullscreenElement === el('workspace') ||
@@ -851,22 +1055,42 @@ el('fullscreen').onclick = async () => {
 };
 document.addEventListener('visibilitychange', () => { clock = 0; schedule(); });
 
-const toolbarBox = document.querySelector('.toolbar');
-new ResizeObserver(() => el('workspace').style.setProperty('--bar', toolbarBox.offsetHeight + 'px')).observe(toolbarBox);
-
-try {
-  const [config, scene] = await Promise.all([
-    response('/workbench.json').then(r => r.json()),
-    createFieldScene(el('scene'), el('navcube')),
-  ]);
-  modeCases = config.cases;
-  fieldDecoder = config.fieldDecoder;
-  renderer = scene;
-  for (const button of el('mode').querySelectorAll('button')) {
-    button.disabled = !modeCases[button.dataset.value]?.length;
+const query = new URLSearchParams(location.search);
+const requestedScene = query.get('scene') ?? query.get('case');
+const requestedPreset = query.get('preset');
+if (!requestedScene && !requestedPreset) {
+  showCatalogue();
+  mountCatalogue({
+    groups: el('case-groups'), empty: el('no-cases'),
+    search: el('case-search'), status: el('library-status'), category: el('case-category'),
+  });
+} else if (requestedPreset) {
+  showCatalogue();
+  const detail = el('catalogue').querySelector('.catalogue-hero');
+  detail.hidden = true;
+  el('library-status').hidden = true;
+  if (!await mountPresetDetail(requestedPreset, el('case-groups'))) location.replace('/');
+} else {
+  showWorkspace();
+  try {
+    const [config, scene] = await Promise.all([
+      response('/workbench.json').then(r => r.json()),
+      createFieldScene(el('scene'), el('navcube')),
+    ]);
+    modeCases = config.cases;
+    sceneCases = buildSceneCases(modeCases);
+    latentModelConfig = config.latentModel;
+    renderer = scene;
+    renderer.onFrame(syncCamera);
+    const requestedType = query.get('type') ??
+      (query.get('mode') === 'steady' || query.get('mode') === 'transient' ? query.get('mode') : undefined);
+    const sceneType = ['steady', 'transient'].find(type =>
+      sceneCases[type].some(item => item.id === requestedScene || item.descriptor.id === requestedScene));
+    const type = requestedType && sceneCases[requestedType]?.some(item => !requestedScene ||
+      item.id === requestedScene || item.descriptor.id === requestedScene) ? requestedType :
+      sceneType ?? (sceneCases.transient.length ? 'transient' : 'steady');
+    selectType(type, requestedScene);
+  } catch (error) {
+    status(String(error?.message ?? error), 'error');
   }
-  controls.case.disabled = false;
-  selectMode(modeCases.result?.length ? 'result' : modeCases.transient.length ? 'transient' : 'steady');
-} catch (error) {
-  status(String(error?.message ?? error), 'error');
 }

@@ -76,18 +76,26 @@ function openSegment(field, x, y, z, dx, dy, dz) {
   return true;
 }
 
+function inletPlane({dim, meta}) {
+  const axis = meta.inlet_axis ?? 0;
+  const sign = meta.inlet_sign ?? 1;
+  const index = sign > 0 ? 0 : dim[axis] - 1;
+  return {axis, sign, index, stride: [1, dim[0], dim[0] * dim[1]][axis]};
+}
+
 // @entry Massless visual tracers in the latest accepted velocity field.
 // Both the WebGPU viewer and portable Canvas view consume these same positions.
 export function createVolumeTracers(initialField, count) {
   const tickSeconds=Math.min(1/120,.025/(initialField.meta.run?.case?.inlet_speed_m_s||1));
   const [nx, ny, nz] = initialField.dim;
+  const inlet = inletPlane(initialField);
   const wetCells = new Uint32Array(initialField.mask.length);
-  const inletCells = new Uint32Array(ny * nz);
+  const inletCells = new Uint32Array(nx * ny * nz / initialField.dim[inlet.axis]);
   let wetCount = 0, inletCount = 0;
   for (let cell = 0; cell < initialField.mask.length; cell++) {
     if (initialField.mask[cell]) continue;
     wetCells[wetCount++] = cell;
-    if (cell % nx === 0) inletCells[inletCount++] = cell;
+    if (Math.floor(cell / inlet.stride) % initialField.dim[inlet.axis] === inlet.index) inletCells[inletCount++] = cell;
   }
   if (!wetCount) count = 0;
   const positions = new Float32Array(count * 3);
@@ -99,14 +107,16 @@ export function createVolumeTracers(initialField, count) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return (seed + .5) / 4294967296;
   }
-  function seedParticle(offset, inlet) {
+  function seedParticle(offset, preferInlet) {
     // Some imported fields have no samples on the inlet plane.
-    const useInlet = inlet && inletCount > 0;
+    const useInlet = preferInlet && inletCount > 0;
     const cells = useInlet ? inletCells : wetCells;
     const cell = cells[Math.floor(random() * (useInlet ? inletCount : wetCount))];
-    positions[offset] = cell % nx + (useInlet ? .25 : .25 + .5 * random());
-    positions[offset + 1] = Math.floor(cell / nx) % ny + .25 + .5 * random();
-    positions[offset + 2] = Math.floor(cell / (nx * ny)) + .25 + .5 * random();
+    const cellsByAxis = [cell % nx, Math.floor(cell / nx) % ny, Math.floor(cell / (nx * ny))];
+    for (let axis = 0; axis < 3; axis++) {
+      const fraction = useInlet && axis === inlet.axis ? (inlet.sign > 0 ? .25 : .75) : .25 + .5 * random();
+      positions[offset + axis] = cellsByAxis[axis] + fraction;
+    }
     for(let a=offset;a<offset+3;a++) previous[a]=tails[a]=positions[a];
   }
 
@@ -188,7 +198,15 @@ export function volumeStreamlines(field, density = 1) {
   }
   const inletRows = Math.round(14 * density);
   const wakeRows = Math.max(2, Math.round(5 * Math.sqrt(density)));
-  for(const z of [.22,.52,.78]) for(let j=0;j<inletRows;j++)trace([.5,ny*(j+.5)/inletRows,nz*z],1,nx*2);
+  const inlet = inletPlane(field);
+  const [across, stacked] = [0, 1, 2].filter(axis => axis !== inlet.axis);
+  for (const depth of [.22, .52, .78]) for (let row = 0; row < inletRows; row++) {
+    const seed = [];
+    seed[inlet.axis] = inlet.index + .5;
+    seed[across] = field.dim[across] * (row + .5) / inletRows;
+    seed[stacked] = field.dim[stacked] * depth;
+    trace(seed, 1, field.dim[inlet.axis] * 2);
+  }
   for(let i=0;i<wakeRows;i++)for(let j=0;j<wakeRows;j++){
     const p=[nx*(.35+.40*i/(wakeRows-1)),ny*(.38+.26*j/(wakeRows-1)),nz*.52];
     for(const sign of [-1,1])trace(p,sign,35);

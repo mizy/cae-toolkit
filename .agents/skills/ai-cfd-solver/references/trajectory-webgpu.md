@@ -1,73 +1,59 @@
-# Live volume inference in WebGPU
+# 3D workbench release and playback
 
-The workbench binds geometry, operating conditions and wet query coordinates. For transient runs, the step graph also receives an initial state and advances one latent state at a time on the GPU. The steady state comes from the geometry and operating conditions. All live scenes normalize their coarse coordinate features and use the same two-step diffusion graph for the displayed field. [Shared decoder evaluation](../../../../outputs/ai-cfd-solver/shared-field-decoder/README.md)
-
-## Reproduce the case-bound physical diffusion experiment
-
-On the training host, point TRAINING_DIR at the ten training trajectories only. The weights are tied to their frozen base checkpoint digest. The default fit uses 2,400 optimizer updates.
+From the repository root, start the [local AI CFD workbench](http://127.0.0.1:50620/).
 
 ```sh
-scripts=.agents/skills/ai-cfd-solver/scripts
-python "$scripts/fit_field_diffusion.py" TRAINING_DIR/*.npz --base CHECKPOINT.pt --base-sha256 BASE_SHA256 --output FIELD_DECODER.pt --device cuda
+node .agents/skills/ai-cfd-solver/scripts/trajectory_webgpu/serve_workbench.mjs
 ```
 
-## Bind a trajectory and prepare query coordinates
+The page uses the same shell and internal layout as the lightweight CFD workbench. Opening `/` shows the searchable and category-filtered **案例库** home page. Choosing a published scene enters a single-case workspace through `?scene=`, with the active case in the shell and **案例库** linking home. Shared presets that have no published AI field open a case explanation page through `?preset=` and list related scenes. Direct viewer links such as `?mode=transient&case=comsol-001` still work.
 
-From the repository root, prepare the case with the base exporter. A viewer bundle also needs its `view.json` and `wet-indices.u32` from data preparation.
+The only product difference from the solver workbench is the engine behind the case page: this one runs a shared AI predictor and exposes **重算**, while the lightweight CFD page runs Rust + WebGPU iterations.
+
+A paired case opens in **并排对照**. The left pane is the standard reference and the right pane is the AI prediction. The AI pane drives the shared camera. Both panes use the same slice, physical time and reference color scale. **差值** draws AI minus reference on a separate signed scale. The case header carries the case name, status, metrics, **算例** selector, analysis mode, comparison mode, variant and **重算**. The viewport toolbar uses the same **案例 / 边界条件 / 求解方式 / 后处理 / 结果** dock buttons as the solver workbench, with draggable glass panels. Double-click a panel header to reset its position. The bottom strip reports physical time, maximum speed, slice position and inference latency. **重算** is enabled for a live binding. The Poiseuille cases include steady and startup analytical playback with the AI pane labeled unavailable.
+
+The default release uses one density-warped checkpoint with 24,576 sites and 160 channels for both live modes. The browser shares the ONNX step and coordinate-query sessions across scene switches. The step returns a candidate state for the next physical step, a diffusion-refined state for field queries, and a per-site confidence gate. The published gate scale is 0.6. [Architecture baseline](architecture.md) · [Release manifest](../scripts/trajectory_webgpu/current.json)
+
+- [实时非稳态 · COMSOL 001](http://127.0.0.1:50620/?mode=transient&case=comsol-001) is first in the live list. Its two-dimensional CFD reference has alternating wake vortices. COMSOL 003 remains available as the smaller cylinder with a weakly fluctuating reference in this window. Both start at 2.40 s and advance at 0.02 s per step. Select **同工况 CFD 参考** on the same slice and timeline through 4.40 s. **回放历史** reads previously decoded fields and **继续推进** resumes from the latest candidate state.
+- [实时稳态 · AeroZoo 2201](http://127.0.0.1:50620/?mode=steady&case=aerozoo-2201) runs once on selection. Select **同工况 CFD 参考** or **与 CFD 的差值** for the OpenFOAM field on the same grid. The viewer uses the archive's original coordinates. The inlet is on the high-Y face, with flow toward −Y.
+- **AI 归档** and **CFD 参考** open the fields published in `current.json`. The timeline plays at the archive's cadence, with scrubbing, stepping and time averages.
+
+The workbench retains the latest 121 expanded live fields in memory. Older snapshots from the same run use temporary browser-local storage when supported. Reloading or recomputing creates a new history. **后处理** opens the slice, quantity, streamlines, particles and probe controls; **结果** exposes the current metric, latency, wet-point count, predicted frame count and physical time. The 2026-12-10 glass pass uses one aurora-glass palette across the catalogue, preset pages, case header, dock windows, transport strip and statistics, with matching light-mode catalogue styling. [Browser verification](../../../../outputs/ai-cfd-solver/corpus-expand-20261210/browser-shell-glass.json)
+
+## Compare the released model with independent fields
+
+The published 35° expansion and square wake use the same cells, color scale and pressure datum for the released AI and the independent stationary NGSolve solutions. The AI field is integrated with the same 3×3 Gauss quadrature as the reference over complete fluid cells. The square and the Flow360 finite block use the shared boundary encoding for slip and periodic faces. The Poiseuille cards show the steady analytical field while the released condition vector lacks an inlet-pressure value. Archived comparison results are generated on the local CPU with the verified release ONNX graphs.
 
 ```sh
-tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
-python "$tools/export.py" CHECKPOINT.pt CASE.npz output/bundles/case-a --viewer-only
-node "$tools/serve_workbench.mjs" --transient output/bundles/case-a
+root=outputs/ai-cfd-solver
+run=$root/field-diffusion-comparison-20261210
+archives=$root/workbench-results
+PYTHONPATH=.agents/skills/ai-cfd-solver/scripts .venv/bin/python \
+  .agents/skills/ai-cfd-solver/scripts/trajectory_webgpu/evaluate_case_library.py \
+  "$run/transient/latent.pt" "$run/workbench" "$root/latent-loop-20261209/aligned/data" \
+  "$archives" "$archives" "$archives/case-library/evaluation.json" \
+  --windsor "$root/joint-corpus-20261209/data/train-flow360-flow360-windsor.npz" "$run/reference" \
+  --ahmed-case outputs/lightweight-cfd/ahmed35-validation/foam-bisect-i8D2sU/foam-1/returned/result/all/case/case.foam
 ```
 
-The binding manifest pins the case, trajectory checkpoint and coordinate projection. The trajectory runner returns coarse samples in wet-point order. Pass them to the shared decoder before displaying or scoring a field.
+## Generate the shared live release
 
-```js
-const runner = await createRunner(ort, bundleUrl, manifest, {
-  live: true, physicalDecoderUrl: caseInfo.physicalDecoderUrl,
-});
-const bind = await loadSharedFieldDecoder(ort, descriptor.fieldDecoder);
-const decode = bind(view, wetIndices);
-try {
-  await runner.reset(initialState, {decode: false});
-  await runner.advance(control1, {decode: false});
-  const field = await decode((await runner.advance(control2)).field);
-  // field is the physical output of step 2. runner holds the latent state for step 3.
-} finally {
-  await runner.dispose();
-}
-```
-
-The six values are the case's five step controls followed by its nondimensional time increment. Each new geometry or query coordinate list requires binding and exporting its step inputs and coordinate projection. The diffusion graph comes from the one release manifest. New step control values and longer rollouts use the existing bound case.
-
-### Prepare a new finite-span obstacle from STL
-
-The multigeometry C model supports a resting flow, a uniform inlet ramp, and a native 96 × 40 × 8 voxel case. The Rust command rasterizes the STL without advancing the solver. The preparation step verifies the source mesh and raster hashes, constructs the boundary probes, creates zero initial observations, and describes the inlet ramp. It writes a 48 × 20 × 8 viewing grid with masked solids.
+Use the expanded-corpus checkpoint for both modes. The display export binds the verified graphs to the registered reference archives.
 
 ```sh
-cfd=.agents/skills/lightweight-cfd/target/release/lightweight-cfd
-tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
-"$cfd" --stl MODEL.stl --scale-to-m 0.001 --settings SETTINGS.json --case-only > case.json
-python "$tools/prepare_rest_view.py" case.json MODEL.stl output/view
-python "$tools/export.py" CHECKPOINT.pt output/view/field-case.npz output/view --viewer-only
-node "$tools/serve_workbench.mjs" --transient output/view --ort /path/to/onnxruntime-web/dist
+export PYTHONPATH=.agents/skills/ai-cfd-solver/scripts
+run=outputs/ai-cfd-solver/corpus-expand-20261210
+prepared=outputs/ai-cfd-solver/latent-loop-20261209/aligned/data
+python -m latent_loop.export "$run/result/latent.pt" "$run/release-graphs" \
+  "$prepared/test-comsol-001.npz" "$prepared/valid-aerozoo-lattice22-2201.npz" --gate-scale 0.6
+python -m latent_loop.export_workbench "$run/result/latent.pt" "$run/release-graphs" \
+  "$prepared" "$run/workbench" --archives outputs/ai-cfd-solver/workbench-results \
+  --comsol outputs/ai-cfd-solver/public-cfd-20261207/raw/test
 ```
 
-Set the STL scale and position in the simulation domain, the inlet amplitude, and medium in the range represented in the training corpus. The finite-span demonstration used no-slip walls, a 0.01 m cell size, 0.0025 s native steps, zero outlet gauge pressure, baseline projection and 0.0008 m²/s kinematic viscosity. The reference speed is 1 m/s. The browser displays Cp or speed, traces instantaneous streamlines from the decoded velocity, and advances the predicted latent state on demand. The viewer-only bundle contains the inference graphs and inputs. Reference and CFD files belong to the accuracy benchmark.
+To activate a regenerated bundle, set `live.directory` and its `bundle.json` SHA-256 in `current.json`, then restart the server. The server verifies both graph hashes. [Expanded release verification](../../../../outputs/ai-cfd-solver/corpus-expand-20261210/browser.json)
 
-## Run the joint 3D workbench
-
-```sh
-tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
-node "$tools/serve_workbench.mjs"
-```
-
-Open the [local AI CFD workbench](http://127.0.0.1:50620/). The default result library opens the scenes selected in `current.json`. Each scene has one AI prediction and its available reference. Switching between them retains the time, slice and reference color scale. **与 CFD 的差值** compares the selected field with the reference at the same time and coordinates. The timeline plays saved frames at the archived physical cadence and supports stepping, scrubbing and time averages. Streamline and particle trajectories use the selected result's velocity. Public COMSOL cases show the XY plane of the published two-dimensional simulation on a display sampling lattice.
-
-`current.json` is the release entry for both live modes and the result library. `workbench.fieldDecoder` pins the shared diffusion graph for all live scenes. To publish a replacement archive for an existing scene, update `archive` and `prediction` in that entry and keep its `id`. Restart the server after editing the release manifest. The server binds to loopback and checks the pinned assets. The result library reads stored fields directly. Re-running the default command reports the existing address.
-
-### Register another saved result
+## Register another saved result
 
 The solver skill runs the numerical or AI prediction and produces the files to read. For accepted uniform lightweight CFD VTI snapshots, pass them in physical time order.
 
@@ -75,10 +61,10 @@ The solver skill runs the numerical or AI prediction and produces the files to r
 tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
 python "$tools/pack_workbench_result.py" vti CASE/001.vti CASE/002.vti \
   --name '新案例' --output outputs/ai-cfd-solver/workbench-results/my-case
-node "$tools/serve_workbench.mjs" --results-only --result outputs/ai-cfd-solver/workbench-results/my-case --port 50621
+node "$tools/serve_workbench.mjs" --result outputs/ai-cfd-solver/workbench-results/my-case --port 50621
 ```
 
-A single snapshot works as a single-frame result. Optionally give `--surface MODEL.stl` with a binary surface in metres in the same coordinate frame. Repeated `--result CASE_DIRECTORY` options select the archives for a development session. Add `--results-only` to start that viewer independently of the inference assets. For publication, add a `workbench.results` entry in `current.json` with a stable `id`, a display `name`, the selected `prediction` series ID, and a `referenceName` when the archive has a reference. Set `archive` when the archive folder name differs from `id`.
+A single snapshot works as a single-frame result. Optionally give `--surface MODEL.stl` with a binary surface in metres in the same coordinate frame. Repeated `--result CASE_DIRECTORY` options replace the result-library list for a development session while the live cases continue to use the shared latent model. For publication, add a `workbench.results` entry in `current.json` with a stable `id`, a display `name`, the selected `prediction` series ID, and a `referenceName` when the archive has a reference. Set `archive` when the archive folder name differs from `id`.
 
 For archived AI and reference arrays on the same structured display coordinates, pack the series in one archive. Each series uses frame, wet point and channel order. The grid JSON defines the times or `--time-key` reads them from the archive. Channel order is u, v, w and pressure, with an additional water fraction for water–air. Velocity follows the scale in `view.json`.
 
@@ -89,66 +75,6 @@ python "$tools/pack_workbench_result.py" grid CASE/view.json CASE/wet-indices.u3
   --output outputs/ai-cfd-solver/workbench-results/my-comparison
 ```
 
-**Transient.** Select a circular cylinder, hexagonal prism, water column released against a baffle, or tank with rising air pockets, then press **开始推进**. Each model advances its previous predicted state on the GPU. Pause and scrub the timeline to inspect any frame from the current run. **回放历史** plays the decoded snapshots on their physical timeline. At the newest frame it starts from the earliest available frame. **继续推进** always resumes from the newest model state, including during playback. The cylinder starts from an observed CFD field at 8.00 s. Select **涡核旋转强度** to inspect its alternating wake cores. The hexagonal prism inlet ramp lasts 20 steps and the final control repeats thereafter. Its base training trajectories cover 120 steps (2.4 s). The viewport marks later times as extrapolation.
+## Runtime boundary
 
-The workbench keeps the latest 121 expanded fields in memory for display and time averaging. Older snapshots use temporary browser-local file storage. If that storage is unavailable, the timeline retains the latest 121 frames and shows the reduced history range. Reloading, restarting from the initial state or changing scenes starts a new history.
-
-The water–air presets display the existing predicted water fraction on slices and as a three-dimensional 0.5 isosurface. Pressure is in Pa. Both presets pause after 40 steps. The shared diffusion checkpoint has no water-fraction supervision. [Shared decoder evaluation](../../../../outputs/ai-cfd-solver/shared-field-decoder/README.md)
-
-**Steady.** Select a finite block or splitter plate. Geometry and operating conditions initialize the high-dimensional state. The coordinate projection and shared diffusion graph produce velocity and pressure. Each scene shows one prediction. A CFD archive with the same case hash and ordered cell lattice can supply a reference on the same velocity and pressure scales. **与 CFD 的差值** shows the AI prediction minus CFD at the current slice. The footer reports the prediction time and maximum change in section flux relative to the inlet, estimated from cell-centered axial velocity.
-
-### Shared diffusion decoder
-
-The one ONNX graph conditions on the coarse coordinate projection, its six fluid neighbours, the normalized coordinates, phase and case scales. It produces the exposed velocity and pressure. Only the transient model state feeds the following step. The current shared weights regress the cylinder, hexagonal prism and steady comparisons. [Shared decoder measurements](../../../../outputs/ai-cfd-solver/shared-field-decoder/README.md)
-
-Both modes support signed axial velocity, speed, pressure coefficient, XY/XZ/YZ slices, streamlines and particles. The trajectory checkpoint has supervision for volume velocity and Cp. Its wall shear, Cd and Cl are unlabelled.
-
-Expand the controls to query the cell containing a physical (x, y, z) in metres. The output includes the actual sampled cell centre, u/v/w in m/s and Cp. Pausing enables a trapezoidal average of the decoded velocity components and Cp from the oldest retained frame to the selected frame. Slices, streamlines, tracer advection and probes then use the same averaged field. Resuming switches back to instantaneous fields. A steady field is its own time average.
-
-The cylinder and hexagonal prism display the original CFD STL in metres. The viewport cuts that surface at the selected plane and interpolates the slice colours from decoded fluid samples. The AI sampling lattice supplies probes and tracer integration. The optional slice grid shows the sampling cells. A preset with only a solid mask uses its exposed cell faces for geometry.
-
-For a development case list, pass repeated `--transient BUNDLE` and/or `--steady CASE.json`. Lattice bundles export `decoder_single.onnx` alongside their step graph. For modal bundles, `--physical-decoder DIR` locates `DIR/<bundle-name>/basis.f32` and its manifest. For mixed directories pass `--gallery FILE.json` with `bundle` and optional `readouts` paths relative to that file. The same packaged diffusion graph applies to the whole list. For a custom steady case, supply the compatible `--steady-model DIR`. Use `--ort DIR` for the matching ONNX Runtime Web distribution.
-
-A gallery entry may also declare `surface` with a binary STL `file` in metres and its `sha256`. Match its coordinates to the bound CFD case including placement.
-
-Run the timing and visible-workbench checks locally with the server running. To score the C geometry holdouts, serve their matching bundles with `--transient` before capturing the fields.
-
-```sh
-tools=.agents/skills/ai-cfd-solver/scripts/trajectory_webgpu
-node "$tools/live_benchmark.mjs" http://127.0.0.1:50620/ output/live --all-frames --audit-feedback
-node "$tools/workbench_acceptance.mjs" http://127.0.0.1:50620/ output/workbench
-```
-
-The feedback audit compares latent states with intermediate decoding skipped and then compares the decoded field when both runs query the same state. Native VTI files used by the scorer stay on the evaluation machine. Match controls, masks, cells and times when scoring. Acceptance times visible updates including postprocessing and rendering. Standalone timing includes the shared diffusion inference and synchronized field readback.
-
-### Inspect a wake and train on longer rollouts
-
-The workbench places the field controls in a collapsible dock below the full-width viewport. Select **轴向 u** for a fixed symmetric velocity range in m/s. This exposes reverse flow and keeps colours comparable across times. The velocity magnitude alone cannot show the sign of the streamwise velocity.
-
-Pass `--all-frames` to `live_benchmark.mjs` to save every decoded field for wake time-series scoring. Use `score_live_rollout.py --reference DIR` to compare different checkpoints using the same held-out inputs and native VTI series. `score_wake.py` checks near- and mid-wake speed deficit, backflow and signed vorticity on the same centre-span plane. Run it against the actual served bundle and give it the archived and extended native snapshot folders.
-
-The long-trajectory experiment starts from the existing C checkpoint and includes only the original ten training cases, extended from 20 to 120 updates. Run this command on the training machine. Keep the two geometry holdouts and their native snapshots on the evaluation machine.
-
-```sh
-python -u .agents/skills/ai-cfd-solver/scripts/ai_cfd.py train TRAINING_DIR/*.npz \
-  --checkpoint MODEL.pt --init-checkpoint C.pt --device cuda --invariant-readout \
-  --epochs 16 --save-every 4 --samples 256 --lr 0.00012 --schedule cosine \
-  --volume-velocity-weight 4 --volume-time-weight 0.5 --span-fluctuation-weight 2 \
-  --wake-velocity-weight 4 --rollout-curriculum 28 120 --detach-every 16 --checkpoint-steps
-```
-
-The curriculum gradually extends labels from the same rest initial condition and always feeds back the predicted latent state. A detached gradient segment keeps its incoming latent state numerically identical. The velocity objective gives extra weight to points within two body lengths behind the obstacle. It still samples from the full volume. The comparison bundles record their training horizon in `view.json`; the browser displays an extrapolation warning beyond this time.
-
-For the paired bounded-state experiment, add `--latent-rms-limit 5.78` and use a separate checkpoint. This limit is 1.25 times the largest RMS over the original checkpoint's first 20 steps in the ten training cases. Each next-state tensor is multiplied by one scalar only when its RMS crosses the limit. The same update is exported in the ONNX step. Validate the decoded velocity, pressure and oscillation separately because recurrent state amplitude alone does not measure wake accuracy.
-
-## Offline base-model hardware benchmark
-
-```sh
-node "$tools/benchmark.mjs" output/bundle --ort /path/to/onnxruntime-web/dist \
-  --modes baseline,resident,capture,folded-capture,compact-capture \
-  --rounds 20 --output output/browser.json --audit
-python "$tools/native_benchmark.py" CHECKPOINT.pt CASE.npz \
-  --backend mlx --rounds 20 --output output/mlx.json
-```
-
-The browser command uses Playwright and an installed hardware-enabled Chrome. Use `PLAYWRIGHT_MODULE` for an existing Playwright installation outside the project. The native command uses the optional `mlx` Python package. Browser timing starts with the case already bound, includes a synchronized result readback, and excludes scoring. The node audit and GPU timestamps are collected in a separate run. The MLX warm measurement likewise starts with a bound case and ends with a NumPy copy of the entire predicted field. The browser stage fields beginning with `submit_` measure host scheduling. GPU work can still be in flight until readback resolves.
+The active workbench has one inference path. Every live case binds the shared candidate-state step graph and coordinate-query diffusion graph from `current.json`. Historical checkpoints and decoders remain available in archived result fields and reproduction notes, and are not selectable as live workbench backends.

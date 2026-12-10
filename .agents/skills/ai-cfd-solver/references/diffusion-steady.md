@@ -1,4 +1,6 @@
-# Steady-field diffusion correction
+# Historical experiment · Steady-field diffusion correction
+
+This record describes the standalone steady MAC correction experiment. The shared steady and transient model is specified in the [architecture baseline](architecture.md).
 
 The steady MAC path uses `mac/steady.py`. `Encoder` converts boundary samples, the domain upper corner and five operating conditions into a 6³ × 24 latent state. `Decoder` reads u/U, v/U, w/U and Cp at requested fluid-cell coordinates. The base checkpoint remains frozen.
 

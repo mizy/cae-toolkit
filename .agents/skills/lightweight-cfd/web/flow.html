@@ -20,6 +20,7 @@
       <label>y 最小值 (m)<input id="y_min_m" type="number" step="any" value="0.17"></label><label>y 最大值 (m)<input id="y_max_m" type="number" step="any" value="0.25"></label>
     </div><label id="polygon-coordinates" hidden>沿边界依次输入顶点 [x, y] (m)<textarea id="vertices" rows="2">[[0.22,0.17],[0.31,0.20],[0.22,0.25]]</textarea></label>
     <section id="stl-editor" hidden>
+      <button id="apply-imported-stl" type="button" hidden>载入已导入的 STL</button>
       <p>按所选单位读入闭合实体。可保留文件坐标或平移到域内；三维实体使用完整 8 层。</p>
       <div class="inputs"><label>STL 长度单位<select id="stl-units"><option value="">选择单位</option><option value="1">m</option><option value="0.001">mm</option><option value="0.01">cm</option><option value="0.0254">inch</option></select></label>
       <label>摆放位置<select id="stl-placement"><option value="original">保留文件坐标</option><option value="center">平移到域内</option></select></label>

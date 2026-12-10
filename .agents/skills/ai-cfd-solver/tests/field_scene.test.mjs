@@ -64,6 +64,8 @@ test('the 3D scene tracks physical grid, frame, and selected field', async () =>
   assert.equal(calls.fit, 1);
   const next = {...field, p: Float32Array.from(field.p, value => value + 1)};
   assert.deepEqual(scene.draw(next, options).range, [1, 7]);
+  assert.deepEqual(scene.draw(next, {...options, scaleField: field}).range, [0, 6]);
+  assert.deepEqual(scene.draw(next, {...options, scaleField: field, reference: field}).range, [-1, 1]);
   assert.equal(streamlineCalls, 2);
   assert.deepEqual(scene.draw(next, {...options, quantity: 'u'}).range, [-1, 1]);
   assert.deepEqual(scene.draw(next, {...options, quantity: 'omega_z'}).range, [-20, 20]);

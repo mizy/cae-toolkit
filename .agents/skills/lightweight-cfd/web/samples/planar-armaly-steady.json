@@ -1,0 +1,10 @@
+{
+  "window_steps": 400,
+  "sample_stride_steps": 80,
+  "consecutive_windows": 3,
+  "max_steps": 9600,
+  "relative_change": 0.0001,
+  "velocity_absolute_m_s": 1e-05,
+  "pressure_absolute_pa": 1e-05,
+  "flow_absolute_m2_s": 1e-07
+}

@@ -1,5 +1,5 @@
 use lightweight_cfd::{
-    local_grid_preview_json, LocalMacCase, LocalMacPlan, TunnelWall, WindTunnel,
+    local_grid_preview_json, LocalMacCase, LocalMacPlan, LocalMomentumScheme, TunnelWall, WindTunnel,
 };
 use serde_json::Value;
 use std::fmt::Write;
@@ -45,6 +45,7 @@ fn fixture() -> (Vec<u8>, LocalMacCase) {
             sides: TunnelWall::Slip,
         },
         inlet_speed_m_s: 0.3,
+        inlet_pressure_pa: None,
         outlet_pressure_pa: 0.,
         density_kg_m3: 1.2,
         sound_speed_m_s: None,
@@ -53,6 +54,7 @@ fn fixture() -> (Vec<u8>, LocalMacCase) {
         max_fractional_volume_imbalance_per_step: 2e-5,
         inlet_ramp_steps: 15,
         dual_momentum: false,
+        momentum_scheme: None,
         dual_reconstruction: false,
         dual_centroid_reconstruction: false,
         sealed_wall_transfer: false,
@@ -291,6 +293,76 @@ fn cut_face_momentum_builds_two_level_interfaces() {
 }
 
 #[test]
+fn json_momentum_schemes_run_on_single_and_two_level_meshes() {
+    let (stl, mut case) = fixture();
+    case.dual_momentum = true;
+    pollster::block_on(async {
+        for max_cells in [512, 1_500] {
+            case.max_cells = max_cells;
+            let base_case = serde_json::to_value(&case).unwrap();
+            let mut results = Vec::new();
+            for scheme in [None, Some("upwind"), Some("linear"), Some("linear_upwind")] {
+                let mut config = base_case.clone();
+                if let Some(name) = scheme {
+                    config["momentum_scheme"] = Value::from(name);
+                }
+                let mut solver = LocalMacPlan::prepare(&stl, &config.to_string())
+                    .unwrap()
+                    .start()
+                    .await
+                    .unwrap();
+                for _ in 0..48 {
+                    solver.advance().await.unwrap();
+                }
+                let output: Value =
+                    serde_json::from_str(&solver.snapshot_json().await.unwrap()).unwrap();
+                let read = |key: &str| output[key].as_f64().unwrap();
+                let peak = |key: &str| output["peak"][key].as_f64().unwrap();
+                assert_eq!(output["case"]["momentum_scheme"], scheme.unwrap_or("linear_upwind"));
+                assert_eq!(output["step"], 48);
+                assert!(peak("max_abs_divergence_s_inv") <= read("divergence_tolerance_s_inv"));
+                assert!(peak("momentum_transport_number") <= 1.);
+                assert!((read("inlet_flux_m3_s") - read("outlet_flux_m3_s")).abs() < 3e-3);
+                results.push(output);
+            }
+            for output in &results[1..] {
+                assert_eq!(results[0]["mesh"], output["mesh"]);
+                assert_eq!(results[0]["leaves"], output["leaves"]);
+            }
+            assert_eq!(results[0]["case"], results[3]["case"]);
+            assert_eq!(results[0]["cell_field"], results[3]["cell_field"]);
+            assert_ne!(results[1]["cell_field"], results[2]["cell_field"]);
+            assert_ne!(results[1]["cell_field"], results[3]["cell_field"]);
+            assert_ne!(results[2]["cell_field"], results[3]["cell_field"]);
+        }
+    });
+}
+
+#[test]
+fn json_momentum_scheme_rejects_an_inactive_or_conflicting_transport_path() {
+    let (stl, case) = fixture();
+    let mut config = serde_json::to_value(case).unwrap();
+    config["momentum_scheme"] = Value::from("linear_upwind");
+    let failure = |json: &Value| match LocalMacPlan::prepare(&stl, &json.to_string()) {
+        Ok(_) => panic!("accepted invalid momentum scheme: {json}"),
+        Err(message) => message,
+    };
+    assert!(failure(&config).contains("requires dual_momentum"));
+    config["dual_momentum"] = Value::Bool(true);
+    for flag in [
+        "dual_reconstruction",
+        "dual_centroid_reconstruction",
+        "cut_transport_correction",
+    ] {
+        config[flag] = Value::Bool(true);
+        assert!(failure(&config).contains("legacy dual transport reconstruction"));
+        config.as_object_mut().unwrap().remove(flag);
+    }
+    config["momentum_scheme"] = Value::from("typo");
+    assert!(failure(&config).contains("unknown variant"));
+}
+
+#[test]
 fn volume_weighted_face_momentum_keeps_the_mesh_and_port_flow() {
     let (stl, mut case) = fixture();
     case.max_cells = 512;
@@ -453,6 +525,7 @@ fn aperture_centroid_transport_retains_cells_and_projection_checks() {
         let mut runs = Vec::new();
         for enabled in [false, true] {
             case.dual_centroid_reconstruction = enabled;
+            case.momentum_scheme = (!enabled).then_some(LocalMomentumScheme::Upwind);
             let json = serde_json::to_string(&case).unwrap();
             let mut solver = LocalMacPlan::prepare(&stl, &json)
                 .unwrap()
@@ -479,6 +552,7 @@ fn aperture_centroid_transport_retains_cells_and_projection_checks() {
         }
         runs.try_into().unwrap()
     });
+    assert!(candidate["case"].get("momentum_scheme").is_none());
     assert_eq!(base["leaves"], candidate["leaves"]);
     assert_eq!(base["mesh"], candidate["mesh"]);
     assert_ne!(base["cell_field"], candidate["cell_field"]);
@@ -492,6 +566,7 @@ fn cut_transport_corrects_transverse_flux_without_changing_the_pressure_mesh() {
         let mut fields = Vec::new();
         for enabled in [false, true] {
             case.cut_transport_correction = enabled;
+            case.momentum_scheme = (!enabled).then_some(LocalMomentumScheme::Upwind);
             let json = serde_json::to_string(&case).unwrap();
             let mut solver = LocalMacPlan::prepare(&stl, &json).unwrap().start().await.unwrap();
             for _ in 0..48 {
@@ -507,6 +582,7 @@ fn cut_transport_corrects_transverse_flux_without_changing_the_pressure_mesh() {
         }
         fields.try_into().unwrap()
     });
+    assert!(corrected["case"].get("momentum_scheme").is_none());
     assert!(baseline.get("cut_transport_edges").is_none());
     assert!(corrected["cut_transport_edges"].as_u64().unwrap() > 0);
     assert_eq!(baseline["leaves"], corrected["leaves"]);

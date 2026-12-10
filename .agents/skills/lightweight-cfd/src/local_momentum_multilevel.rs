@@ -750,7 +750,7 @@ pub(super) fn build(
     }
     let grid = OctantGrid::from_leaves(mesh)?;
     let (measures, apertures) =
-        momentum_geometry_all(surface, &grid.edges, case.dual_centroid_reconstruction)?;
+        momentum_geometry_all(surface, &grid.edges, case.uses_momentum_centroids())?;
     let geometry = build_leaf_geometry(&grid, mesh, &measures);
     let topology = build_topology(mesh, &cell_leaf);
     let mut scale = Vec::with_capacity(mesh.faces.len());
@@ -766,7 +766,7 @@ pub(super) fn build(
         grid: &grid,
         apertures: &apertures,
         scale,
-        centroids: case.dual_centroid_reconstruction,
+        centroids: case.uses_momentum_centroids(),
     };
     let mut face_measures =
         allocate_face_measures(case, mesh, &geometry, &topology, &cell_leaf, &openings);
@@ -785,7 +785,15 @@ pub(super) fn build(
     center_edges(
         mesh, &topology, &geometry, &cell_leaf, &openings, &mut edges,
     )?;
-    let reconstruction = case.dual_centroid_reconstruction.then(|| {
+    let reconstruction = case.uses_momentum_centroids().then(|| {
+        if !case.dual_centroid_reconstruction {
+            return mesh
+                .faces
+                .iter()
+                .zip(&topology.bounds)
+                .map(|(face, &bounds)| (openings.center(bounds, face.incidence[2] as usize), true))
+                .collect();
+        }
         let near_surface: Vec<_> = mesh
             .faces
             .iter()

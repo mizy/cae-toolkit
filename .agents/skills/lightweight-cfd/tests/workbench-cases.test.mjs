@@ -21,6 +21,50 @@ test('legacy flow presets resolve to a shareable case and the original solver pa
   assert.equal(paneUrl(root,selection).search,'?example=heated-block');
 });
 
+test('each accuracy benchmark has its own shareable catalogue route', () => {
+  const benchmarks = entries.filter(entry => entry.page === 'cfd-accuracy.html');
+  assert.deepEqual(benchmarks.map(entry => entry.query.example).sort(),
+    ['dfg','marin','planar-duct','poiseuille']);
+  for (const entry of benchmarks) {
+    const launch = new URL(`?case=${entry.id}`,root);
+    const pane = paneUrl(root,routeAt(launch,entries));
+    assert.equal(pane.searchParams.get('example'),entry.query.example);
+    assert.equal(catalogueUrl(root,paneLink(root,pane,entries)).href,launch.href);
+  }
+  const legacy = routeAt(new URL('?case=cfd-benchmark',root),entries);
+  assert.equal(legacy.entry.id,'poiseuille-1d');
+});
+
+test('steady and startup share one Poiseuille case and preserve the steady deep link', () => {
+  const canonical = new URL('?case=poiseuille-1d&mode=steady',root);
+  const prior = new URL('?case=poiseuille-1d-steady',root);
+  const selection = routeAt(prior, entries);
+  assert.equal(catalogueUrl(root, selection).href, canonical.href);
+  assert.equal(paneUrl(root, selection).search, '?example=poiseuille&mode=steady');
+  const priorPane = new URL('cfd-accuracy.html?example=poiseuille-steady',root);
+  assert.equal(catalogueUrl(root,paneLink(root,priorPane,entries)).href, canonical.href);
+});
+
+test('the three XY cases share a comparison workbench and keep their catalogue routes', () => {
+  for (const [id, example] of [['planar-channel',null],['planar-ramp','ramp'],['planar-square','square']]) {
+    const launch = new URL(`?case=${id}`,root);
+    const pane = paneUrl(root,routeAt(launch,entries));
+    assert.equal(pane.pathname, '/cfd/planar-benchmark.html');
+    assert.equal(pane.searchParams.get('example'),example);
+    assert.equal(catalogueUrl(root,paneLink(root,pane,entries)).href,launch.href);
+  }
+});
+
+test('experimental benchmarks round-trip through one case library', () => {
+  for (const [id, example] of [['armaly-step','armaly'],['driver-seegmiller','driver'],['mit-square-piv','mit-square']]) {
+    const launch = new URL(`?case=${id}`,root);
+    const pane = paneUrl(root,routeAt(launch,entries));
+    assert.equal(pane.pathname,'/cfd/planar-experiment.html');
+    assert.equal(pane.searchParams.get('example'),example);
+    assert.equal(catalogueUrl(root,paneLink(root,pane,entries)).href,launch.href);
+  }
+});
+
 test('one case contains all local refinement variants and round-trips its selection', () => {
   const launch = new URL('volume-preview.html?local-preview=./_local-mac/manifest.json&case=fine',root);
   const selection = paneLink(root,launch,entries);
@@ -55,4 +99,20 @@ test('linked controls retain their legacy view options within the same entry', (
   const steady = paneLink(root,new URL('steady.html?example=slow',root),entries);
   assert.equal(catalogueUrl(root,steady).search,'?case=steady&sample=slow');
   assert.equal(paneUrl(root,steady).search,'?example=slow');
+});
+
+test('the grid editor follows the catalogue and preserves the selected geometry', () => {
+  const fromEditor = new URL('planar.html?example=ramp',root);
+  const selection = paneLink(root,fromEditor,entries);
+  assert.equal(catalogueUrl(root,selection).search,'?case=planar-editor&example=ramp');
+  assert.equal(paneUrl(root,selection).href,fromEditor.href);
+});
+
+test('local history links retain a record identity or an explicit return to editing', () => {
+  const id = '10a12345-64ae-4e04-ba5a-b6e16e54cd88';
+  const local = {...entries.find(c=>c.id==='heated-block'),id:'local-'+id,query:{local:'local-'+id}};
+  const selection = paneLink(root,new URL('flow.html?local='+local.id+'&result='+id,root),[...entries,local]);
+  assert.equal(catalogueUrl(root,selection).search,'?case='+local.id+'&result='+id);
+  assert.equal(routeAt(new URL('?case=heated-block&result=wrong',root),entries).extras.has('result'),false);
+  assert.equal(routeAt(new URL('?case=heated-block&edit=1',root),entries).extras.get('edit'),'1');
 });

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="cfd-accuracy.css">
+  <title>CFD · 已保存结果</title>
+</head>
+<body>
+<main>
+  <header class="page-header"><div><a href="./">案例库</a><h1 id="record-title">结果记录</h1></div></header>
+  <p id="result-status" role="status">读取本地结果</p>
+  <section id="result-summary" class="panel" hidden>
+    <div class="plot-toolbar"><h2 id="result-title">已保存指标</h2><a class="action" id="replay" hidden>按记录重算</a></div>
+    <p id="result-scope"></p>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">指标</th><th scope="col">最后记录值</th></tr></thead>
+      <tbody id="result-metrics"></tbody>
+    </table></div>
+  </section>
+  <details id="result-details"><summary>原始数据</summary><button type="button" id="download" hidden>下载结果文件</button><p id="provenance"></p></details>
+</main>
+<script type="module" src="workbench-result.js"></script>
+</body>
+</html>

@@ -66,15 +66,16 @@ Train and evaluate aircraft Cd and Cl predictors using five-view geometry and de
 
 ## AI CFD solver
 
-[AI CFD Solver](.agents/skills/ai-cfd-solver/SKILL.md) trains an independent
-PyTorch surrogate for fixed-geometry unsteady flow. It evolves a high-dimensional
-latent field, decodes point, slice and wall queries, and reads aerodynamic
-coefficients directly. Time-window means are computed from the decoded outputs.
+[AI CFD Solver](.agents/skills/ai-cfd-solver/SKILL.md) shares one model across
+steady and transient flow. The candidate high-dimensional field feeds the next
+transient step. Conditional diffusion refines the state used to query velocity and
+pressure by coordinate. [Architecture baseline](.agents/skills/ai-cfd-solver/references/architecture.md)
 
-The released transient model advances one latent state per time step and decodes velocity and pressure with single-frame conditional diffusion. The steady and transient cases share the [local 3D workbench](http://127.0.0.1:50620/).
-From the repository root, start it with `node .agents/skills/ai-cfd-solver/scripts/trajectory_webgpu/serve_workbench.mjs`.
+Start the current [local 3D workbench](http://127.0.0.1:50620/) release with
+`node .agents/skills/ai-cfd-solver/scripts/trajectory_webgpu/serve_workbench.mjs`.
+[Workbench runbook](.agents/skills/ai-cfd-solver/references/trajectory-webgpu.md)
 
-See the [development journey and measurements](.agents/skills/ai-cfd-solver/references/journey.md).
+Earlier approaches and measurements are indexed in the [experiment history](.agents/skills/ai-cfd-solver/references/journey.md).
 
 ## Structural analysis
 

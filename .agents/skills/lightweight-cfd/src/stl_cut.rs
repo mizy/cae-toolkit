@@ -553,6 +553,16 @@ pub(super) fn clip_surface(
     scale_to_m: f32,
     cell_edges_m: &[Vec<f32>; 3],
 ) -> Result<(StlCutGeometry, [Apertures; 3]), String> {
+    clip_cut_lattice(mesh, bytes, scale_to_m, cell_edges_m, false)
+}
+
+pub(super) fn clip_cut_lattice(
+    mesh: &CutSurface,
+    bytes: &[u8],
+    scale_to_m: f32,
+    cell_edges_m: &[Vec<f32>; 3],
+    planar: bool,
+) -> Result<(StlCutGeometry, [Apertures; 3]), String> {
     let grid = Grid::new(cell_edges_m)?;
     for (d, edge) in grid.edges.iter().enumerate() {
         if mesh.bounds_m[0][d] < edge[0] || mesh.bounds_m[1][d] > edge[edge.len() - 1] {
@@ -564,8 +574,8 @@ pub(super) fn clip_surface(
     let mut solid = vec![0.; grid.count];
     let mut walls = Vec::new();
     let apertures = [
-        projection(&grid, mesh, 0, Some(&mut solid), &mut walls, false)?,
-        projection(&grid, mesh, 1, None, &mut walls, false)?,
+        projection(&grid, mesh, 0, Some(&mut solid), &mut walls, planar)?,
+        projection(&grid, mesh, 1, None, &mut walls, planar)?,
         projection(&grid, mesh, 2, None, &mut walls, false)?,
     ];
     let integrated_volume: f64 = solid
@@ -576,7 +586,9 @@ pub(super) fn clip_surface(
             fraction * (0..3).map(|d| hi[d] - lo[d]).product::<f64>()
         })
         .sum();
-    if integrated_volume <= 0. || (integrated_volume / mesh.volume_m3 - 1.).abs() > 1e-6 {
+    if !mesh.facets.is_empty()
+        && (integrated_volume <= 0. || (integrated_volume / mesh.volume_m3 - 1.).abs() > 1e-6)
+    {
         return Err(format!("integrated solid volume {integrated_volume:e} m³ differs from the closed STL volume {:e} m³",mesh.volume_m3));
     }
     let volume: Vec<f32> = solid.into_iter().map(|solid| (1. - solid) as f32).collect();
@@ -592,7 +604,8 @@ pub(super) fn clip_surface(
         let cell = grid.cell(index);
         if fluid > 0. && fluid < 1. {
             cut_geometry.fluid_volume_fractions.push((index, fluid));
-            if apertures.iter().enumerate().all(|(d, face)| {
+            let active_axes = if planar { 2 } else { 3 };
+            if apertures.iter().take(active_axes).enumerate().all(|(d, face)| {
                 let mut high = cell;
                 high[d] += 1;
                 face.get(cell) == 1. && face.get(high) == 1.
@@ -910,8 +923,9 @@ pub(super) fn momentum_geometry(
     mesh: &CutSurface,
     edges: &[Vec<f32>; 3],
     component: usize,
+    centroids: bool,
 ) -> Result<(Vec<[f64; 2]>, [Apertures; 3]), String> {
-    let (measures, apertures) = momentum_geometry_all(mesh, edges, false)?;
+    let (measures, apertures) = momentum_geometry_all(mesh, edges, centroids)?;
     Ok((
         measures
             .into_iter()

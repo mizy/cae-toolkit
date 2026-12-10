@@ -1,7 +1,7 @@
 //! Static two-level Cartesian leaves and their shared, physical MAC faces.
 use crate::cut_geometry::default_minimum_fluid_fraction;
 use crate::stl::{oriented_cut_surface, CutSurface};
-use crate::stl_cut::{clip_surface, Apertures};
+use crate::stl_cut::{clip_cut_lattice, Apertures};
 use crate::{Geometry, StlCutDiagnostics, TunnelWall, WindTunnel};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -9,6 +9,18 @@ use std::ops::Range;
 
 pub(super) const EXTERIOR: u32 = u32::MAX;
 pub(super) const MAX_INCOMPRESSIBLE_MACH: f64 = 0.3;
+
+/// Advect momentum on the shared faces of the staggered control volumes.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalMomentumScheme {
+    /// First-order donor value.
+    Upwind,
+    /// Centered linear interpolation between the two neighbouring values.
+    Linear,
+    /// Second-order donor reconstruction with a local extremum limiter.
+    LinearUpwind,
+}
 
 /// @entry Inputs for a static two-level low-speed wind tunnel with a registered STL.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -19,6 +31,8 @@ pub struct LocalMacCase {
     pub max_cells: usize,
     pub wind_tunnel: WindTunnel,
     pub inlet_speed_m_s: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inlet_pressure_pa: Option<f32>,
     pub outlet_pressure_pa: f32,
     pub density_kg_m3: f32,
     /// Set for a gas case to check the incompressible Mach limit on every accepted face.
@@ -31,6 +45,9 @@ pub struct LocalMacCase {
     /// Experimental transport directly on STL-clipped staggered control volumes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dual_momentum: bool,
+    /// Select the cut-face advection scheme. The default is bounded linear upwind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub momentum_scheme: Option<LocalMomentumScheme>,
     /// Experimental bounded reconstruction of the dual-edge transported velocity.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dual_reconstruction: bool,
@@ -56,13 +73,31 @@ pub struct LocalMacCase {
 }
 
 impl LocalMacCase {
+    pub(super) fn uses_legacy_momentum_reconstruction(&self) -> bool {
+        self.dual_reconstruction || self.dual_centroid_reconstruction || self.cut_transport_correction
+    }
+
     pub(super) fn has_subgrid_stress(&self) -> bool {
         self.wale_coefficient.is_some() || self.smagorinsky_coefficient.is_some()
     }
 
-    fn validate(&self) -> Result<[usize; 3], String> {
-        if self.cell_edges_m.iter().any(|edges| {
-            edges.len() < 3
+    pub(super) fn uses_momentum_centroids(&self) -> bool {
+        self.dual_centroid_reconstruction
+            || matches!(
+                self.momentum_scheme,
+                Some(LocalMomentumScheme::Linear | LocalMomentumScheme::LinearUpwind)
+            )
+    }
+
+    pub(super) fn fits_momentum_gradients(&self) -> bool {
+        self.dual_centroid_reconstruction
+            || self.momentum_scheme == Some(LocalMomentumScheme::LinearUpwind)
+    }
+
+    fn validate(&self, planar: bool) -> Result<[usize; 3], String> {
+        if self.cell_edges_m.iter().enumerate().any(|(axis, edges)| {
+            let minimum_edges = if planar && axis == 2 { 2 } else { 3 };
+            edges.len() < minimum_edges
                 || edges.iter().any(|x| !x.is_finite())
                 || edges
                     .windows(2)
@@ -84,8 +119,21 @@ impl LocalMacCase {
                 .into_iter()
                 .all(|v| v.is_finite() && v >= 0.)
             || !self.outlet_pressure_pa.is_finite()
+            || self.inlet_pressure_pa.is_some_and(|p| {
+                !(p - self.outlet_pressure_pa).is_finite()
+                    || self.inlet_speed_m_s != 0.
+                    || self.inlet_ramp_steps != 0
+            })
         {
             return Err("invalid local MAC medium, inlet, time step, or pressure reference".into());
+        }
+        if self.momentum_scheme.is_some() {
+            if !self.dual_momentum {
+                return Err("momentum_scheme requires dual_momentum".into());
+            }
+            if self.uses_legacy_momentum_reconstruction() {
+                return Err("momentum_scheme cannot be combined with a legacy dual transport reconstruction".into());
+            }
         }
         if self.dual_reconstruction && !self.dual_momentum {
             return Err("dual_reconstruction requires dual_momentum".into());
@@ -171,7 +219,8 @@ pub(super) struct Cell {
 pub(super) struct Face {
     /// The two cells and the positive normal axis. Ports have one exterior end.
     pub incidence: [u32; 4],
-    /// Open area, inverse normal-distance, weight of the low cell, weight of the high cell.
+    /// Open area, inverse normal-distance, then cell interpolation weights
+    /// (entry 2 is the speed multiplier on prescribed velocity inlets).
     pub measure: [f32; 4],
     pub center: [f32; 4],
 }
@@ -290,7 +339,7 @@ fn opening(apertures: &[Apertures; 3], leaf: LatticeLeaf, d: usize, upper: bool)
     })
 }
 
-fn connect(face: Face, cells: &mut [Cell], faces: &mut Vec<Face>, counts: &mut [usize]) {
+fn connect(face: Face, cells: &mut [Cell], faces: &mut Vec<Face>, counts: &mut [usize], pressure_inlet: bool) {
     let [lo, hi, axis, _] = face.incidence;
     for (cell, sign) in [(lo, 1.), (hi, -1.)] {
         if cell == EXTERIOR {
@@ -299,7 +348,7 @@ fn connect(face: Face, cells: &mut [Cell], faces: &mut Vec<Face>, counts: &mut [
         let c = &mut cells[cell as usize];
         counts[cell as usize] += 1;
         c.cut_normal_area[axis as usize] -= sign * face.measure[0];
-        if lo != EXTERIOR {
+        if lo != EXTERIOR || pressure_inlet {
             c.width_inv_diagonal[3] += face.measure[0] * face.measure[1];
         }
     }
@@ -312,7 +361,16 @@ pub(super) fn build_local_mesh(
     stl: &[u8],
     case: &LocalMacCase,
 ) -> Result<LocalMesh, String> {
-    let dims = case.validate()?;
+    build_mesh(mesh, stl, case, false)
+}
+
+pub(super) fn build_mesh(
+    mesh: &CutSurface,
+    source: &[u8],
+    case: &LocalMacCase,
+    planar: bool,
+) -> Result<LocalMesh, String> {
+    let dims = case.validate(planar)?;
     let parent_cells = dims.iter().product::<usize>();
     for (d, e) in case.cell_edges_m.iter().enumerate() {
         let [lower, upper] = [f64::from(e[0]), f64::from(e[dims[d]])];
@@ -343,7 +401,7 @@ pub(super) fn build_local_mesh(
         Some(r) => std::array::from_fn(|d| axes[d][2 * r[d].start..=2 * r[d].end].to_vec()),
         None => case.cell_edges_m.clone(),
     };
-    let (geometry, apertures) = clip_surface(mesh, stl, case.scale_to_m, &cut_axes)?;
+    let (geometry, apertures) = clip_cut_lattice(mesh, source, case.scale_to_m, &cut_axes, planar)?;
     let cut_dims = geometry.diagnostics.grid_cells;
     let mut fractions = vec![1.; cut_dims.iter().product()];
     let Geometry::VoxelBody { solid_runs } = &geometry.geometry else {
@@ -448,6 +506,11 @@ pub(super) fn build_local_mesh(
                 if d == 0 && a > 0. {
                     let mut location = center;
                     location[d] = axes[d][edge];
+                    if planar {
+                        let mut q = logical.cut_cell.expect("planar grid is single-level");
+                        q[d] += usize::from(upper);
+                        location[1] = apertures[0].center(q)[0] as f32;
+                    }
                     let incidence = if upper {
                         outlet_area += f64::from(a);
                         [i, EXTERIOR, 0, 0]
@@ -458,12 +521,13 @@ pub(super) fn build_local_mesh(
                     connect(
                         Face {
                             incidence,
-                            measure: [a, 2. / width, 0., 0.],
+                            measure: [a, 2. / width, if upper { 0. } else { 1. }, 0.],
                             center: location,
                         },
                         &mut cells,
                         &mut faces,
                         &mut counts,
+                        case.inlet_pressure_pa.is_some(),
                     );
                 } else if d != 0 {
                     // The wall of the tunnel is separate from the STL wall;
@@ -514,6 +578,13 @@ pub(super) fn build_local_mesh(
                         location[k] = axes[k][overlap_lo[k]]
                             + 0.5 * (axes[k][overlap_hi[k]] - axes[k][overlap_lo[k]]);
                     }
+                    if planar && d < 2 {
+                        let mut q = logical.cut_cell.expect("planar grid is single-level");
+                        q[d] += 1;
+                        let center = apertures[d].center(q);
+                        location[u] = center[0] as f32;
+                        location[v] = center[1] as f32;
+                    }
                     let left = location[d] - center[d];
                     let right = cells[j as usize].center_volume[d] - location[d];
                     let inv_spacing = 1. / (left + right);
@@ -546,6 +617,7 @@ pub(super) fn build_local_mesh(
                         &mut cells,
                         &mut faces,
                         &mut counts,
+                        case.inlet_pressure_pa.is_some(),
                     );
                 }
             }
@@ -583,8 +655,9 @@ pub(super) fn build_local_mesh(
     let mut blockers = Vec::new();
     let diag = geometry.diagnostics;
     if !diag.multiple_wall_patch_cells.is_empty() || !diag.hidden_wall_cells.is_empty() {
+        let source = if planar { "planar geometry" } else { "STL" };
         blockers.push(format!(
-            "unresolved STL cells in clipping lattice: {} separate patches, {} hidden walls",
+            "unresolved {source} cells in clipping lattice: {} separate patches, {} hidden walls",
             diag.multiple_wall_patch_cells.len(),
             diag.hidden_wall_cells.len()
         ));

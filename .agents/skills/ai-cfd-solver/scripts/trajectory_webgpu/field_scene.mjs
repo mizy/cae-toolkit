@@ -228,7 +228,7 @@ export async function createFieldScene(canvas, navCube) {
     const reference = isInterface ? null : options.reference;
     const read = index => scalar(field, index, options.quantity) -
       (reference ? scalar(reference, index, options.quantity) : 0);
-    let range = fieldRange(field, options.quantity);
+    let range = fieldRange(options.scaleField ?? field, options.quantity);
     if (reference) {
       let limit = 0;
       for (let i = 0; i < nextMask.length; i++) {
@@ -299,6 +299,7 @@ export async function createFieldScene(canvas, navCube) {
   }
 
   return {
+    onFrame: scene.onFrame, captureCameraView: scene.captureCameraView, restoreCameraView: scene.restoreCameraView,
     draw, advanceParticles, reset: () => {
       if (current?.meta.planar) scene.focusSlice(2, .5);
       else {scene.fit(); scene.setViewDirection([0.32, -0.74, 1.12]);}

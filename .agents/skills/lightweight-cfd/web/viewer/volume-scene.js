@@ -264,13 +264,13 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
     drawWallPoints(wallPoints,intersectionRadiusM);
     stage.invalidate();
   }
-  function focusSide(point, viewHeight) {
+  function focusSide(point, viewHeight, direction = [0,0,1]) {
     if (!extent) return;
     const target = new THREE.Vector3(...point).multiplyScalar(group.scale.x).add(group.position);
     stage.setProjection('perspective');
     const camera = stage.camera.clone();
     const distance = viewHeight / (2 * extent[0] * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-    camera.position.copy(target).z += distance;
+    camera.position.copy(target).addScaledVector(new THREE.Vector3(...direction).normalize(),distance);
     camera.up.set(0,1,0);
     camera.lookAt(target);
     stage.restoreCameraView({...stage.captureCameraView(),target,position:camera.position,
@@ -292,6 +292,7 @@ export async function createVolumeScene(canvas, {cameraDirection = [.32,-.74,1.1
   }
   return {
     display,streamlines,updateParticles,reset,setSurface,focusSide,focusSlice,
+    setBackground: color => { stage.scene.background.set(color); stage.invalidate(); },
     fit: () => stage.fitToActive(true),
     getProjection: () => stage.projectionKind,
     setProjection: projection => stage.setProjection(projection),

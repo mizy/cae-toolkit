@@ -37,9 +37,11 @@ export async function openResultArchive(config, response, readSurface) {
   };
 }
 
-// @entry Load a steady reference only when its case and sampling lattice match.
-export async function loadSteadyReference(config, live, response, readSurface) {
-  if (!live.caseSha256 || config.view.case_sha256 !== live.caseSha256) {
+// @entry Load a live reference only when its case, geometry and sampling lattice match.
+export async function loadLiveReference(config, live, response, readSurface) {
+  const matched = live.caseSha256 ? config.view.case_sha256 === live.caseSha256 :
+    live.referenceId && config.id === live.referenceId && config.view.planar && live.meta.planar;
+  if (!matched) {
     throw Error('CFD 参考的几何或工况与当前预测不同');
   }
   const {meta, indices, load} = await openResultArchive(config, response, readSurface);
@@ -53,6 +55,11 @@ export async function loadSteadyReference(config, live, response, readSurface) {
       meta.phase_model !== live.meta.phase_model || indices.length !== live.indices.length ||
       !indices.every((value, i) => value === live.indices[i])) {
     throw Error('CFD 参考的流场采样与当前预测不同');
+  }
+  if (!live.caseSha256 && (!meta.surface || !live.meta.surface ||
+      meta.surface.length !== live.meta.surface.length ||
+      !meta.surface.every((value, i) => value === live.meta.surface[i]))) {
+    throw Error('CFD 参考的圆柱轮廓与当前预测不同');
   }
   return {meta, read: await load(config.reference)};
 }

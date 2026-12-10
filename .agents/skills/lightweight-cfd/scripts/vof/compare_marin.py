@@ -21,7 +21,7 @@ def arrival(t, values, threshold):
     return None
 
 
-def compare(experiment, runs, end):
+def compare(experiment, runs, end, *, include_series=False):
     sheet = xlrd.open_workbook(experiment).sheet_by_index(0)
     assert sheet.cell_value(0, 0) == "Time (s)" and sheet.cell_value(0, 1) == "P1 (Pa)"
     assert sheet.row_values(0)[10:14] == [f"H{i} (m)" for i in range(1, 5)]
@@ -51,6 +51,19 @@ def compare(experiment, runs, end):
         "experiment_P1_pressure_impulse_pa_s": float(np.trapezoid(sensors[:, 4], t)),
         "runs": [],
     }
+    if include_series:
+        # Downsample only the displayed traces. All error metrics use every measured time.
+        indices = np.unique(np.r_[np.arange(0, len(t), 8), len(t) - 1])
+
+        def traces(samples):
+            series = {}
+            for key, j in zip(("h2", "h4", "p1"), plotted):
+                column = samples[:, j]
+                stamps = np.unique(np.r_[indices, column.argmin(), column.argmax()])
+                series[key] = np.column_stack((t[stamps], column[stamps])).tolist()
+            return series
+
+        result["series"] = traces(sensors)
     for path in runs:
         run = json.loads(path.read_text())
         cfg, hist = run["case"], run["history"]
@@ -96,6 +109,8 @@ def compare(experiment, runs, end):
                 "max_div_dt": max(m["max_div_dt"] for m in hist),
             }
         )
+        if include_series:
+            result["runs"][-1]["series"] = traces(pred)
     axes[0].legend(loc="upper left", ncols=3)
     axes[-1].set_xlabel("Physical time (s)")
     fig.suptitle("Three-dimensional dam break | same stations and physical times")

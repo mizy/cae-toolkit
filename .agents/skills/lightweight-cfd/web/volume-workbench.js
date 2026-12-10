@@ -1,3 +1,4 @@
+import {saveWorkbenchRecord} from './workbench-records.js';
 import {FRAME_STRIDE} from './run-history.js';
 import {caseById} from './cases.js';
 import {applyCaseChrome,fillCaseSelector} from './case-chrome.js';
@@ -6,6 +7,7 @@ import {mountStaticCase} from './static-case.js';
 // @entry Independent transient and steady runs on the selected physical lattice.
 export async function mountWorkbench({readVti,summarize,reframe,selectView,scene,surfaceHash}) {
   const el=id=>document.getElementById(id);
+  const embedded=Boolean(window.frameElement?.hasAttribute('data-cfd-workbench-frame'));
   const params=new URLSearchParams(location.search);
   const def=caseById(params.get('case'))??caseById(params.has('grid')?'tapered':'ahmed');
   const example=def.id;
@@ -79,9 +81,10 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView,scene
   const dtLabel='时间步 '+Number((dt*1000).toPrecision(4))+' ms';
   const sessions={};
   let mode='transient';
-  function makeSession(kind) {
-    return {kind,step:kind==='transient'?native.meta.step:0,field:kind==='transient'?native:null,
-      runner:null,speed:base.inlet_speed_m_s,running:false,busy:false,history:[],windows:0,status:'running',error:null};
+  function makeSession(kind, fromRest = false) {
+    const startingFromNative = kind === 'transient' && !fromRest;
+    return {kind,step:startingFromNative?native.meta.step:0,field:startingFromNative?native:null,
+      runner:null,fromRest,speed:base.inlet_speed_m_s,running:false,busy:false,history:[],windows:0,status:'running',error:null};
   }
   sessions.transient=makeSession('transient');
   sessions.steady=makeSession('steady');
@@ -138,7 +141,7 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView,scene
     el('steady-reset').disabled=s.busy;
     el('budget-label').hidden=!fixed;el('budget').disabled=!!locked;
     el('live').disabled=!!s.error || terminal || (s.busy&&!s.running);
-    el('live').textContent=s.running?'暂停求解':s.runner?'继续求解':fixed?'开始稳态计算':'继续非稳态计算';
+    el('live').textContent=s.running?'暂停求解':s.runner?'继续求解':fixed?'开始稳态计算':s.fromRest?'重新计算':'继续非稳态计算';
     if(s.error){el('status').textContent='求解失败';el('help').textContent=s.error;return;}
     el('status').textContent=terminal?statuses[s.status]:s.running?(fixed?statuses.running:s.cursor||!s.runner?'重建快照中':'非稳态推进中'):
       s.runner?'已暂停':fixed?'稳态 · 从静止开始':'非稳态 · 原生快照';
@@ -162,9 +165,11 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView,scene
       s.runner=await mod.SteadyRun.from_json(JSON.stringify(fixed),JSON.stringify(policy));
     }else{
       if(!s.runner){
-        s.runner=await mod.Solver.from_case_json(JSON.stringify(base));
-        s.cursor=mod.ReplayCursor.from_json(JSON.stringify(native.meta.run));
-        s.replayed=0;
+        s.runner=await mod.Solver.from_case_json(JSON.stringify(s.fromRest ? {...base,inlet_speed_m_s:s.speed} : base));
+        if (!s.fromRest) {
+          s.cursor=mod.ReplayCursor.from_json(JSON.stringify(native.meta.run));
+          s.replayed=0;
+        }
       }
       while(s.cursor && s.running){
         const n=s.cursor.next_count();
@@ -175,8 +180,22 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView,scene
       }
     }
   }
+  async function retain(s, firstStep) {
+    const accepted=s.field;
+    if(!embedded || !accepted || accepted.meta.step<=firstStep) return;
+    const {u,p,mask,meta}=accepted;
+    const failed=Boolean(s.error || ['budget_exhausted','failed'].includes(s.status));
+    const archivedMeta={...meta};
+    delete archivedMeta.run; // The static field cannot replay an interactive sequence of changed controls.
+    try {
+      await saveWorkbenchRecord({kind:'volume-frame',page:'volume-preview.html',failed,step:meta.step,time:meta.time_s,
+        title:(s.kind==='steady'?'三维稳态场':'三维非稳态场')+' · '+meta.time_s.toFixed(3)+' s',
+        frameMeta:archivedMeta,blob:new Blob([u,p,mask],{type:'application/octet-stream'})});
+    }catch(error){el('status').title='本地存档失败 · '+error.message;}
+  }
   async function run(s) {
     if(s.busy || s.status!=='running')return;
+    const firstStep=s.step;
     s.running=true;s.busy=true;controls(s);
     try{
       await initialize(s);
@@ -204,7 +223,7 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView,scene
         if(s.running)await new Promise(r=>setTimeout(r,50));
       }
     }catch(e){s.error=String(e?.message||e);}
-    finally{s.running=false;s.busy=false;controls(s);}
+    finally{s.running=false;s.busy=false;controls(s);void retain(s,firstStep);}
   }
   el('mode').onchange=()=>{
     sessions[mode].running=false; mode=el('mode').value;present(sessions[mode]);
@@ -222,10 +241,28 @@ export async function mountWorkbench({readVti,summarize,reframe,selectView,scene
     if(s.running){s.running=false;controls(s);}
     else if(mode!=='steady'||el('budget').reportValidity())void run(s);
   };
+  if (embedded) {
+    const restart = document.createElement('button');
+    restart.type='button';
+    restart.textContent='从初始场重新计算';
+    restart.onclick=()=>{
+      const old=sessions[mode];
+      if(old.busy || old.running)return;
+      if(mode==='steady'){
+        if(!el('budget').reportValidity())return;
+        el('steady-reset').click();
+        void run(sessions.steady);
+      }else{
+        old.cursor?.free();
+        old.runner?.free();
+        sessions.transient=makeSession('transient',true);
+        sessions.transient.speed=old.speed;
+        void run(sessions.transient);
+      }
+    };
+    el('solve-fields').append(restart);
+  }
   present(sessions.transient,true);
-  // Running the transient session advances the physics itself, not merely its
-  // display, so start it unconditionally. A reduced-motion preference should
-  // mute decorative animation (particles), not freeze the solver into showing
-  // a single static snapshot forever.
-  void run(sessions.transient);
+  // A direct solver page still runs its original demo. The workbench opens the archive first.
+  if (!embedded) void run(sessions.transient);
 }

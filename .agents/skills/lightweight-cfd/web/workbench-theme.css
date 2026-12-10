@@ -1,0 +1,53 @@
+:root[data-workbench-theme] {
+  color-scheme: dark;
+  --wb-page: #1b202d;
+  --wb-viewport: #1d2230;
+  --wb-panel: #2b3347;
+  --wb-input: #212838;
+  --wb-text: #e9ebf1;
+  --wb-muted: #b1b8ca;
+  --wb-line: #b0bcdb38;
+  --wb-glass: rgb(40 47 64 / 94%);
+  --wb-blue: #b0c4e9;
+  --wb-on-blue: #202d48;
+  --wb-rose: #d4b5cc;
+  --wb-selection: #d4b5cc26;
+  --wb-hover: #b0c4e921;
+  --wb-warning: #e3c18f;
+  --wb-shadow: 0 5px 20px #090d1b33;
+  background: var(--wb-page);
+  color: var(--wb-text);
+  accent-color: var(--wb-blue);
+}
+:root[data-workbench-theme="light"] {
+  color-scheme: light;
+  --wb-page: #e8ecf3;
+  --wb-viewport: #e9edf4;
+  --wb-panel: #f0f3f9;
+  --wb-input: #f7f8fc;
+  --wb-text: #26324a;
+  --wb-muted: #525f75;
+  --wb-line: #566b9238;
+  --wb-glass: rgb(240 243 251 / 95%);
+  --wb-blue: #486486;
+  --wb-on-blue: #f5f7fb;
+  --wb-rose: #74546d;
+  --wb-selection: #a0649424;
+  --wb-hover: #48648618;
+  --wb-warning: #725027;
+  --wb-shadow: 0 5px 20px #27385922;
+}
+:root[data-workbench-theme] :focus-visible {
+  outline: 2px solid var(--wb-blue);
+  outline-offset: 2px;
+}
+:root[data-workbench-theme] .wb-glass {
+  background: var(--wb-glass);
+  border: 1px solid var(--wb-line);
+  border-radius: 12px;
+  box-shadow: var(--wb-shadow);
+  backdrop-filter: blur(16px) saturate(.75);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-workbench-theme] .wb-glass { background: var(--wb-panel); backdrop-filter: none; }
+}

@@ -69,13 +69,27 @@ fn half_area(i: u32) -> vec3f {
     return vec3f(0.5) / (h.yzx * h.zxy);
 }
 
+fn fixed_velocity_inlet(f: Face) -> bool {
+    return !PRESSURE_INLET && f.incidence.x == OUTSIDE;
+}
+
+fn inlet_normal(f: Face) -> f32 {
+    return params.boundary.x * f.measure.z;
+}
+
+// Subtract a linear pressure lift for the pressure-port solve. Its gradient
+// drives the axial momentum, leaving a homogeneous correction at both ports.
+fn physical_pressure(q: f32, x: f32) -> f32 {
+    return q * params.physical.z + params.boundary.y + PRESSURE_GRADIENT * (OUTLET_X - x);
+}
+
 fn interpolate_velocity(i: u32, prescribed_inlet: bool) -> vec3f {
     let row = cells[i].links;
     var velocity = vec3f(0.);
     for (var k = row.x; k < row.x + row.y; k++) {
         let id = links[k];
         let face = faces[id];
-        let u = select(face_state[id].normal, params.boundary.x, prescribed_inlet && face.incidence.x == OUTSIDE);
+        let u = select(face_state[id].normal, inlet_normal(face), prescribed_inlet && fixed_velocity_inlet(face));
         velocity[face.incidence.z] += u * face.measure.x;
     }
     return velocity * half_area(i);
@@ -179,13 +193,13 @@ fn face_momentum(@builtin(global_invocation_id) id: vec3u) {
     var a = vec3f(0.);
     var b = vec3f(0.);
     var advected = vec3f(0.);
-    if lo == OUTSIDE {
-        normal = params.boundary.x;
+    if fixed_velocity_inlet(f) {
+        normal = inlet_normal(f);
         a = vec3f(normal, 0., 0.);
         b = states[hi].velocity.xyz;
         advected = a;
-    } else if hi == OUTSIDE {
-        a = states[lo].velocity.xyz;
+    } else if lo == OUTSIDE || hi == OUTSIDE {
+        a = states[select(lo, hi, lo == OUTSIDE)].velocity.xyz;
         b = a;
         advected = a;
     } else {
@@ -241,20 +255,21 @@ fn predict_faces(@builtin(global_invocation_id) id: vec3u) {
     let f = faces[id.x];
     let lo = f.incidence.x;
     let hi = f.incidence.y;
-    if lo == OUTSIDE {
-        face_state[id.x].predicted = params.boundary.x;
-        return;
-    }
-    if params.dual_edges > 0u {
-        face_state[id.x].predicted = normal_old(id.x) + params.physical.x * dual_acceleration(id.x);
+    if fixed_velocity_inlet(f) {
+        face_state[id.x].predicted = inlet_normal(f);
         return;
     }
     let d = f.incidence.z;
-    var correction = states[lo].acceleration[d];
-    if hi != OUTSIDE {
+    let drive = select(0., DRIVE_ACCELERATION, d == 0u);
+    if params.dual_edges > 0u {
+        face_state[id.x].predicted = normal_old(id.x) + params.physical.x * (dual_acceleration(id.x) + drive);
+        return;
+    }
+    var correction = states[select(lo, hi, lo == OUTSIDE)].acceleration[d];
+    if lo != OUTSIDE && hi != OUTSIDE {
         correction = correction * f.measure.z + states[hi].acceleration[d] * f.measure.w;
     }
-    face_state[id.x].predicted = face_state[id.x].normal + params.physical.x * correction;
+    face_state[id.x].predicted = face_state[id.x].normal + params.physical.x * (correction + drive);
 }
 
 // A fine face centre is tangentially offset from its coarse neighbour.
@@ -309,7 +324,7 @@ fn pressure_action(i: u32, center: f32, search: bool, trial: bool) -> f32 {
     var result = 0.;
     for (var k = row.x; k < row.x + row.y; k++) {
         let f = faces[links[k]];
-        if f.incidence.x == OUTSIDE { continue; }
+        if fixed_velocity_inlet(f) { continue; }
         let other = select(f.incidence.x, f.incidence.y, f.incidence.x == i);
         var neighbor = 0.;
         if other != OUTSIDE {
@@ -502,10 +517,12 @@ fn project_faces(@builtin(global_invocation_id) id: vec3u) {
     if id.x >= params.sizes.y { return; }
     let f = faces[id.x];
     var projected = face_state[id.x].predicted;
-    if f.incidence.x != OUTSIDE {
+    if !fixed_velocity_inlet(f) {
+        var upstream = 0.;
+        if f.incidence.x != OUTSIDE { upstream = states[f.incidence.x].trial_pressure; }
         var downstream = 0.;
         if f.incidence.y != OUTSIDE { downstream = states[f.incidence.y].trial_pressure; }
-        projected = fma(f.measure.y, states[f.incidence.x].trial_pressure - downstream, projected);
+        projected = fma(f.measure.y, upstream - downstream, projected);
     }
     face_state[id.x].corrected = projected;
 }
@@ -520,7 +537,7 @@ fn check_leaves(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id)
         var transport = 0.;
         var speed = 0.;
         var dual_cfl = 0.;
-        var bad = !finite(states[i].trial_pressure * params.physical.z + params.boundary.y);
+        var bad = !finite(physical_pressure(states[i].trial_pressure, c.center_volume.x));
         for (var k = c.links.x; k < c.links.x + c.links.y; k++) {
             let f = faces[links[k]];
             let v = face_state[links[k]];
@@ -528,7 +545,7 @@ fn check_leaves(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id)
             flux = fma(select(-f.measure.x,f.measure.x,f.incidence.x==i),v.corrected,flux);
             transport += f.measure.x * max(abs(v.normal),abs(v.corrected));
             speed = max(speed,abs(v.corrected));
-            if params.dual_edges > 0u && f.incidence.x != OUTSIDE {
+            if params.dual_edges > 0u && !fixed_velocity_inlet(f) {
                 let bound = dual_transport_bound(links[k]);
                 bad = bad || !finite(bound);
                 dual_cfl = max(dual_cfl, bound);
@@ -559,7 +576,7 @@ fn accept_step(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(64)
 fn snapshot(@builtin(global_invocation_id) id: vec3u) {
     if id.x < params.sizes.x {
-        let pressure = states[id.x].pressure * params.physical.z + params.boundary.y;
+        let pressure = physical_pressure(states[id.x].pressure, cells[id.x].center_volume.x);
         scratch[id.x] = vec4f(interpolate_velocity(id.x, false), pressure);
     }
 }
@@ -573,7 +590,7 @@ fn port_fluxes(@builtin(local_invocation_index) lane: u32) {
             let q = f.measure.x * face_state[k].normal;
             let inlet = f.incidence.x == OUTSIDE;
             let c = select(f.incidence.x, f.incidence.y, inlet);
-            let p = f.measure.x * (states[c].pressure * params.physical.z + params.boundary.y);
+            let p = f.measure.x * physical_pressure(states[c].pressure, cells[c].center_volume.x);
             term += select(vec4f(0.,0.,q,p),vec4f(q,p,0.,0.),inlet);
         }
     }
@@ -584,7 +601,8 @@ fn port_fluxes(@builtin(local_invocation_index) lane: u32) {
 // The compact cut-momentum graph shares one flux record between its two
 // incident control volumes. Geometry and dynamic edge results share a buffer.
 fn normal_old(id: u32) -> f32 {
-    return select(face_state[id].normal, params.boundary.x, faces[id].incidence.x == OUTSIDE);
+    let f = faces[id];
+    return select(face_state[id].normal, inlet_normal(f), fixed_velocity_inlet(f));
 }
 
 fn reconstruct_face_component(face: u32, point: vec3f) -> f32 {
@@ -609,53 +627,6 @@ fn dual_mass(edge: u32, corrected: bool) -> f32 {
         mass = fma(bitcast<f32>(dual[term + 1u]), speed, mass);
     }
     return mass;
-}
-
-fn dual_face_location(face: u32) -> u32 {
-    return dual[3u] + DUAL_STATE_WORDS * params.dual_edges + 4u * face;
-}
-
-fn dual_edge_location(edge: u32) -> u32 {
-    return dual_face_location(params.sizes.y) + 4u * edge;
-}
-
-fn dual_point(location: u32) -> vec3f {
-    return bitcast<vec3f>(vec3u(dual[location], dual[location + 1u], dual[location + 2u]));
-}
-
-// @entry Fit a gradient from the neighbouring open faces of this component.
-// The existing face momentum buffer is scratch until dual_flux has read it.
-@compute @workgroup_size(64)
-fn dual_slopes(@builtin(global_invocation_id) id: vec3u) {
-    let face = id.x;
-    if face >= params.sizes.y || dual[dual_face_location(face) + 3u] == 0u { return; }
-    let p = dual_point(dual_face_location(face));
-    let value = normal_old(face);
-    let row = 4u + 4u * face;
-    let first = dual[0u] + dual[row + 2u];
-    var gram = mat3x3f();
-    var rhs = vec3f(0.);
-    for (var i = first; i < first + dual[row + 3u]; i++) {
-        let link = dual[i];
-        let e = link / 2u;
-        let edge = dual[1u] + DUAL_RECORD_WORDS * e;
-        let other = dual[edge + (1u - (link & 1u))];
-        if other == OUTSIDE { continue; }
-        let delta = dual_point(dual_face_location(other)) - p;
-        let distance2 = dot(delta, delta);
-        if distance2 <= 1e-12 { continue; }
-        let t = bitcast<f32>(dual[dual_edge_location(e) + 3u]) * delta / distance2;
-        gram += mat3x3f(delta.x * t, delta.y * t, delta.z * t);
-        rhs += (normal_old(other) - value) * t;
-    }
-    let x = cross(gram[1], gram[2]);
-    let det = dot(gram[0], x);
-    var gradient = vec3f(0.);
-    if det > max(1e-35, 1e-6 * gram[0].x * gram[1].y * gram[2].z) {
-        gradient = vec3f(dot(x, rhs), dot(cross(gram[2], gram[0]), rhs),
-                         dot(cross(gram[0], gram[1]), rhs)) / det;
-    }
-    face_state[face].momentum = vec4f(gradient, 0.);
 }
 
 // Cell rates are unlimited for the closure. The donor limiter applies to
@@ -702,7 +673,9 @@ fn dual_flux(@builtin(global_invocation_id) id: vec3u) {
     if lo != OUTSIDE { a = normal_old(lo); }
     if hi != OUTSIDE { b = normal_old(hi); }
     let outlet = (dual[edge + 5u] & 1u) != 0u;
-    if outlet { b = a; }
+    if outlet {
+        if lo == OUTSIDE { a = b; } else { b = a; }
+    }
     let mass = dual_mass(edge, false);
     let diffusion = params.physical.y * bitcast<f32>(dual[edge + 2u]);
     var advected = select(b, a, mass >= 0.);
@@ -715,14 +688,8 @@ fn dual_flux(@builtin(global_invocation_id) id: vec3u) {
         );
         advected = clamp(advected, min(a, b), max(a, b));
     }
-    if CUT_CENTROIDS && lo != OUTSIDE && hi != OUTSIDE && !outlet {
-        let donor = select(hi, lo, mass >= 0.);
-        let location = dual_face_location(donor);
-        if dual[location + 3u] != 0u {
-            let displacement = dual_point(dual_edge_location(id.x)) - dual_point(location);
-            let reconstructed = advected + dot(face_state[donor].momentum.xyz, displacement);
-            advected = clamp(reconstructed, min(a, b), max(a, b));
-        }
+    if (CUT_CENTROIDS || CENTERED_MOMENTUM) && lo != OUTSIDE && hi != OUTSIDE && !outlet {
+        advected = reconstruct_dual_transport(id.x, lo, hi, a, b, mass, advected);
     }
     if CUT_TRANSPORT_CORRECTION {
         let first = dual[3u] + DUAL_STATE_WORDS * params.dual_edges;

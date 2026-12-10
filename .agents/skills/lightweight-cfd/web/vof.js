@@ -1,3 +1,5 @@
+import {loadLocalInput,saveWorkbenchConfig,saveWorkbenchRecord} from './workbench-records.js';
+import {bindViewportTheme} from './workbench-tools.js';
 // @entry Run accepted two-phase MAC states in the browser and display their fields.
 import init,{VofTank} from './pkg-vof/lightweight_cfd_vof.js';
 import {createVolumeScene} from './vendor/mz-3d-viewer/scene.js';
@@ -64,7 +66,7 @@ function show(){
   el('scene').dataset.step=String(m.step);draw();chart();
   message('已接受 '+m.step+' 步 · '+m.pressure_sweeps+' 次压力迭代');
 }
-async function load(name,custom){
+async function load(name,custom,saveConfig=false){
   if(busy||running)return;
   busy=true;controls();message('正在初始化水箱');
   let replacement;
@@ -75,6 +77,7 @@ async function load(name,custom){
     const values=await replacement.volume_field(),initial=JSON.parse(replacement.metrics_json());
     cfg=JSON.parse(replacement.case_json());
     tank?.free();tank=replacement;replacement=null;config=cfg;field=values;history=[initial];
+    if(saveConfig)void saveWorkbenchConfig(config).catch(error=>{el('status').title='本地工况保存失败 · '+error.message;});
     activeName=name;
     el('momentum-scheme').value=cfg.momentum_scheme;
     if(name==='custom'){customCase=cfg;if(!el('case').querySelector('[value=custom]'))el('case').add(new Option('导入的水箱','custom'));el('case').value='custom';}
@@ -135,10 +138,13 @@ async function step(count){
 async function loop(id){
   while(running && id===runId){await step(4);await new Promise(requestAnimationFrame);}
 }
-el('play').onclick=()=>{if(running){running=false;controls();}else{running=true;controls();void loop(++runId);}};
+el('play').onclick=()=>{
+  if(running){running=false;controls();void saveRun();}
+  else{running=true;controls();void loop(++runId);}
+};
 el('single').onclick=()=>step(1);
 el('reset').onclick=()=>load(activeName,config);
-el('momentum-scheme').onchange=()=>load(activeName,{...config,momentum_scheme:el('momentum-scheme').value});
+el('momentum-scheme').onchange=()=>load(activeName,{...config,momentum_scheme:el('momentum-scheme').value},true);
 el('case').onchange=()=>load(el('case').value,el('case').value==='custom'?customCase:null);
 el('curve').onchange=chart;
 el('baffle-form').onsubmit=e=>{
@@ -147,7 +153,7 @@ el('baffle-form').onsubmit=e=>{
   const next=structuredClone(config),[lo,hi]=next.obstacle_m;
   const width=hi[0]-lo[0];lo[0]=el('baffle-x').valueAsNumber;hi[0]=lo[0]+width;
   hi[1]=lo[1]+el('baffle-h').valueAsNumber;
-  void load('custom',next);
+  void load('custom',next,true);
 };
 el('tracers').onchange=()=>{
   if(!field)return;
@@ -155,10 +161,23 @@ el('tracers').onchange=()=>{
   draw();
 };
 el('quantity').onchange=draw;el('layer').oninput=draw;
-el('save').onclick=()=>{
-  const report={format:'lightweight-cfd-vof-run-v1',revision:tank.revision(),gpu_buffer_bytes:tank.allocated_bytes(),case:config,history};
-  downloadFile('vof-tank-run.json',[JSON.stringify(report)]);
-};
+function runJson() {
+  return JSON.stringify({format:'lightweight-cfd-vof-run-v1',revision:tank.revision(),
+    gpu_buffer_bytes:tank.allocated_bytes(),case:config,history});
+}
+el('save').onclick=()=>downloadFile('vof-tank-run.json',[runJson()]);
+async function saveRun() {
+  if (!window.frameElement?.hasAttribute('data-cfd-workbench-frame')) return;
+  const active = tank;
+  while (busy && tank === active) await new Promise(resolve=>setTimeout(resolve,10));
+  if (!tank || tank !== active || running || history.length < 2) return;
+  const last = history.at(-1);
+  try {
+    await saveWorkbenchRecord({kind:'metrics',page:'workbench-result.html',configure:'vof.html',
+      title:'多相流指标 · '+last.time_s.toFixed(3)+' s',step:last.step,time:last.time_s,
+      blob:new Blob([runJson()],{type:'application/json'})});
+  }catch(error){el('status').title='本地存档失败 · '+error.message;}
+}
 el('save-field').onclick=()=>downloadFile('vof-step-'+history.at(-1).step+'.f32',[field],'application/octet-stream');
 el('file').onchange=async()=>{
   try{const f=el('file').files[0];if(f)await load('custom',JSON.parse(await f.text()));}
@@ -168,10 +187,12 @@ new ResizeObserver(chart).observe(el('chart'));
 try{
   if(!navigator.gpu)throw Error('需要支持 WebGPU 的浏览器，请通过 localhost 或 HTTPS 打开。');
   await init();scene=await createVolumeScene(el('scene'),{cameraDirection:[.33,.62,1.15]});
-  const imported=sessionStorage.getItem('lightweight-cfd.vof-case');
+  if(window.frameElement?.hasAttribute('data-cfd-workbench-frame'))bindViewportTheme(scene);
+  const saved=await loadLocalInput();
+  const imported=saved ? await saved.blob.text() : sessionStorage.getItem('lightweight-cfd.vof-case');
   sessionStorage.removeItem('lightweight-cfd.vof-case');
   const example=new URLSearchParams(location.search).get('example');
-  if(imported)await load('custom',JSON.parse(imported));
+  if(imported){const data=JSON.parse(imported);await load('custom',saved?.kind==='metrics'?data.case:data);}
   else await load(['car','degas','rest','transport'].includes(example)?example:'dam');
   if(tank && !imported && ['car','degas'].includes(example) && new URLSearchParams(location.search).get('play')==='1' && !matchMedia('(prefers-reduced-motion: reduce)').matches)el('play').click();
 }catch(e){fail(e);controls();}

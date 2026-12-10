@@ -5,12 +5,15 @@ import {fieldViews,dragChart} from './render.js';
 import {defaultCase,downloadFile,isDefaultBlock,readCaseForm,showCaseForm,showInletInputs,showGeometryInputs,showDomainSize,setVoxelDraft} from './case-form.js';
 import {FRAME_STRIDE,RunHistory} from './run-history.js';
 import {showSectionProfiles} from './sections.js';
+import {loadLocalInput,readFieldManifest,saveWorkbenchConfig,saveWorkbenchRecord} from './workbench-records.js';
 
 const el = id => document.getElementById(id);
 let solver,device,render,history,replay=null;
 let replayFinished=false,stlRequest=0,layer=4;
 let playing=false,busy=false,ready=false,retry=false,starting=false,exporting=false,wasmReady=false;
 let scheduled=0,stepMs=0.8,activeSpeed=1;
+const embedded = Boolean(window.frameElement?.hasAttribute('data-cfd-workbench-frame'));
+let importedStl, archivedHistory, archivedStep, savingSnapshot=false;
 let samples=[],vmax=1,pmax=1,temperatures=[0,1];
 function drawFields(){
   const phase=Boolean(history.config.thermal?.melting)&&el('thermal-view').value==='fraction';
@@ -37,7 +40,7 @@ function controls(){
   el('save-case').disabled=!history||locked;
   el('save-results').disabled=!history||locked;
   el('save-field').disabled=el('measure-sections').disabled=!ready||locked;
-  el('play').textContent=playing?'暂停':'继续';
+  el('play').textContent=playing?'暂停':history?.steps?'继续求解':'开始求解';
   el('single').textContent=replay?'下一批':'单步';
   el('reset').textContent=replay?'从头重放':'重置';
 }
@@ -58,6 +61,33 @@ function caseError(message){
 function fail(error){
   ready=false;playing=false;retry=Boolean(navigator.gpu);
   unschedule();controls();status('求解停止 · '+(error?.message||error));
+  void archiveField(true);
+}
+async function archiveField(failed = false) {
+  if (!embedded || !history || savingSnapshot || exporting) return;
+  const snapshotHistory = history;
+  savingSnapshot = true;
+  let ownsExport = false;
+  try {
+    while (busy && history === snapshotHistory) await new Promise(resolve=>setTimeout(resolve,10));
+    if (history !== snapshotHistory || !history.steps || playing || starting ||
+        (archivedHistory === history && archivedStep === history.steps)) return;
+    const input = history.replayInputs();
+    const time = input.steps*input.case.time_step_s;
+    ownsExport = true;
+    exporting=true;controls();
+    const blob=new Blob([await solver.export_field_vti(JSON.stringify(input))],{type:'application/xml'});
+    await saveWorkbenchRecord({kind:'field',page:'volume-preview.html',replay:true,failed,
+      title:failed?'最后接受场':'运行快照 · '+time.toFixed(3)+' s',step:input.steps,time,blob});
+    archivedHistory = snapshotHistory;
+    archivedStep = input.steps;
+  } catch (error) {
+    el('archive-warning').textContent = '本地结果保存失败 · '+(error?.message ?? error);
+    el('archive-warning').hidden = false;
+  } finally {
+    if (ownsExport) {exporting=false;controls();}
+    savingSnapshot = false;
+  }
 }
 function schedule(){
   if(playing&&!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;if(playing)tick();});
@@ -135,6 +165,7 @@ async function tick(){
     el('iters').textContent='第 '+history.steps+' 步 · '+(pressurePath==='quiescent-conduction'?'静止导热 · ':'')+sweeps+' 次细层松弛 · '+dtMs.toFixed(1)+' ms/步';
     if(replay&&history.steps===replay.plan.steps){
       clearReplay();playing=false;replayFinished=true;
+      void archiveField();
     }
     status(runStatus());
   }catch(e){fail(e);}finally{busy=false;controls();}
@@ -187,7 +218,7 @@ function setLayer(value){
   if(history)el('z-position').textContent='第 '+value+' 层 · z = '+Number(((value+.5)*history.config.cell_size_m).toPrecision(5))+' m';
 }
 
-async function start(raw, importedReplay=null){
+async function start(raw, importedReplay=null, autoplay=true){
   if(starting||exporting){importedReplay?.cursor.free();return;}
   let config,raster,rbfAllowed;
   try{
@@ -243,7 +274,9 @@ async function start(raw, importedReplay=null){
 
       clearReplay();replayFinished=true;
     }
-    playing=!replayFinished;status(runStatus());
+    playing=autoplay&&!replayFinished;
+    if(!playing){solver.select_slice(layer);drawFields();}
+    status(!playing&&!replayFinished?'已就绪 · 等待开始求解':runStatus());
     if(oldHistory) {
       try{await oldHistory.dispose();}
       catch(err){caseError('旧工况临时记录清理失败 · '+(err?.message||err));}
@@ -257,6 +290,7 @@ async function start(raw, importedReplay=null){
     }else fail(error);
   }finally{starting=false;controls();}
   schedule();
+  return next && solver===next ? config : undefined;
 }
 
 function setThermalViewLabels(){
@@ -267,19 +301,22 @@ function setThermalViewLabels(){
   el('thermal-legend').className=phase?'melt':'temp';
 }
 el('thermal-view').onchange=()=>{setThermalViewLabels();if(ready)drawFields();};
-el('play').onclick=()=>{unschedule();playing=!playing;replayFinished=false;controls();status(runStatus());schedule();};
+el('play').onclick=()=>{
+  unschedule();playing=!playing;replayFinished=false;controls();status(runStatus());schedule();
+  if(!playing)void archiveField();
+};
 el('single').onclick=tick;
 el('reset').onclick=()=>{
   if(replay){
     const cursor=ReplayCursor.from_json(JSON.stringify(replay.plan));
     start(replay.plan.case,{cursor,plan:replay.plan});
-  }else if(!history){startSelectedExample().catch(fail);}
-  else start(currentCase());
+  }else if(!history){startSelectedExample(!embedded).catch(fail);}
+  else start(currentCase(),null,!embedded);
 };
 el('span').onchange=()=>{
   const config={...currentCase(),span:el('span').value};
   if(config.span==='full'&&config.pressure==='rbf')config.pressure='learned';
-  start(config);
+  start(config,null,!embedded);
 };
 el('geometry').onchange=()=>{++stlRequest;showGeometryInputs();};
 el('stl-settings').onclick=()=>{
@@ -297,7 +334,7 @@ function rasterizeStl(bytes,dx,scale,placement){
       translation_m,original_bounds_m,raster_fnv1a64},diagnostics};
 }
 
-async function startSelectedExample(){
+async function startSelectedExample(autoplay = true){
   const example=new URLSearchParams(location.search).get('example');
   if(['heated-block','warm-front','phase-store','stationary','natural','pressure-splitter','laminar-gap'].includes(example)){
     const file=['stationary','natural'].includes(example)?'stationary-conjugate':example;
@@ -307,21 +344,20 @@ async function startSelectedExample(){
     if(example==='natural'){
       config.thermal.buoyancy={expansion_per_k:0.003,reference_temperature_k:300,gravity_m_s2:[0,-9.81,0]};
     }
-    await start(config);return;
+    await start(config,null,autoplay);return;
   }
   if(example!=='tapered-block'){
-    await start(defaultCase);return;
+    await start(defaultCase,null,autoplay);return;
   }
   const response=await fetch('./samples/tapered-block-mm.stl');
   if(!response.ok)throw new Error('STL 示例载入失败 · HTTP '+response.status);
   const bytes=new Uint8Array(await response.arrayBuffer());
   const {geometry,source}=rasterizeStl(bytes,defaultCase.cell_size_m,0.001,'original');
-  await start({...defaultCase,geometry,source_mesh:source,span:'full'});
+  await start({...defaultCase,geometry,source_mesh:source,span:'full'},null,autoplay);
 }
 
-el('stl-file').onchange=async()=>{
+async function readGeometryFile(file,name) {
   const token=++stlRequest;
-  const file=el('stl-file').files[0];
   if(!file)return;
   const dx=el('dx').valueAsNumber, scale=Number(el('stl-units').value);
   try{
@@ -330,12 +366,14 @@ el('stl-file').onchange=async()=>{
     if(token!==stlRequest)return;
     const placement=el('stl-placement').value;
     const {geometry,source,diagnostics:d}=rasterizeStl(new Uint8Array(buffer),dx,scale,placement);
-    setVoxelDraft(geometry,source,file.name,placement);
+    setVoxelDraft(geometry,source,name,placement);
     el('stl-info').textContent+=' · '+d.shell_count+' 个壳体 · '+d.solid_cells+' 个固体格 · 体积误差 '+(100*d.volume_error_fraction).toFixed(1)+'%';
     caseError('');
   }catch(err){if(token===stlRequest)caseError('STL 导入失败 · '+(err?.message||err));}
   finally{if(token===stlRequest)el('stl-file').value='';}
-};
+}
+el('stl-file').onchange=()=>readGeometryFile(el('stl-file').files[0],el('stl-file').files[0]?.name);
+el('apply-imported-stl').onclick=()=>readGeometryFile(importedStl.blob,importedStl.name);
 el('layer').oninput=()=>{
   setLayer(Number(el('layer').value));
   if(ready&&!starting&&!busy){
@@ -352,9 +390,12 @@ el('speed').onchange=()=>{
     caseError('');
   }catch(error){el('speed').value=activeSpeed;caseError('入口速度无效 · '+(error?.message||error));}
 };
-el('case-form').onsubmit=e=>{
+el('case-form').onsubmit=async e=>{
   e.preventDefault();
-  try{start(readCaseForm());}catch(err){caseError(err?.message||String(err));}
+  try {
+    const changed=await start(readCaseForm(),null,!embedded);
+    if (changed && embedded) await saveWorkbenchConfig(changed);
+  } catch(err){caseError(err?.message||String(err));}
 };
 el('import-case').onclick=()=>el('case-file').click();
 el('case-file').onchange=async()=>{
@@ -412,7 +453,29 @@ el('save-field').onclick=()=>exportResult('field');
 el('measure-sections').onclick=()=>exportResult('sections');
 window.addEventListener('resize',()=>{if(ready&&!starting){drawFields();dragChart(samples);}});
 try{
-  createThermalForm();controls();
+  createThermalForm();
+  if(embedded)el('apply-case').textContent='应用工况';
+  controls();
   if(!navigator.gpu)throw new Error('请通过 localhost 或 HTTPS 在支持 WebGPU 的浏览器中打开。');
-  await init();wasmReady=true;await startSelectedExample();
+  await init();wasmReady=true;controls();
+  const imported = await loadLocalInput();
+  if (imported?.kind === 'stl') {
+    importedStl=imported;
+    showCaseForm(defaultCase);el('geometry').value='voxel_body';showGeometryInputs();
+    el('apply-imported-stl').hidden=false;
+    el('apply-imported-stl').textContent='载入 '+imported.name;
+    status('待配置 · 选择 STL 单位，然后载入几何');
+    document.body.dataset.openWorkbenchTool='setup';
+    document.dispatchEvent(new CustomEvent('cfd:open-tool',{detail:'setup'}));
+  }else if(imported){
+    let config, plan;
+    if(imported.kind==='field') plan=(await readFieldManifest(imported.blob)).run;
+    else if(['run','steady-run'].includes(imported.kind)) plan=JSON.parse(await imported.blob.text());
+    else config=JSON.parse(await imported.blob.text());
+    if(plan){
+      const cursor=ReplayCursor.from_json(JSON.stringify(plan));
+      const canonical=JSON.parse(cursor.canonical_json());
+      await start(canonical.case,{cursor,plan:canonical},false);
+    }else await start(config,null,false);
+  }else await startSelectedExample(!embedded);
 }catch(e){fail(e);}

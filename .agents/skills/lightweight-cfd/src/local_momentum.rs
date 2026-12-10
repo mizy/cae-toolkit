@@ -88,7 +88,12 @@ pub(super) fn build(
 
     let mut edges = Vec::new();
     let mut face_measures = vec![[0.; 4]; mesh.faces.len()];
-    for axis in 0..3 {
+    let mut reconstruction = case
+        .uses_momentum_centroids()
+        .then(|| vec![([0.; 3], false); mesh.faces.len()]);
+    // A planar graph has no transverse-span velocity faces.
+    let components = if dims[2] == 1 { 2 } else { 3 };
+    for axis in 0..components {
         let mut grid = case.cell_edges_m.clone();
         grid[axis] = case.cell_edges_m[axis]
             .windows(2)
@@ -96,7 +101,23 @@ pub(super) fn build(
             .chain(case.cell_edges_m[axis].last().copied())
             .collect();
         let half_dims = grid.each_ref().map(|g| g.len() - 1);
-        let (halves, openings) = momentum_geometry(surface, &grid, axis)?;
+        let reconstruct = reconstruction.is_some();
+        let (halves, openings) = momentum_geometry(surface, &grid, axis, reconstruct)?;
+        let centroid = |direction: usize, q: [usize; 3]| {
+            let [a, b] = openings[direction].center(q);
+            let mut point = [0.; 3];
+            point[direction] = grid[direction][q[direction]];
+            point[(direction + 1) % 3] = a as f32;
+            point[(direction + 2) % 3] = b as f32;
+            point
+        };
+        let edge_center = |q: [usize; 3], direction: usize, upper: usize| {
+            if reconstruct {
+                centroid(direction, plane(q, direction, upper))
+            } else {
+                [0.; 3]
+            }
+        };
         let aperture = |q: [usize; 3], direction: usize, upper: usize| {
             let area: f64 = (0..3)
                 .filter(|&d| d != direction)
@@ -130,6 +151,11 @@ pub(super) fn build(
             let [lo, hi, direction, _] = face.incidence;
             let direction = direction as usize;
             if direction == axis {
+                if let Some(locations) = &mut reconstruction {
+                    let upper = usize::from(lo != EXTERIOR);
+                    let cell = if lo == EXTERIOR { hi } else { lo };
+                    locations[k] = (edge_center(half_coords(cell, upper), axis, upper), true);
+                }
                 if lo == EXTERIOR || hi == EXTERIOR {
                     Edge {
                         lo: if lo == EXTERIOR { EXTERIOR } else { k as u32 },
@@ -139,7 +165,7 @@ pub(super) fn build(
                         direction,
                         center: [0.; 3],
                         mass: vec![(k as u32, f64::from(face.measure[0]))],
-                        outlet: hi == EXTERIOR,
+                        outlet: hi == EXTERIOR || case.inlet_pressure_pa.is_some(),
                     }
                     .push(&mut edges);
                 }
@@ -151,7 +177,9 @@ pub(super) fn build(
                     continue;
                 }
                 let [low, high] = [owned(lo, half), owned(hi, half)];
-                let diffusion = if high == EXTERIOR {
+                let open_port = hi == EXTERIOR
+                    || (lo == EXTERIOR && case.inlet_pressure_pa.is_some());
+                let diffusion = if high == EXTERIOR || open_port {
                     0.
                 } else if low == EXTERIOR {
                     if lo == EXTERIOR {
@@ -171,9 +199,13 @@ pub(super) fn build(
                     diffusion,
                     area,
                     direction,
-                    center: [0.; 3],
+                    center: edge_center(
+                        half_coords(if lo == EXTERIOR { hi } else { lo }, half),
+                        direction,
+                        usize::from(lo != EXTERIOR),
+                    ),
                     mass: vec![(k as u32, area)],
-                    outlet: hi == EXTERIOR,
+                    outlet: open_port,
                 }
                 .push(&mut edges);
             }
@@ -255,13 +287,18 @@ pub(super) fn build(
                 diffusion: area / f64::from(mesh.cells[i].width_inv_diagonal[axis]),
                 area,
                 direction: axis,
-                center: [0.; 3],
+                center: edge_center(q[0], axis, 1),
                 mass,
                 outlet: false,
             });
         }
     }
-    pack(face_measures, edges, case.has_subgrid_stress(), None)
+    pack(
+        face_measures,
+        edges,
+        case.has_subgrid_stress(),
+        reconstruction,
+    )
 }
 
 pub(super) fn pack(

@@ -16,7 +16,7 @@ enum Output {
     Sections,
 }
 
-const USAGE: &str = "lightweight-cfd [steps] [speed] [learned|rbf|baseline] [plane|full]\nlightweight-cfd --case FILE [--steps N] [--json | --sections | --vti | --vtr]\nlightweight-cfd --case VOF.json [--steps N] [--json] [--field OUTPUT.f32]\nlightweight-cfd --stl MESH.stl [--scale-to-m FACTOR] [--center] [--settings CASE.json] [--steps N] [--json | --sections | --vti | --case-only]\nlightweight-cfd --stl MESH.stl --cut-cells --settings DUCT.json [--scale-to-m FACTOR] [--steps N] [--json | --sections | --vtr | --case-only]\nlightweight-cfd --stl-cut-geometry MESH.stl EDGES.json [--scale-to-m FACTOR]\nlightweight-cfd --local-grid MESH.stl CASE.json [--leaves]\nlightweight-cfd --local-mac MESH.stl CASE.json --steps N [--gaussian-pressure]";
+const USAGE: &str = "lightweight-cfd [steps] [speed] [learned|rbf|baseline] [plane|full]\nlightweight-cfd --case FILE [--steps N] [--json | --sections | --vti | --vtr]\nlightweight-cfd --case VOF.json [--steps N] [--json] [--field OUTPUT.f32]\nlightweight-cfd --case PLANAR.json [--mesh-only | --steps N [--face-fields]]\nlightweight-cfd --stl MESH.stl [--scale-to-m FACTOR] [--center] [--settings CASE.json] [--steps N] [--json | --sections | --vti | --case-only]\nlightweight-cfd --stl MESH.stl --cut-cells --settings DUCT.json [--scale-to-m FACTOR] [--steps N] [--json | --sections | --vtr | --case-only]\nlightweight-cfd --stl-cut-geometry MESH.stl EDGES.json [--scale-to-m FACTOR]\nlightweight-cfd --local-grid MESH.stl CASE.json [--leaves]\nlightweight-cfd --local-mac MESH.stl CASE.json --steps N [--gaussian-pressure]";
 
 fn load(text: &str, is_replay: bool, steps: Option<u32>) -> Result<ReplayPlan, String> {
     if !is_replay {
@@ -188,6 +188,84 @@ fn run_local_mac(args: &[String]) -> Result<(), String> {
         if let Some(e)=failure {Err(e)} else {Ok(())}
     })
 }
+/// @entry Inspect a planar grid or integrate a planar case from rest.
+fn run_planar_case(text: &str, args: &[String]) -> Result<(), String> {
+    let mut steps = None;
+    let mut steady = None;
+    let mut sample_stride = None;
+    let mut face_fields = false;
+    let mut mesh_only = false;
+    let mut json = false;
+    let mut options = args.iter();
+    while let Some(arg) = options.next() {
+        match arg.as_str() {
+            "--steps" if steps.is_none() => steps = Some(parse_steps(options.next().ok_or("missing step count")?)?),
+            "--sample-stride" if sample_stride.is_none() => {
+                let stride = parse_steps(options.next().ok_or("missing planar sample stride")?)?;
+                if stride == 0 {
+                    return Err("planar sample stride must be positive".into());
+                }
+                sample_stride = Some(stride);
+            }
+            "--steady" if steady.is_none() => {
+                let path = options.next().ok_or("missing planar steady policy JSON path")?;
+                steady = Some(fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?);
+            }
+            "--json" if !json => json = true,
+            "--mesh-only" if !mesh_only => mesh_only = true,
+            "--face-fields" if !face_fields => face_fields = true,
+            _ => return Err(format!("unsupported planar MAC option {arg}")),
+        }
+    }
+    if sample_stride.is_some() && (steps.is_none() || steady.is_some() || mesh_only) {
+        return Err("--sample-stride requires a fixed-step planar run (--steps)".into());
+    }
+    let plan = lightweight_cfd::PlanarMacPlan::prepare(text)?;
+    if mesh_only {
+        if steps.is_some() || steady.is_some() || face_fields {
+            return Err("--mesh-only cannot be used with --steps, --steady or --face-fields".into());
+        }
+        println!("{}", plan.grid_json()?);
+        return Ok(());
+    }
+    if steady.is_some() && steps.is_some() {
+        return Err("use either --steps or --steady for a planar run".into());
+    }
+    let steps = steps.unwrap_or(60);
+    pollster::block_on(async {
+        let mut solver = plan.start().await?;
+        if let Some(policy) = steady {
+            solver.start_steady(&policy).await?;
+            loop {
+                match solver.advance_steady_window().await {
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(error) => {
+                        println!("{}", solver.snapshot_json(face_fields).await?);
+                        return Err(error);
+                    }
+                }
+            }
+            println!("{}", solver.snapshot_json(face_fields).await?);
+            return Ok(());
+        }
+        if sample_stride.is_some() && steps > 0 {
+            println!("{}", solver.snapshot_json(false).await?);
+        }
+        for step in 1..=steps {
+            if let Err(e) = solver.advance().await {
+                println!("{}", solver.snapshot_json(face_fields).await?);
+                return Err(e);
+            }
+            if step < steps && sample_stride.is_some_and(|stride| step % stride == 0) {
+                println!("{}", solver.snapshot_json(false).await?);
+            }
+        }
+        println!("{}", solver.snapshot_json(face_fields).await?);
+        Ok(())
+    })
+}
+
 /// @entry Dispatch a physical case or an existing single-phase field/replay by its schema.
 fn run_case(args: &[String]) -> Result<(), String> {
     let path = args.get(1).ok_or("--case requires a local file")?;
@@ -205,6 +283,9 @@ fn run_case(args: &[String]) -> Result<(), String> {
                 serde_json::from_str(&text).map_err(|e| e.to_string())?,
                 &args[2..],
             );
+        }
+        if header.physics.as_deref() == Some("planar_mac") {
+            return run_planar_case(&text, &args[2..]);
         }
         is_replay = header.format.is_some();
     }

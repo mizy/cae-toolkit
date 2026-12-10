@@ -241,6 +241,11 @@ def inspect(field_path, replay):
         "pressure_probe_pa": probes,
         "wake_end_centerline_proxy_m": x_end,
         "wake_min_centerline_u_m_s": float(np.min(u_center[x > CX + DIAMETER / 2])),
+        "downstream_centerline_u": [
+            [float(xi - (CX + DIAMETER / 2)), float(ui)]
+            for xi, ui in zip(x, u_center)
+            if xi >= CX + DIAMETER / 2
+        ],
         "raster_area_m2": float(np.sum(solid[0] * dy[:, None] * dx[None, :])),
         "circle_area_m2": math.pi * (DIAMETER / 2) ** 2,
         "mass_conservation": {

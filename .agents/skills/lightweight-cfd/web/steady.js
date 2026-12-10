@@ -1,3 +1,4 @@
+import {saveWorkbenchRecord} from './workbench-records.js';
 import init,{SteadyRun,Solver,parse_replay_json} from './pkg/lightweight_cfd.js';
 import {defaultCase,downloadJson} from './case-form.js';
 
@@ -195,6 +196,11 @@ el('form').onsubmit=async event=>{
       if(cancelled && i)break;
       const report=await solveCase(c,settings,b?(i?'B · ':'A · '):'');
       reports.push(report);showResult(report);
+      void saveWorkbenchRecord({kind:'steady-run',page:'workbench-result.html',replay:true,
+        title:(b?(i?'B · ':'A · '):'')+'稳态记录 · '+statuses[report.steady.status],step:report.steps,
+        time:report.steady.time_s,failed:report.steady.status!=='settled',
+        blob:new Blob([JSON.stringify(report)],{type:'application/json'})})
+        .catch(error=>{el('status').title='本地存档失败 · '+error.message;});
     }
     if(reports.length===2)compare();
     el('status').textContent=reports.map((r,i)=>(b?(i?'B · ':'A · '):'')+statuses[r.steady.status]+' · '+r.steps+' 步'+
