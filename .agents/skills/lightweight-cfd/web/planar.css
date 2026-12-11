@@ -7,12 +7,9 @@ a { color: #a5dfd1; }
 .location { margin: 0 0 6px; color: #a9bec9; font-size: .88rem; }
 .location a { margin-inline-end: 14px; }
 .viewport { background: #091820; border: 1px solid #385461; border-radius: 8px; overflow: hidden; }
-.tools, .readout, .tools-group, .config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.tools, .readout { justify-content: space-between; background: #13252e; padding: 9px 13px; }
-.tools { border-bottom: 1px solid #2e4753; }
-.readout { border-top: 1px solid #2e4753; }
-.tools label { display: inline-flex; align-items: center; gap: 6px; }
-.tools .toggle { min-height: 34px; }
+.readout, .config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.readout { justify-content: space-between; background: #13252e; padding: 9px 13px; border-top: 1px solid #2e4753; }
+.readout .toggle { min-height: 34px; }
 canvas { display: block; width: 100%; height: clamp(250px, 57vh, 720px); }
 button, select, input, textarea { color: #e5f2f4; background: #142c36; border: 1px solid #52717c; border-radius: 5px; font: inherit; }
 button, select, input[type="number"] { min-height: 35px; padding: 4px 8px; }
@@ -36,6 +33,5 @@ textarea { display: block; width: 100%; margin: 8px 0; padding: 8px; resize: ver
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 520px) {
   canvas { height: clamp(220px, 62vw, 320px); }
-  .tools, .readout { padding: 7px 9px; gap: 6px; }
-  .tools-group { gap: 6px; }
+  .readout { padding: 7px 9px; gap: 6px; }
 }

@@ -48,6 +48,7 @@ struct Parameters {
     boundary: vec2f,    // inlet speed, outlet Pa
     dual_edges: u32,
     reserved: u32,
+    pressure_units: vec4f, // current dt/base dt, rho/base dt
 }
 @group(0) @binding(0) var<storage, read> cells: array<Cell>;
 @group(0) @binding(1) var<storage, read> faces: array<Face>;
@@ -79,8 +80,8 @@ fn inlet_normal(f: Face) -> f32 {
 
 // Subtract a linear pressure lift for the pressure-port solve. Its gradient
 // drives the axial momentum, leaving a homogeneous correction at both ports.
-fn physical_pressure(q: f32, x: f32) -> f32 {
-    return q * params.physical.z + params.boundary.y + PRESSURE_GRADIENT * (OUTLET_X - x);
+fn physical_pressure(q: f32, x: f32, scale: f32) -> f32 {
+    return q * scale + params.boundary.y + PRESSURE_GRADIENT * (OUTLET_X - x);
 }
 
 fn interpolate_velocity(i: u32, prescribed_inlet: bool) -> vec3f {
@@ -313,7 +314,7 @@ fn align_interface_pressure(@builtin(global_invocation_id) id: vec3u) {
     var tangent = face.center.xyz - cells[i].center_volume.xyz;
     tangent[face.incidence.z] = 0.;
     let gradient = vec3f(states[i].gradient_x.w,states[i].gradient_y.w,states[i].gradient_z.w);
-    let correction = dot(tangent,gradient) * face.measure.y * select(-1.,1.,coarse_side == 1u);
+    let correction = dot(tangent,gradient) * face.measure.y * select(-1.,1.,coarse_side == 1u) * params.pressure_units.x;
     face_state[id.x].predicted += correction;
 }
 
@@ -333,7 +334,7 @@ fn pressure_action(i: u32, center: f32, search: bool, trial: bool) -> f32 {
             } else if trial {
                 neighbor = states[other].trial_pressure;
             } else {
-                neighbor = states[other].pressure;
+                neighbor = states[other].pressure * params.pressure_units.x;
             }
         }
         result = fma(f.measure.x * f.measure.y, center - neighbor, result);
@@ -379,7 +380,7 @@ fn init_pressure(i: u32, group: u32, lane: u32, trial: bool) {
             let f = faces[links[k]];
             flow = fma(select(-f.measure.x, f.measure.x, f.incidence.x == i), face_state[links[k]].predicted, flow);
         }
-        let guess = select(states[i].pressure, states[i].trial_pressure, trial);
+        let guess = select(states[i].pressure * params.pressure_units.x, states[i].trial_pressure, trial);
         let r = -flow - pressure_action(i, guess, false, trial);
         let conditioned = r * cells[i].width_inv_diagonal.w;
         if !trial { states[i].trial_pressure = guess; }
@@ -430,7 +431,7 @@ fn prolong_pressure(@builtin(global_invocation_id) id: vec3u) {
     let n = params.sizes.w;
     let row = n + 1u + i;
     let coefficients = params.sizes.z + 2u + n;
-    var corrected = states[i].pressure;
+    var corrected = states[i].trial_pressure;
     for (var k = gaussian[row]; k < gaussian[row + 1u]; k += 2u) {
         corrected = fma(bitcast<f32>(gaussian[k + 1u]), scratch[coefficients + gaussian[k]].x, corrected);
     }
@@ -537,7 +538,7 @@ fn check_leaves(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id)
         var transport = 0.;
         var speed = 0.;
         var dual_cfl = 0.;
-        var bad = !finite(physical_pressure(states[i].trial_pressure, c.center_volume.x));
+        var bad = !finite(physical_pressure(states[i].trial_pressure, c.center_volume.x, params.physical.z));
         for (var k = c.links.x; k < c.links.x + c.links.y; k++) {
             let f = faces[links[k]];
             let v = face_state[links[k]];
@@ -569,14 +570,15 @@ fn check_maximum(@builtin(local_invocation_index) lane: u32) {
 
 @compute @workgroup_size(64)
 fn accept_step(@builtin(global_invocation_id) id: vec3u) {
-    if id.x < params.sizes.x {states[id.x].pressure = states[id.x].trial_pressure;}
+    // Store accepted pressure in base-step units, even if the next trial fails.
+    if id.x < params.sizes.x {states[id.x].pressure = states[id.x].trial_pressure / params.pressure_units.x;}
     if id.x < params.sizes.y {face_state[id.x].normal = face_state[id.x].corrected;}
 }
 
 @compute @workgroup_size(64)
 fn snapshot(@builtin(global_invocation_id) id: vec3u) {
     if id.x < params.sizes.x {
-        let pressure = physical_pressure(states[id.x].pressure, cells[id.x].center_volume.x);
+        let pressure = physical_pressure(states[id.x].pressure, cells[id.x].center_volume.x, params.pressure_units.y);
         scratch[id.x] = vec4f(interpolate_velocity(id.x, false), pressure);
     }
 }
@@ -590,7 +592,7 @@ fn port_fluxes(@builtin(local_invocation_index) lane: u32) {
             let q = f.measure.x * face_state[k].normal;
             let inlet = f.incidence.x == OUTSIDE;
             let c = select(f.incidence.x, f.incidence.y, inlet);
-            let p = f.measure.x * physical_pressure(states[c].pressure, cells[c].center_volume.x);
+            let p = f.measure.x * physical_pressure(states[c].pressure, cells[c].center_volume.x, params.pressure_units.y);
             term += select(vec4f(0.,0.,q,p),vec4f(q,p,0.,0.),inlet);
         }
     }

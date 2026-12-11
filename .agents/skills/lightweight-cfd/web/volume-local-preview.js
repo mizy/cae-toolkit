@@ -81,57 +81,70 @@ export function localSection(field, plan, axis, index, quantity, color, inactive
   return {items,contour,inactive};
 }
 
+function localWorker(runtime, surfaceBytes, input) {
+  return new Promise((resolve,reject)=>{
+    const worker = new Worker(new URL('./volume-local-worker.js?preset=1',import.meta.url),{type:'module'});
+    const finish = () => { clearTimeout(timer); worker.terminate(); };
+    const timer = setTimeout(()=>{
+      finish();
+      reject(Error('浏览器求解超过 5 分钟，已结束运行。'));
+    },300000);
+    worker.onmessage=({data})=>{
+      finish();
+      if (data.error) {reject(Error(data.error));return;}
+      try {resolve(JSON.parse(data.payload));}
+      catch(error) {reject(error);}
+    };
+    worker.onerror=event=>{finish();reject(Error(event.message || 'WebGPU 工作线程失败'));};
+    const stl=surfaceBytes.slice(0);
+    worker.postMessage({runtime,stl,...input},[stl]);
+  });
+}
+
 // @entry Load the actual adaptive leaves and the verified native or browser field.
 export async function loadLocalPreview(query) {
   const {asset,assetUrl,examples,selected} = await inspectionAssets(query,'local-preview');
-  const [data,surfaceBytes] = await Promise.all([
-    asset(selected.data).then(async response => {
+  const runtime = selected.runtime && assetUrl(selected.runtime).href;
+  const [stored,surfaceBytes,caseInput,quickGrid] = await Promise.all([
+    selected.data && asset(selected.data).then(async response => {
       const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
       return new Response(stream).json();
     }),
     asset(selected.surface).then(response => response.arrayBuffer()),
+    selected.caseInput && asset(selected.caseInput).then(response=>response.json()),
+    selected.quickGrid && asset(selected.quickGrid).then(response=>response.json()),
   ]);
+  const data = stored ?? await localWorker(runtime,surfaceBytes,{action:'grid',caseInput});
   const field = leafField(data);
   const level = field.meta.cell_edges_m[2].findIndex(z=>z>selected.sliceZ)-1;
-  const runtime = selected.runtime && assetUrl(selected.runtime).href;
   const gaussianPressure = field.meta.gaussian_pressure_kernels > 0;
-  const solve = runtime && !field.geometryOnly ? (useGaussian = gaussianPressure) => new Promise((resolve,reject) => {
-    const worker = new Worker(new URL('./volume-local-worker.js',import.meta.url),{type:'module'});
-    function finish(){ clearTimeout(timer); worker.terminate(); }
-    const timer = setTimeout(()=>{
-      finish();
-      reject(Error('浏览器求解超过 5 分钟，已结束复算。'));
-    },300000);
-    worker.onmessage=event=>{
-      finish();
-      if(event.data.error) {reject(Error(event.data.error));return;}
-      try {
-        const result=JSON.parse(event.data.payload);
-        if(result.step!==data.step || result.solver_revision!==data.solver_revision ||
-            result.mesh.cut.source_fnv1a64!==data.mesh.cut.source_fnv1a64 ||
-            result.mesh.leaf_cells!==data.mesh.leaf_cells || result.cell_field.length!==data.cell_field.length){
-          throw Error('浏览器复算的版本、网格或步数与存档不匹配');
-        }
-        if (((result.gaussian_pressure_kernels ?? 0) > 0) !== useGaussian) {
-          throw Error('浏览器复算返回的压力修正方式与所选配置不匹配');
-        }
-        let velocityGap=0,pressureGap=0;
-        for(const [i,u] of result.cell_field.entries()){
-          const v=data.cell_field[i];
-          velocityGap=Math.max(velocityGap,Math.hypot(u[0]-v[0],u[1]-v[1],u[2]-v[2]));
-          pressureGap=Math.max(pressureGap,Math.abs(u[3]-v[3]));
-        }
-        resolve({field:leafField(result),velocityGap,pressureGap});
-      }catch(error){reject(error);}
-    };
-    worker.onerror=event=>{
-      finish();
-      reject(Error(event.message || 'WebGPU 工作线程失败'));
-    };
-    const stl=surfaceBytes.slice(0);
-    worker.postMessage({runtime,stl,caseInput:data.case,steps:data.step,gaussianPressure:useGaussian},[stl]);
-  }) : null;
+  const solve = runtime && !field.geometryOnly ? async (useGaussian = gaussianPressure) => {
+    const result=await localWorker(runtime,surfaceBytes,{caseInput:data.case,steps:data.step,gaussianPressure:useGaussian});
+    if(result.step!==data.step || result.solver_revision!==data.solver_revision ||
+        result.mesh.cut.source_fnv1a64!==data.mesh.cut.source_fnv1a64 ||
+        result.mesh.leaf_cells!==data.mesh.leaf_cells || result.cell_field.length!==data.cell_field.length){
+      throw Error('浏览器复算的版本、网格或步数与存档不匹配');
+    }
+    if (((result.gaussian_pressure_kernels ?? 0) > 0) !== useGaussian) {
+      throw Error('浏览器复算返回的压力修正方式与所选配置不匹配');
+    }
+    let velocityGap=0,pressureGap=0;
+    for(const [i,u] of result.cell_field.entries()){
+      const v=data.cell_field[i];
+      velocityGap=Math.max(velocityGap,Math.hypot(u[0]-v[0],u[1]-v[1],u[2]-v[2]));
+      pressureGap=Math.max(pressureGap,Math.abs(u[3]-v[3]));
+    }
+    return {field:leafField(result),velocityGap,pressureGap};
+  } : null;
+  const run = runtime && caseInput ? async input => {
+    const result = await localWorker(runtime,surfaceBytes,{action:'run',...input});
+    if (result.mesh.cut.source_fnv1a64 !== data.mesh.cut.source_fnv1a64 ||
+        !Number.isFinite(result.time_s) || Math.abs(result.time_s-input.timeS) > Math.max(1e-9,input.timeS*2e-7)) {
+      throw Error('返回结果的几何或物理时刻与所选配置不匹配');
+    }
+    return leafField(result);
+  } : null;
   return {...selected,examples,field,diagnostics:data.mesh.cut,surfaceBytes,gaussianPressure,
-    plane:{axis:2,index:Math.max(0,level)}, section:localSection,solve,
+    plane:{axis:2,index:Math.max(0,level)}, section:localSection,solve,run,caseInput,quickGrid,
   };
 }

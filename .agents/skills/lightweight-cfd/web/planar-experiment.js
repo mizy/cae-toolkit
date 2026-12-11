@@ -1,6 +1,7 @@
 import {readWorkbenchRecord,saveWorkbenchRecord} from './workbench-records.js';
 import {curve, field, number} from './planar-experiment-plots.js?v=6';
 import {sectionComparison} from './planar-section-comparison.js?v=2';
+import {mountPlanarControls} from './planar-workbench.js?v=4';
 
 const cases = {
   armaly: {
@@ -13,22 +14,25 @@ const cases = {
   },
   driver: {
     title:'Driver–Seegmiller · 湍流后向台阶',
-    setup:'空气风洞，台阶高 H = 12.7 mm，Reᴴ ≈ 36,000，来流参考速度约 44 m/s。流动在台阶处分离，下游壁面出现回流及再附着。',
-    scope:'实测点与 NASA 发布的 CFL3D SSTm 数值曲线对照。Cp 两组均采用远下游对齐后的压力基准。二维 MAC 欠缺匹配的湍流入口和壁面工况，本页暂未提供 MAC 结果。',
+    setup:'空气风洞，台阶高 H = 12.7 mm，Reᴴ ≈ 36,000，来流参考速度约 44 m/s。轻量 CFD 用同尺度二维 MAC 工况复算；入口湍流度和壁面模型与风洞未完全匹配，结果作为同坐标诊断。',
+    scope:'实测点与 NASA 发布的 CFL3D SSTm 数值曲线对照。Cp 两组均采用远下游对齐后的压力基准。MAC 曲线来自浏览器 WebGPU 实时运行，只在双方共同坐标上统计误差。',
     sources:[['NASA TMR · 原始测点','https://tmbwg.github.io/turbmodels/backstep_val.html'],
       ['NASA TMR · CFL3D SSTm','https://tmbwg.github.io/turbmodels/backstep_val_sst.html']],
   },
   'mit-square': {
     title:'MIT 水槽实验 · 方柱绕流',
-    setup:'0° 正对来流的方柱，Re = 10,000。测量平面位于展向中部，x 沿流向，y 沿横向，坐标和速度分别以方柱边长 D 和来流速度 U∞ 归一化。',
-    scope:'PIV 是作者发布的经处理实验测速；平均场做了镜像对称化，坐标按发布数据已对齐。相位回放是一轮涡脱落中各相位的条件平均。表压只来自独立 nekRS DNS；现有二维 MAC 尚无匹配的展向湍流结果。',
+    setup:'0° 正对来流的方柱，Re = 10,000。轻量 CFD 用同边长、同来流的二维 MAC 工况复算；实验具有有限展向和湍流来流，MAC 结果只能作为二维截面诊断。',
+    scope:'PIV 是作者发布的经处理实验测速；平均场做了镜像对称化，坐标按发布数据已对齐。相位回放是一轮涡脱落中各相位的条件平均。表压来自独立 nekRS DNS，web 运行只比较速度。',
     sources:[['Harvard Dataverse · PIV / DNS','https://doi.org/10.7910/DVN/4POHU5'],
       ['测量与处理说明 · Zhang 等','https://arxiv.org/html/2611.09632v1']],
   },
 };
 const $ = id=>document.getElementById(id);
+const controls = mountPlanarControls(document.querySelector('.planar-commands'),$('result-panel'));
+const {setStatus:status,pause} = controls;
 const name = new URLSearchParams(location.search).get('example') ?? 'armaly';
 const meta = Object.hasOwn(cases,name) ? cases[name] : undefined;
+if (name==='mit-square') $('fields').dataset.planarComparison='expanded';
 const bytes = text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
 
 function unpack(text) {
@@ -42,19 +46,15 @@ function unpackJson(text) {
   return new Response(stream).json();
 }
 
-let data, render, selectIndex, mode, timer, cursor = 0, pending = false;
+let data, render, mode, cursor = 0, pending = false;
 let startup, steady, worker, call = 0, armalyX, armalyY, armalyCount;
 let mitFields, phases;
+let macResults = {};
 let fieldOverviewOpen = true;
 const center = axis=>axis.slice(1).map((b,i)=>(axis[i]+b)/2);
 const quantity = ()=>$('quantity').value;
 const fieldNote = text => {$('field-note').hidden = !text; $('field-note').textContent=text;};
 const fieldLabels = {u:'流向速度 U',v:'横向速度 V',p:'表压 p',cp:'壁面压力系数 Cp',cf:'壁面摩擦系数 Cf'};
-
-function status(text, failed=false) {
-  $('status').textContent=text;
-  $('status').toggleAttribute('data-error',failed);
-}
 
 function metrics(values, target='metrics') {
   $(target).replaceChildren(...values.map(([label,value])=>{
@@ -82,78 +82,28 @@ function signed(value,digits=4) {
   return Number.isFinite(value) ? `${value>0?'+':''}${number(value,digits)}` : '—';
 }
 
-function controls(id, options, change) {
-  const el=$(id);
-  el.replaceChildren(...options.map(([value,name])=>new Option(name,value)));
-  $(`${id}-label`).hidden=options.length<2;
-  el.onchange=change;
-}
-
-function makeTabs(entries, choose) {
-  $('tabs').hidden=false;
-  $('tabs').setAttribute('role','tablist');
-  $('result-panel').setAttribute('role','tabpanel');
-  $('tabs').replaceChildren(...entries.map(([key,label])=>{
-    const button=document.createElement('button');
-    button.type='button'; button.id=`mode-${key}`; button.dataset.mode=key; button.textContent=label;
-    button.setAttribute('role','tab'); button.setAttribute('aria-controls','result-panel');
-    button.onclick=()=>choose(key);
-    button.onkeydown=event=>{
-      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-      event.preventDefault();
-      const next=event.key==='Home'?entries[0][0]:event.key==='End'?entries.at(-1)[0]:
-        entries.find(([other])=>other!==key)[0];
-      choose(next); $(`mode-${next}`).focus();
-    };
-    return button;
-  }));
-  selectTab();
-}
-
-function selectTab() {
-  for (const button of $('tabs').children) {
-    const selected=button.dataset.mode===mode;
-    button.setAttribute('aria-selected',String(selected));
-    button.tabIndex=selected?0:-1;
-    if (selected) $('result-panel').setAttribute('aria-labelledby',button.id);
-    button.disabled=pending;
-  }
-}
-
-function pause() {
-  clearInterval(timer); timer=undefined;
-  $('play').textContent='播放结果';
-}
-
-function timeline(max, label, interval, loop=false) {
-  $('timeline').hidden=max<1;
-  const input=$('interval'), play=$('play');
-  play.hidden=max<1;
-  input.max=Math.max(0,max); input.value=cursor;
-  $('interval-label').textContent=label;
-  play.disabled=input.disabled=pending;
-  input.oninput=()=>{pause(); selectIndex(Number(input.value));};
-  play.onclick=()=>{
-    if (timer) return pause();
-    if (cursor===max) selectIndex(0);
-    play.textContent='暂停';
-    timer=setInterval(()=>{
-      selectIndex((cursor+1)%(max+1));
-      if (!loop && cursor===max) pause();
-    },interval);
-  };
+function selectFrame(index) {
+  cursor=index;
+  render();
 }
 
 function driver() {
   status('已载入风洞实测及 NASA CFD 对照');
-  controls('quantity',Object.entries(fieldLabels).filter(([key])=>key!=='p'),render);
-  controls('station',data.profiles.map((p,i)=>[i,`x/H = ${p.station}`]),render);
+  controls.setQuantities(Object.entries(fieldLabels).filter(([key])=>key!=='p'),render);
+  $('station').replaceChildren(...data.profiles.map((profile,index)=>new Option(`x/H = ${profile.station}`,index)));
+  $('station').onchange=render;
   $('station').value=String(data.profiles.findIndex(p=>p.station===4));
+  controls.setRun('运行',()=>runExperimentCase('driver'));
 }
 
 function renderDriver() {
   const key=quantity(), profiles=$('profiles');
   profiles.replaceChildren();
+  const mac=macResults.driver;
+  if (mac && (key==='u'||key==='v')) {
+    renderMacSamples('driver',key);
+    return;
+  }
   const isProfile=key==='u'||key==='v';
   $('station-label').hidden=key!=='v';
   const station=data.profiles[Number($('station').value)];
@@ -317,21 +267,212 @@ async function mit() {
     throw new Error('PIV 网格与场数据不匹配');
   }
   mode='mean';
-  controls('quantity',Object.entries(fieldLabels).slice(0,3),render);
+  controls.setQuantities(Object.entries(fieldLabels).slice(0,3),render);
   const selectMode=next=>{
-    pause(); mode=next; cursor=0; selectTab();
+    pause(); mode=next; cursor=0; controls.selectMode(mode);
     $('quantity').options[2].disabled=mode==='phase';
     if (mode==='phase' && quantity()==='p') $('quantity').value='u';
-    timeline(mode==='phase'?phases.length-1:0,'涡脱落相位',175,true);
+    controls.setPlayback({frameCount:mode==='phase'?phases.length:0,index:cursor,label:'涡脱落相位',
+      delay:175,loop:true,onSeek:selectFrame});
     render();
   };
-  selectIndex=index=>{cursor=index; $('interval').value=index; render();};
-  makeTabs([['mean','平均尾迹'],['phase','实验相位回放']],selectMode);
+  controls.setModes([['mean','平均尾迹'],['phase','实验相位回放']],selectMode);
   selectMode(mode);
+  controls.setRun('运行',()=>runExperimentCase('mit-square'));
+}
+
+function interpolate1d(axis, values, point) {
+  if (!axis.length || point < axis[0] || point > axis.at(-1)) return NaN;
+  const i = axis.findIndex(value=>point<=value);
+  if (i===0) return values[0];
+  const span=axis[i]-axis[i-1];
+  return span ? values[i-1]+(point-axis[i-1])*(values[i]-values[i-1])/span : values[i-1];
+}
+
+function macGrid(record) {
+  const cells=record.grid.cells.filter(cell=>cell.value_index!==null);
+  const xs=cells.map(cell=>(cell.bounds_m[0][0]+cell.bounds_m[1][0])/2);
+  const ys=cells.map(cell=>(cell.bounds_m[0][1]+cell.bounds_m[1][1])/2);
+  const index=new Map(cells.map((cell,i)=>[cell.value_index,i]));
+  const field=record.cell_field;
+  return {xs,ys,index,field,
+    value(x,y,channel){
+      let best, distance=Infinity;
+      for (const [i,cx] of xs.entries()) {
+        const cy=ys[i];
+        const d=(cx-x)**2+(cy-y)**2;
+        if (d<distance) {distance=d;best=index.get(cells[i].value_index);}
+      }
+      return field[best]?.[channel];
+    },
+  };
+}
+
+function experimentCaseSettings(name) {
+  if (name==='driver') {
+    const D=.0127, U=44, stepD=H=>H*D;
+    return {
+      steps:4000, stride:200, limit:60, D, U,
+      stations:[-4,1,4,6,10],
+      bounds:{x:[-5.5*D,stepD(11.5)],y:[0,9*D]},
+      geometry:[[-5.5,0],[0,0],[0,1],[-5.5,1]],
+      sample(profile,grid,channel) {
+        const x=profile.station*D;
+        const series=channel===0?profile.u:profile.v;
+        return series.experiment.map(([observed,yH])=>({
+          coordinate:yH,
+          observed,
+          predicted:grid.value(x,yH*D,channel),
+        }));
+      },
+      axis:{x:'x / H',y:'y / H'},
+    };
+  }
+  const D=data.diameter_mm/1000, U=data.inlet_m_s;
+  return {
+    steps:4000, stride:200, limit:60, D, U,
+    stations:[1,2,3,4],
+    bounds:{x:[-1.25*D,5.55*D],y:[-2.3*D,2.3*D]},
+    geometry:[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]],
+    sample(station,grid,channel) {
+      return data.y.map((yD,j)=>({
+        coordinate:yD,
+        observed:mitFields[channel][j*data.x.length+Math.round(interpolate1d(data.x,data.x.map((_,i)=>i),station*D))],
+        predicted:grid.value(station*D,yD*D,channel),
+      }));
+    },
+    axis:{x:'x / D',y:'y / D'},
+  };
+}
+
+async function runExperimentCase(name) {
+  if(pending) return;
+  pause(); pending=true;
+  controls.setRun('运行',()=>{});
+  $('run').disabled=true;
+  status('正在启动 WebGPU');
+  const id=++call;
+  let grid;
+  const finish=(message,failed=false)=>{
+    pending=false;
+    controls.setRun('运行',()=>runExperimentCase(name));
+    status(message,failed);
+    render();
+  };
+  try {
+    const caseUrl=new URL(`./samples/planar-experiments/${name}-case.json`,import.meta.url);
+    const reply=await fetch(caseUrl);
+    if(!reply.ok) throw new Error(`轻量 CFD 工况加载失败 · HTTP ${reply.status}`);
+    const json=await reply.text();
+    const settings=experimentCaseSettings(name);
+    if (!worker) worker=new Worker(new URL('./planar-worker.js?v=planar-runtime-2',import.meta.url),{type:'module'});
+    let last;
+    worker.onerror=event=>{
+      worker.terminate(); worker=undefined;
+      finish(`WebGPU 工作线程失败 · ${event.message || '请检查本地工作台连接'}`,true);
+    };
+    worker.onmessage=({data:message})=>{
+      if(message.id!==id) return;
+      if(message.type==='failure') return finish(`求解失败 · ${message.message}`,true);
+      if(message.type==='steady-progress'||message.type==='benchmark-sample') {
+        status(`实时推进 · 第 ${message.data.step} / ${settings.steps} 步`);
+        return;
+      }
+      if(message.type!=='benchmark-result') return;
+      last=message.data;
+      const count=last.cell_field.length;
+      if(!last.grid?.cells || !last.cell_field.every(row=>row.length===3 && row.every(Number.isFinite)) ||
+         last.cell_field.length!==count) return finish('WebGPU 网格或流场无效',true);
+      grid=macGrid(last);
+      const samples=settings.stations.map(station=>{
+        const profile=name==='driver'
+          ? data.profiles.find(item=>item.station===station)
+          : {station};
+        const points=settings.sample(profile,grid,0).filter(point=>Number.isFinite(point.predicted));
+        const errors=points.map(point=>point.predicted-point.observed).filter(Number.isFinite);
+        const rms=errors.length?Math.sqrt(errors.reduce((sum,error)=>sum+error*error,0)/errors.length):NaN;
+        return {station, points, rms:100*rms/settings.U, label:name==='driver'?`x/H = ${station}`:`x/D = ${station}`};
+      });
+      macResults[name]={...last,samples,settings:{D:settings.D,U:settings.U,axis:settings.axis,
+        bounds:settings.bounds,geometry:settings.geometry},runtime:'webgpu'};
+      const record={format:'lightweight-cfd-planar-experiment-mac-v1',case:JSON.parse(json),result:macResults[name]};
+      void saveWorkbenchRecord({kind:name==='driver'?'driver-mac':'mit-square-mac',
+        page:'planar-experiment.html',example:name,
+        title:name==='driver'?'Driver 后向台阶 MAC 结果':'MIT 方柱 MAC 结果',
+        step:last.step,time:last.time_s,
+        blob:new Blob([JSON.stringify(record)],{type:'application/json'})})
+        .catch(error=>{$('status').title='本地存档失败 · '+error.message;});
+      finish(`已完成 · ${samples.filter(s=>s.points.length).length} 个截面可与实验对照`);
+    };
+    worker.postMessage({id,action:'benchmark-startup',json,
+      steps:settings.steps,sampleStride:settings.stride});
+  } catch(error) {
+    finish(String(error),true);
+  }
+}
+
+function renderMacSamples(name,key) {
+  const result=macResults[name];
+  if(!result) return;
+  const settings=result.settings;
+  const channel=key==='v'?1:0;
+  const raw=result.samples.map(sample=>{
+    const profile=name==='driver'?data.profiles.find(item=>item.station===sample.station):{station:sample.station};
+    return settings.sample(profile,macGrid(result),channel);
+  });
+  const stations=result.samples.map(sample=>({
+    key:sample.station,
+    x:sample.station,
+    label:sample.label,
+    shortLabel:String(sample.station),
+    profile:sample.points.map(point=>[point.predicted/settings.U,point.coordinate]),
+    points:sample.points.map(point=>({coordinate:point.coordinate,observed:point.observed/settings.U,predicted:point.predicted/settings.U})),
+  })).map((station,i)=>({...station,points:raw[i].filter(point=>Number.isFinite(point.predicted))
+    .map(point=>({...point,observed:point.observed/settings.U,predicted:point.predicted/settings.U}))}))
+    .filter(station=>station.points.length);
+  if(!stations.length) return;
+  const profiles=$('profiles');
+  profiles.hidden=false;
+  profiles.replaceChildren();
+  const computed=stations.flatMap(station=>station.profile.map(([value,y])=>({x:station.x,y,value})));
+  const measured=stations.flatMap(station=>station.points.map(point=>({x:station.x,y:point.coordinate,observed:point.observed})));
+  const stack=document.createElement('div');
+  stack.className='comparison-stack';
+  const overview=fieldComparisonOverview({...settings.bounds,axis:settings.axis,aspect:2.05,
+    solid:settings.geometry,stations:stations.map(station=>[station.x,station.shortLabel]),
+    low:-.5,high:1.4},{
+    title:'自研 MAC · 流向速度二维场',points:computed,radius:1.7,
+  },measured,'U / '+settings.U+' ｜ '+settings.axis.y,'MAC 与实验测点按同一物理坐标显示。',
+    {model:'MAC',experiment:'风洞实测',context:'本场来自当前案例的 WebGPU 运行。'});
+  const sections=sectionComparison(stack,{
+    stations,
+    domain:[settings.bounds.x[0]/settings.D,settings.bounds.x[1]/settings.D],
+    geometry:settings.geometry,
+    heightDomain:[settings.bounds.y[0]/settings.D,settings.bounds.y[1]/settings.D],
+    valueDomain:[-.5,1.4],
+    valueLabel:`${key.toUpperCase()} / ${settings.U} ｜ ${settings.axis.y}`,
+    formatHeight:value=>`${number(value,2)} H`,
+    formatValue:value=>number(value,3),
+    heightLabel:'高度',
+    differenceFactor:100,
+    differenceBase:'U',
+    model:'MAC',
+    experiment:'实测',
+    defaultStation:0,
+  });
+  stack.append(overview,sections);
+  $('fields').replaceChildren(stack);
+  fieldNote(`上方是自研 MAC 二维场，下面是同坐标速度剖面和差值。${result.samples.map(s=>
+    `${s.label} RMSE ${number(s.rms,2)}% U`).join(' · ')}`);
 }
 
 function renderMit() {
   const fields=$('fields'), profiles=$('profiles'), key=quantity(), phase=mode==='phase' ? phases[cursor] : null;
+  const mac=macResults['mit-square'];
+  if (mac && mode==='mean' && (key==='u'||key==='v')) {
+    renderMacSamples('mit-square',key);
+    return;
+  }
   fields.classList.toggle('experiment-centered', Boolean(phase) || key==='p');
   const channel=key==='u'?0:1;
   const experimental=phase ? phase[key] : key==='p'?null:mitFields[channel];
@@ -354,8 +495,7 @@ function renderMit() {
   const label=`${fieldLabels[key]} / ${unit} · 色标 ${low} / 0 / ${high}`;
   fieldNote(label+(diff?' · 差值色标 ±0.35 · 灰色为柱体，深色背景含无效测点。':' · 灰色为柱体，深色背景含无效点。')+
     (experimental&&dns&&!phase?' 下方四个截面从同一 PIV/DNS 网格在 x/D = 1、2、3、4 采样。':''));
-  $('time').textContent=phase?`${number(phase.degrees)}° · ${phase.count} 帧参与平均`:'';
-  $('interval').setAttribute('aria-valuetext',$('time').textContent);
+  controls.setTime(phase?`${number(phase.degrees)}° · ${phase.count} 帧参与平均`:'');
   $('probe').hidden=true;
   const m=data.metrics;
   const values=[['实测来流 / 边长',`${data.inlet_m_s} m/s / ${data.diameter_mm} mm`],['实测涡脱落 St',number(data.strouhal)],
@@ -519,26 +659,29 @@ async function armaly() {
   }
   cursor=startup.length-1;
   $('profiles').classList.add('armaly-profiles');
-  $('quantity-title').textContent='MAC 场量';
-  controls('quantity',Object.entries(fieldLabels).slice(0,3),render);
-  $('run').hidden=false; $('run').onclick=runArmaly;
-  selectIndex=index=>{cursor=index; $('interval').value=index; render();};
-  makeTabs([['steady','稳态对比'],['startup','非稳态']],next=>{
+  controls.setQuantities(Object.entries(fieldLabels).slice(0,3),render);
+  controls.setRun('运行',runArmaly);
+  controls.setModes([['startup','非稳态'],['steady','稳态']],next=>{
     pause(); mode=next; cursor=startup.length-1; armalyControls(); render();
   });
   armalyControls();
 }
 
 function armalyControls() {
-  selectTab();
+  controls.selectMode(mode,pending);
   const transient=mode==='startup';
-  timeline(transient?startup.length-1:0,'物理时间',140);
+  syncArmalyPlayback();
   $('run').disabled=pending;
-  $('run').textContent=transient?'运行非稳态':'运行稳态';
+  $('run').textContent='运行';
   if (!pending) {
     if (transient) status(startup.length>1?`已有 ${startup.length} 帧非稳态结果，可直接播放`:'当前只有 1 帧非稳态结果');
     else status(steady.steady?.status==='settled'?'稳态监控通过 · 对照实测剖面':'稳态未通过 · 显示最后接受场',steady.steady?.status!=='settled');
   }
+}
+
+function syncArmalyPlayback() {
+  controls.setPlayback({frameCount:mode==='startup'?startup.length:0,index:cursor,disabled:pending,
+    delay:140,onSeek:selectFrame});
 }
 
 function renderArmaly() {
@@ -648,8 +791,7 @@ function renderArmaly() {
         `${number(data.timing[mode].wall_s)} s / ${armalyX.length} × ${armalyY.length}`],
     ...valuesForMetrics]);
   const source=pending&&live?'WebGPU 实时':current.runtime==='webgpu'?'WebGPU':'原生存档';
-  $('time').textContent=`${source} · ${number(current.time_s)} s · 第 ${current.step} 步`;
-  $('interval').setAttribute('aria-valuetext',$('time').textContent);
+  controls.setTime(`${source} · ${number(current.time_s)} s · 第 ${current.step} 步`);
 }
 
 function runArmaly() {
@@ -696,7 +838,7 @@ function runArmaly() {
     frame.runtime='webgpu';
     if (runningMode==='startup') {
       frames.push(frame); startup=frames; cursor=frames.length-1;
-      timeline(frames.length-1,'物理时间',140);
+      syncArmalyPlayback();
       status(`实时推进 · 第 ${frame.step} / ${data.startup_steps} 步`);
       render();
     }
@@ -710,7 +852,7 @@ function runArmaly() {
 }
 
 try {
-  if (!meta) throw new Error('未知实验案例，请从案例库打开');
+  if (!meta) throw new Error('未知实验案例，请从项目库打开');
   document.title=$('title').textContent=meta.title;
   $('setup').textContent=meta.setup; $('scope').textContent=meta.scope;
   $('sources').replaceChildren(...meta.sources.map(([label,href])=>{

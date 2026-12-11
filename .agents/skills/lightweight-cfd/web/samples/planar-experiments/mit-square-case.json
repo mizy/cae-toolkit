@@ -1,0 +1,54 @@
+{
+  "physics": "planar_mac",
+  "geometry": {
+    "bounds_m": [
+      [
+        -0.031192,
+        -0.058
+      ],
+      [
+        0.1402,
+        0.058
+      ]
+    ],
+    "solids": [
+      [
+        [
+          -0.0127,
+          -0.0127
+        ],
+        [
+          0.0127,
+          -0.0127
+        ],
+        [
+          0.0127,
+          0.0127
+        ],
+        [
+          -0.0127,
+          0.0127
+        ]
+      ]
+    ]
+  },
+  "grid": {
+    "cells": [
+      124,
+      92
+    ]
+  },
+  "boundary_conditions": {
+    "inlet_speed_m_s": 0.382,
+    "inlet_ramp_steps": 400,
+    "outlet_pressure_pa": 0,
+    "bottom": "slip",
+    "top": "slip"
+  },
+  "fluid": {
+    "density_kg_m3": 1,
+    "kinematic_viscosity_m2_s": 0.00041
+  },
+  "time_step_s": 0.0025,
+  "max_fractional_volume_imbalance_per_step": 1.5e-05
+}

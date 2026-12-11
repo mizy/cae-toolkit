@@ -1,0 +1,23 @@
+{
+  "cases": [
+    {
+      "id": "ahmed-cut-mac",
+      "title": "Ahmed 25° · 切割 MAC",
+      "subtitle": "40 m/s · 二阶线性迎风",
+      "caseInput": "ahmed-local-mac.json",
+      "surface": "ahmed-standard-25.stl",
+      "runtime": "../pkg-local-mac/lightweight_cfd.js",
+      "timeS": 0.02,
+      "sliceZ": 0.935,
+      "focus": {
+        "point": [
+          3.02,
+          0.3,
+          0.935
+        ],
+        "height": 1.02
+      },
+      "quickGrid": "ahmed-local-mac-quick-grid.json"
+    }
+  ]
+}

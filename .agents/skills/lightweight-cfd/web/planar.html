@@ -5,48 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="planar.css">
+  <link rel="stylesheet" href="planar-workbench.css?v=3">
   <title>二维 MAC · 轻量 CFD</title>
 </head>
-<body>
+<body data-planar-view>
   <main>
     <header class="heading">
-      <p class="location"><a href="./">案例库</a><span>二维 MAC</span></p>
+      <p class="location"><a href="./">项目库</a><span>二维 MAC</span></p>
       <h1 id="case-title">二维 MAC</h1>
     </header>
-    <section class="viewport" aria-label="二维流场">
-      <div class="tools">
-        <div class="tools-group">
-          <label>场量 <select id="field"><option value="speed">速度大小</option><option value="u">流向速度</option><option value="v">横向速度</option><option value="pressure">压力</option><option value="divergence">散度</option></select></label>
-          <label class="toggle"><input id="grid" type="checkbox" checked> 网格</label>
-        </div>
-        <div class="tools-group">
-          <label>步数 <input id="steps" type="number" min="1" max="20000" step="1"></label>
-          <button id="run" type="button" disabled>计算</button>
-        </div>
-      </div>
+    <section id="editor-result" class="viewport" data-planar-result aria-label="二维流场">
+      <div class="planar-commands"></div>
       <canvas id="flow-field" aria-label="二维流体区域和切割网格"></canvas>
       <div class="readout">
         <div class="legend" id="legend" hidden><strong id="unit"></strong><span id="low"></span><span id="scale"></span><span id="high"></span></div>
+        <label class="toggle" data-planar-layer><input id="grid" type="checkbox" checked> 网格</label>
         <p id="status" role="status" aria-live="polite">正在载入算例</p>
       </div>
     </section>
-    <dl class="metrics" aria-label="计算指标">
+    <dl class="metrics" data-planar-metrics aria-label="计算指标">
       <div><dt>流体格 / 切格</dt><dd id="mesh-summary">—</dd></div>
-      <div><dt>物理时间</dt><dd id="time">—</dd></div>
       <div><dt>入口 / 出口流量</dt><dd id="flow-rate">—</dd></div>
       <div><dt>峰值散度</dt><dd id="divergence">—</dd></div>
     </dl>
-    <details class="config">
+    <details class="config" data-planar-setup>
       <summary>算例 JSON</summary>
+      <label>步数 <input id="steps" type="number" min="1" max="20000" step="1"></label>
       <label for="case-json" class="sr-only">编辑二维算例 JSON</label>
       <textarea id="case-json" spellcheck="false" rows="9"></textarea>
       <div class="config-actions">
         <button id="apply" type="button" disabled>更新网格</button>
         <button id="restore" type="button" disabled>恢复示例</button>
-        <button id="download" type="button" disabled>导出场结果</button>
+        <button id="download" data-planar-export type="button" disabled>导出场结果</button>
       </div>
     </details>
   </main>
-  <script type="module" src="planar.js?v=3"></script>
+  <script type="module" src="planar.js?v=6"></script>
 </body>
 </html>

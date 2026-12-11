@@ -24,6 +24,7 @@ Install `requirements.txt` and put this skill's `scripts` directory on `PYTHONPA
 
 ## Training data sources
 
+- The local prepared field corpus lives at `datasets/ai-cfd-solver/joint-corpus-20261209/data`. Raw CFD, measurement archives and retained historical inputs live under `datasets/ai-cfd-solver/`. Use `outputs/` for disposable run products. Published models, the workbench runtime and saved results live under `artifacts/ai-cfd-solver/`.
 - For new steady and unsteady field models, prefer physical measurements and converged fields from Flow360 or an established CFD benchmark. Record measured and simulated labels separately, with their geometry, operating conditions, and measurement or solver settings.
 - Use experimental labels at the observed coordinates and for the observed channels. Preserve the measurement mask. Use time-ordered measurements or solver snapshots with known time steps to train next-frame prediction. Hold out complete geometries or operating conditions for evaluation.
 - Use lightweight CFD data for integration checks and reproducing existing runs. Reassess its use as training data after comparing the target fields with measurements or an established CFD solver under matched conditions.

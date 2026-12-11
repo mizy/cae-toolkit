@@ -91,8 +91,12 @@ def pack(name, out, output):
         raise ValueError("steady field stopped before its recorded budget")
     fem, coarse = [np.load(out / f"fem-{level}.npz") for level in ("fine", "coarse")]
     reference, coarse_meta = [json.loads(f["metadata"].item()) for f in (fem, coarse)]
+    # FEM does not use the MAC projection acceptance tolerance.
+    tolerance = "max_fractional_volume_imbalance_per_step"
+    reference_case = {key:value for key,value in case.items() if key != tolerance}
     for meta in (reference, coarse_meta):
-        if meta["case"] != case or meta["startup_steps"] != expected_steps:
+        if ({key:value for key,value in meta["case"].items() if key != tolerance} != reference_case
+                or meta["startup_steps"] != expected_steps):
             raise ValueError("FEM and MAC physics or sample times differ")
     support = fem["support"]
     leaves = start["grid"]["cells"]

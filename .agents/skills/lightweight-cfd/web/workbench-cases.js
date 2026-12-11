@@ -6,8 +6,8 @@ const vof = 'vof.html';
 const gridCases = ['local', 'coarse', 'fine'];
 
 function presets(group, page, entries) {
-  return entries.map(([id, example, title, description]) => ({
-    id, group, page, query: example ? {example} : {}, title, description,
+  return entries.map(([id, example, title, description, configRevision]) => ({
+    id, group, page, query: example ? {example} : {}, title, description, configRevision,
   }));
 }
 
@@ -37,6 +37,9 @@ export function catalogue({local, cut, localPressure} = {}) {
   });
   return [
     ...inspections,
+    {id:'ahmed-cut-mac', group:'汽车外流', page:volume, title:'Ahmed 25° · 切割 MAC',
+      description:'同工况切换快速与精细预设，独立调整尾迹网格与 CFL。',
+      query:{'local-preview':'./samples/ahmed-local-mac-manifest.json',case:'ahmed-cut-mac'}},
     ...CASES.map(c => ({
       id:c.id, group:c.group, title:c.label, description:c.subtitle, page:volume, query:{case:c.id},
       status:c.status === 'failed' ? STATUS.failed : undefined,
@@ -47,7 +50,7 @@ export function catalogue({local, cut, localPressure} = {}) {
     ...presets('二维流动', 'planar-benchmark.html', [
       ['planar-channel',null,'二维 MAC · 平板 Poiseuille','与一维同工况，分别对照非稳态和稳态的二维全场与流量。'],
       ['planar-ramp','ramp','二维 MAC · 35° 折角扩张','播放折角分离流，对照贴体 FEM 的速度、表压和回流区。'],
-      ['planar-square','square','二维 MAC · 方柱绕流','播放方柱尾迹，对照贴体 FEM 的速度、表压和回流区。'],
+      ['planar-square','square','二维 MAC · 方柱绕流','播放方柱尾迹，对照贴体 FEM 的速度、表压和回流区。','square-projection-002'],
     ]),
     ...presets('二维流动', 'planar-experiment.html', [
       ['armaly-step','armaly','Armaly · 层流后向台阶','播放二维 MAC 流场，查看激光测速剖面与回流再附着。'],

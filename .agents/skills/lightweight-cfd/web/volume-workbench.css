@@ -361,6 +361,12 @@ body.project.viewport-expanded { overflow: hidden; }
 /* Dock panels: one dimension per panel. */
 .project .dock-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .project .dock-fields label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cbdbdf; }
+.project .local-settings { display: grid; width: 100%; gap: 0.65rem; }
+.project .local-settings label { justify-content: space-between; min-width: 0; }
+.project .local-settings .local-settings-toggle { justify-content: flex-start; gap: 0.5rem; }
+.project .local-settings input[type="number"], .project .local-settings select { width: 8rem; max-width: 55%; }
+.project .local-settings fieldset { display: grid; gap: 0.5rem; border: 0; margin: 0; padding: 0 0 0 0.6rem; min-width: 0; }
+.project .local-settings fieldset[hidden] { display: none; }
 .project .dock-fields .sliderline { flex: 1 1 220px; margin: 0; }
 .project .dock-fields:not(:has(> :not([hidden])))::after { content: "此案例没有可调项"; color: var(--muted); font-size: 11px; }
 .project #solve-panel .live { width: auto; margin-top: 10px; padding: 6px 14px; }

@@ -22,6 +22,15 @@ pub enum LocalMomentumScheme {
     LinearUpwind,
 }
 
+/// @entry Optional controller for physical transient steps on the local MAC mesh.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalAdaptiveTimeStep {
+    pub target_cfl: f32,
+    pub min_step_s: f32,
+    pub max_step_s: f32,
+}
+
 /// @entry Inputs for a static two-level low-speed wind tunnel with a registered STL.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -29,6 +38,9 @@ pub struct LocalMacCase {
     pub cell_edges_m: [Vec<f32>; 3],
     /// Maximum leaf count, including occupied leaves. Set it to the parent count for a control.
     pub max_cells: usize,
+    /// Allocate the remaining leaf budget to a narrower wake after resolving the STL and clearance.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub narrow_wake_refinement: bool,
     pub wind_tunnel: WindTunnel,
     pub inlet_speed_m_s: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -40,6 +52,8 @@ pub struct LocalMacCase {
     pub sound_speed_m_s: Option<f32>,
     pub kinematic_viscosity_m2_s: f32,
     pub time_step_s: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adaptive_time_step: Option<LocalAdaptiveTimeStep>,
     pub max_fractional_volume_imbalance_per_step: f32,
     pub inlet_ramp_steps: u32,
     /// Experimental transport directly on STL-clipped staggered control volumes.
@@ -126,6 +140,19 @@ impl LocalMacCase {
             })
         {
             return Err("invalid local MAC medium, inlet, time step, or pressure reference".into());
+        }
+        if let Some(adaptive) = self.adaptive_time_step {
+            if planar || !adaptive.min_step_s.is_normal() || !adaptive.max_step_s.is_normal()
+                || !(0. < adaptive.min_step_s && adaptive.min_step_s <= self.time_step_s
+                    && self.time_step_s <= adaptive.max_step_s)
+                || !(0. < adaptive.target_cfl && adaptive.target_cfl < 1.)
+                || !(self.density_kg_m3 / adaptive.min_step_s).is_finite()
+                || !(adaptive.max_step_s / self.time_step_s).is_finite()
+                || !(adaptive.min_step_s / self.time_step_s).is_normal()
+                || !(self.max_fractional_volume_imbalance_per_step / adaptive.max_step_s).is_normal()
+            {
+                return Err("adaptive_time_step requires a 3D transient case, 0 < target_cfl < 1 and bounds that include time_step_s".into());
+            }
         }
         if self.momentum_scheme.is_some() {
             if !self.dual_momentum {
@@ -235,6 +262,8 @@ pub(super) struct MeshReport {
     shared_faces: usize,
     pub(super) refined_parents: usize,
     fine_box_m: Option<[[f32; 3]; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wake_box_m: Option<[[f32; 3]; 2]>,
     requested_wake_end_m: f64,
     interface_coarse_sides: usize,
     interface_fine_faces: usize,
@@ -283,16 +312,16 @@ fn axes_halved(edges: &[Vec<f32>; 3]) -> [Vec<f32>; 3] {
     })
 }
 
-fn choose_box(
+fn refinement_regions(
     case: &LocalMacCase,
     dims: [usize; 3],
     bounds: [[f64; 3]; 2],
-) -> Result<(Option<Extent>, f64), String> {
+) -> Result<(Option<Extent>, Option<Extent>, f64), String> {
     let rear = bounds[1][0];
     let wake_end = rear + 0.75 * (rear - bounds[0][0]);
     let parent_cells = dims.iter().product::<usize>();
     if case.max_cells == parent_cells {
-        return Ok((None, wake_end));
+        return Ok((None, None, wake_end));
     }
     // Keep all STL intersections inside the block. One parent cell of fluid
     // provides clearance where the body does not meet a physical domain wall.
@@ -318,13 +347,31 @@ fn choose_box(
             case.max_cells
         ));
     }
-    let requested = case.cell_edges_m[0].partition_point(|&x| f64::from(x) < wake_end);
+    let requested = case.cell_edges_m[0].partition_point(|&x| f64::from(x) < wake_end).min(dims[0]);
+    if case.narrow_wake_refinement {
+        // The STL box already includes an entire clearance layer past the rear.
+        // Spend the remaining budget downstream within the body's span and height.
+        let mut wake = region.clone();
+        wake[0].start = region[0].end;
+        for d in 1..3 {
+            let edges = &case.cell_edges_m[d];
+            if d != 1 || region[d].start > 0 {
+                wake[d].start = edges.partition_point(|&x| f64::from(x) <= bounds[0][d])
+                    .saturating_sub(1).max(region[d].start);
+            }
+            wake[d].end = edges.partition_point(|&x| f64::from(x) < bounds[1][d])
+                .min(region[d].end);
+        }
+        let wake_slice = wake[1].len() * wake[2].len();
+        let wake_layers = (capacity - mandatory).checked_div(wake_slice).unwrap_or(0);
+        wake[0].end = requested.min(wake[0].start + wake_layers);
+        let wake = (!wake[0].is_empty()).then_some(wake);
+        return Ok((Some(region), wake, wake_end));
+    }
     region[0].end = region[0].end.max(
-        requested
-            .min(dims[0])
-            .min(region[0].start + capacity / slice),
+        requested.min(region[0].start + capacity / slice),
     );
-    Ok((Some(region), wake_end))
+    Ok((Some(region), None, wake_end))
 }
 
 fn cartesian_area(axes: &[Vec<f32>; 3], lo: [usize; 3], hi: [usize; 3], d: usize) -> f32 {
@@ -385,7 +432,7 @@ pub(super) fn build_mesh(
             ));
         }
     }
-    let (region, wake_end) = choose_box(case, dims, mesh.bounds_m)?;
+    let (region, wake, wake_end) = refinement_regions(case, dims, mesh.bounds_m)?;
     let axes = axes_halved(&case.cell_edges_m);
     if axes
         .iter()
@@ -393,10 +440,12 @@ pub(super) fn build_mesh(
     {
         return Err("parent cell has no distinct FP32 midpoint".into());
     }
-    let fine_box_m = region.as_ref().map(|r| {
+    let physical_box = |r: &Extent| {
         [r.each_ref().map(|a| a.start), r.each_ref().map(|a| a.end)]
             .map(|q| std::array::from_fn(|d| case.cell_edges_m[d][q[d]]))
-    });
+    };
+    let fine_box_m = region.as_ref().map(physical_box);
+    let wake_box_m = wake.as_ref().map(physical_box);
     let cut_axes = match &region {
         Some(r) => std::array::from_fn(|d| axes[d][2 * r[d].start..=2 * r[d].end].to_vec()),
         None => case.cell_edges_m.clone(),
@@ -414,9 +463,8 @@ pub(super) fn build_mesh(
         fractions[i] = fraction;
     }
 
-    let refined_parents = region
-        .as_ref()
-        .map_or(0, |r| r.iter().map(Range::len).product());
+    let refined_parents = region.iter().chain(&wake)
+        .map(|r| r.iter().map(Range::len).product::<usize>()).sum::<usize>();
     let leaf_count = parent_cells + 7 * refined_parents;
     let half_dims = dims.map(|n| 2 * n);
     // The half-lattice is only a host-side ownership lookup. Neither its
@@ -430,19 +478,18 @@ pub(super) fn build_mesh(
     let mut sealed_fluid_volume = 0.;
 
     for parent in points(&dims.map(|d| 0..d)) {
-        let refined = region
-            .as_ref()
-            .is_some_and(|r| (0..3).all(|d| r[d].contains(&parent[d])));
+        let contains = |r: &Extent| (0..3).all(|d| r[d].contains(&parent[d]));
+        let near_body = region.as_ref().filter(|r| contains(r));
+        let refined = near_body.is_some() || wake.as_ref().is_some_and(contains);
         let split = if refined { 2 } else { 1 };
         let width = 2 / split;
         for offset in points(&[0..split, 0..split, 0..split]) {
             let lo = std::array::from_fn(|d| 2 * parent[d] + offset[d]);
             let hi = lo.map(|x| x + width);
-            let cut_cell = match (&region, refined) {
-                (Some(r), true) => Some(std::array::from_fn(|d| lo[d] - 2 * r[d].start)),
-                (None, _) => Some(parent),
-                _ => None,
-            };
+            // The separate wake starts beyond the closed STL. It has exact
+            // rectangular fluid cells and needs no extra clipping lattice.
+            let cut_cell = near_body.map(|r| std::array::from_fn(|d| lo[d] - 2 * r[d].start))
+                .or_else(|| region.is_none().then_some(parent));
             let fraction = cut_cell.map_or(1., |q| fractions[index(q, cut_dims)]);
             let [a, b] = [lo, hi].map(|q| std::array::from_fn(|d| axes[d][q[d]]));
             let spacing: [f32; 3] = std::array::from_fn(|d| b[d] - a[d]);
@@ -727,6 +774,7 @@ pub(super) fn build_mesh(
             shared_faces: faces.len(),
             refined_parents,
             fine_box_m,
+            wake_box_m,
             requested_wake_end_m: wake_end,
             interface_coarse_sides,
             interface_fine_faces,

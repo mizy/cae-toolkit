@@ -163,3 +163,18 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   tbody td::before { display: block; color: #b2c5cd; font-size: .80rem; content: attr(data-label); }
   tbody td:last-child { grid-column: 1 / -1; }
 }
+.run-error-banner {
+  position: fixed; inset: auto 16px 20px auto; z-index: 80;
+  display: flex; align-items: center; gap: 12px; width: min(560px, calc(100vw - 32px));
+  padding: 12px 14px; border: 1px solid #ffb1a8; border-radius: 10px;
+  background: #4c1f28; color: #fff4f2; font-size: 14px; font-weight: 620;
+  box-shadow: 0 12px 34px #00000066;
+}
+.run-error-banner[hidden] { display: none !important; }
+.run-error-banner span { flex: 1; line-height: 1.4; }
+.run-error-banner button {
+  flex: none; min-height: 32px; padding: 4px 12px; border: 1px solid #ffc7c1;
+  border-radius: 7px; background: #6a2a35; color: #fff; cursor: pointer;
+}
+.run-error-banner button:hover { background: #853442; }
+@media (max-width:520px) { .run-error-banner { inset: auto 8px 12px; width: auto; } }

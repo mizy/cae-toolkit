@@ -11,7 +11,7 @@
   <main>
     <header class="page-header">
       <div>
-        <a class="home-link" href="./">案例库</a>
+        <a class="home-link" href="./">项目库</a>
         <h1 id="case-title">CFD 精度基准</h1>
         <p id="condition"></p>
       </div>
@@ -23,6 +23,7 @@
       </div>
     </header>
     <p id="status" role="status">正在载入报告</p>
+    <div id="run-error-banner" class="run-error-banner" role="alert" hidden><span id="run-error-text"></span><button type="button" id="run-error-close">关闭</button></div>
     <div id="suite" hidden>
       <nav id="poiseuille-modes" class="mode-tabs" role="tablist" aria-label="求解模式" hidden>
         <a id="mode-startup" href="?example=poiseuille" role="tab" aria-controls="case-panel" data-mode="startup">非稳态</a>
@@ -32,9 +33,9 @@
         <div id="controls" class="controls">
           <label id="reference-choice" hidden>参考来源 <select id="reference"></select></label>
           <div id="startup-controls" class="startup-controls" hidden>
-            <button id="rerun" class="primary" type="button">运行非稳态</button>
+            <button id="rerun" class="primary" type="button">运行</button>
+            <button id="play" type="button" aria-controls="time-slider" hidden>播放结果</button>
             <div id="timeline" class="timeline" hidden>
-              <button id="play" type="button">播放</button>
               <label>物理时间 <input id="time-slider" type="range" min="0" step="1"></label>
             </div>
             <output id="startup-time" for="time-slider"></output>
@@ -139,6 +140,6 @@
       <span id="export-status" role="status"></span>
     </div>
   </dialog>
-  <script type="module" src="cfd-accuracy.js"></script>
+  <script type="module" src="cfd-accuracy.js?v=3"></script>
 </body>
 </html>

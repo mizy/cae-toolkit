@@ -1,5 +1,5 @@
-import {bindViewportTheme} from './workbench-tools.js';
-import {mountVolumePane} from './workbench-pane.js';
+import {bindViewportTheme} from './workbench-tools.js?v=9';
+import {mountVolumePane} from './workbench-pane.js?v=7';
 
 // @entry Bind viewport commands to the same camera and layer controls as the workbench.
 export function mountViewportControls(scene, canvas) {

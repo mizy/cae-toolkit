@@ -16,7 +16,7 @@ enum Output {
     Sections,
 }
 
-const USAGE: &str = "lightweight-cfd [steps] [speed] [learned|rbf|baseline] [plane|full]\nlightweight-cfd --case FILE [--steps N] [--json | --sections | --vti | --vtr]\nlightweight-cfd --case VOF.json [--steps N] [--json] [--field OUTPUT.f32]\nlightweight-cfd --case PLANAR.json [--mesh-only | --steps N [--face-fields]]\nlightweight-cfd --stl MESH.stl [--scale-to-m FACTOR] [--center] [--settings CASE.json] [--steps N] [--json | --sections | --vti | --case-only]\nlightweight-cfd --stl MESH.stl --cut-cells --settings DUCT.json [--scale-to-m FACTOR] [--steps N] [--json | --sections | --vtr | --case-only]\nlightweight-cfd --stl-cut-geometry MESH.stl EDGES.json [--scale-to-m FACTOR]\nlightweight-cfd --local-grid MESH.stl CASE.json [--leaves]\nlightweight-cfd --local-mac MESH.stl CASE.json --steps N [--gaussian-pressure]";
+const USAGE: &str = "lightweight-cfd [steps] [speed] [learned|rbf|baseline] [plane|full]\nlightweight-cfd --case FILE [--steps N] [--json | --sections | --vti | --vtr]\nlightweight-cfd --case VOF.json [--steps N] [--json] [--field OUTPUT.f32]\nlightweight-cfd --case PLANAR.json [--mesh-only | --steps N [--face-fields]]\nlightweight-cfd --stl MESH.stl [--scale-to-m FACTOR] [--center] [--settings CASE.json] [--steps N] [--json | --sections | --vti | --case-only]\nlightweight-cfd --stl MESH.stl --cut-cells --settings DUCT.json [--scale-to-m FACTOR] [--steps N] [--json | --sections | --vtr | --case-only]\nlightweight-cfd --stl-cut-geometry MESH.stl EDGES.json [--scale-to-m FACTOR]\nlightweight-cfd --local-grid MESH.stl CASE.json [--leaves]\nlightweight-cfd --local-mac MESH.stl CASE.json [--steps N | --until-time SECONDS | --steady POLICY.json] [--gaussian-pressure]";
 
 fn load(text: &str, is_replay: bool, steps: Option<u32>) -> Result<ReplayPlan, String> {
     if !is_replay {
@@ -152,12 +152,30 @@ fn run_local_mac(args: &[String]) -> Result<(), String> {
         println!("{}",lightweight_cfd::local_grid_preview_json(&bytes,&case,include_leaves)?);
         return Ok(());
     }
-    let (steps, gaussian_pressure) = match options {
-        [flag, n] if flag == "--steps" => (parse_steps(n)?, false),
-        [flag, n, guess] if flag == "--steps" && guess == "--gaussian-pressure" => (parse_steps(n)?, true),
+    enum LocalRun {
+        Steps(u32),
+        PhysicalTime(f64),
+        Steady(String),
+    }
+    let (run, gaussian_pressure) = match options {
+        [flag, value] | [flag, value, _] => {
+            let gaussian = match options.get(2).map(String::as_str) {
+                None => false,
+                Some("--gaussian-pressure") => true,
+                _ => return Err(USAGE.into()),
+            };
+            let run = match flag.as_str() {
+                "--steps" => LocalRun::Steps(parse_steps(value)?),
+                "--until-time" => LocalRun::PhysicalTime(value.parse::<f64>()
+                    .ok().filter(|t| t.is_finite() && *t > 0.).ok_or("invalid physical output time in seconds")?),
+                "--steady" => LocalRun::Steady(fs::read_to_string(value).map_err(|e| format!("{value}: {e}"))?),
+                _ => return Err(USAGE.into()),
+            };
+            (run, gaussian)
+        }
         _ => return Err(USAGE.into()),
     };
-    if steps==0 {return Err("use --local-grid for geometry without any physical steps".into());}
+    if matches!(run, LocalRun::Steps(0)) {return Err("use --local-grid for geometry without any physical steps".into());}
     let clock = std::time::Instant::now();
     let mut plan = lightweight_cfd::LocalMacPlan::prepare(&bytes,&case)?;
     let meshing_s=clock.elapsed().as_secs_f64();
@@ -168,14 +186,29 @@ fn run_local_mac(args: &[String]) -> Result<(), String> {
     pollster::block_on(async {
         let mut solver=plan.start().await?;
         let initialized_s=clock.elapsed().as_secs_f64();
-        let mut failure=None;
-        for step in 1..=steps {
-            if let Err(e)=solver.advance().await {
-                eprintln!("accepted {} of {steps} steps",solver.accepted_steps());
-                failure=Some(e);
-                break;
+        let mut failure = None;
+        match run {
+            LocalRun::Steady(policy) => match solver.settle_json(&policy, initialized_s).await {
+                Ok(snapshot) => {
+                    println!("{snapshot}");
+                    eprintln!("accepted {} steps at {:.3} s wall", solver.accepted_steps(), clock.elapsed().as_secs_f64());
+                    return Ok(());
+                }
+                Err(error) => {
+                    eprintln!("accepted {} steps at {:.3} s wall", solver.accepted_steps(), clock.elapsed().as_secs_f64());
+                    println!("{}", solver.snapshot_json().await?);
+                    return Err(error);
+                }
+            },
+            LocalRun::PhysicalTime(time_s) => failure = solver.advance_until(time_s).await.err(),
+            LocalRun::Steps(steps) => for step in 1..=steps {
+                if let Err(e)=solver.advance().await {
+                    eprintln!("accepted {} of {steps} steps",solver.accepted_steps());
+                    failure=Some(e);
+                    break;
+                }
+                if step % 64 == 0 {eprintln!("accepted {step} of {steps} steps at {:.3} s wall",clock.elapsed().as_secs_f64());}
             }
-            if step % 64 == 0 {eprintln!("accepted {step} of {steps} steps at {:.3} s wall",clock.elapsed().as_secs_f64());}
         }
         let advanced_s=clock.elapsed().as_secs_f64();
         println!("{}",solver.snapshot_json().await?);

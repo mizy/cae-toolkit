@@ -4,21 +4,11 @@ import {createVolumeTracers, volumeStreamlines} from '/lightweight/volume-tracer
 import {volumeMesh} from '/lightweight/vof-surface.js';
 import {createStlSlices, exteriorSamplingWeights} from '/lightweight/volume-stl-slice.js';
 
-const SPEED_COLORS = [[65, 76, 159], [52, 127, 185], [54, 175, 199], [85, 214, 175], [255, 202, 107]];
-const PRESSURE_COLORS = [[70, 112, 226], [96, 178, 222], [218, 229, 216], [245, 177, 103], [231, 92, 76]];
+import {SPEED_COLORS, PRESSURE_COLORS, colorRgb, scalar, fieldRange} from './field_values.mjs';
+
 const FACE_COLORS = [
   ['#a07856', '#f4c18c'], ['#a47a5b', '#d8a474'], ['#94745a', '#ffe3b9'],
 ];
-
-function colorRamp(value, range, palette) {
-  const position = range[1] > range[0] ? (value - range[0]) / (range[1] - range[0]) : 0.5;
-  const step = Math.max(0, Math.min(1, position)) * (palette.length - 1);
-  const index = Math.min(palette.length - 2, Math.floor(step));
-  const blend = step - index;
-  return 'rgb(' + palette[index].map((value, channel) =>
-    Math.round(value * (1 - blend) + palette[index + 1][channel] * blend)
-  ).join(',') + ')';
-}
 
 function cellIndex(dim, x, y, z) {
   return x + dim[0] * (y + dim[1] * z);
@@ -60,52 +50,6 @@ function bodyFaces(field) {
     }
   }
   return result;
-}
-
-function scalar(field, index, quantity) {
-  if (quantity === 'alpha' || quantity === 'interface') return field.alpha[index];
-  if (quantity === 'cp') return field.p[index];
-  if (quantity === 'u') return field.u[index * 3];
-  if (quantity === 'v') return field.u[index * 3 + 1];
-  if (quantity === 'w') return field.u[index * 3 + 2];
-  if (quantity === 'omega_z' || quantity === 'swirl') {
-    const {dim: [nx, ny], mask, u, meta} = field;
-    const x = index % nx, y = Math.floor(index / nx) % ny;
-    function gradient(lo, hi, component, spacing) {
-      const hasLo = lo >= 0 && !mask[lo], hasHi = hi >= 0 && !mask[hi];
-      const count = Number(hasLo) + Number(hasHi);
-      return count ? (u[(hasHi ? hi : index) * 3 + component] -
-        u[(hasLo ? lo : index) * 3 + component]) / (spacing * count) : 0;
-    }
-    const fromX = component => gradient(x ? index - 1 : -1, x + 1 < nx ? index + 1 : -1, component, meta.spacing_m[0]);
-    const fromY = component => gradient(y ? index - nx : -1, y + 1 < ny ? index + nx : -1, component, meta.spacing_m[1]);
-    const vx = fromX(1), uy = fromY(0), omega = vx - uy;
-    if (quantity === 'omega_z') return omega;
-    const normal = (fromX(0) - fromY(1)) / 2;
-    return Math.sign(omega) * Math.sqrt(Math.max(0, -normal * normal - vx * uy));
-  }
-  return Math.hypot(field.u[index * 3], field.u[index * 3 + 1], field.u[index * 3 + 2]);
-}
-
-function fieldRange(field, quantity) {
-  const scale = field.meta.display_ranges?.[quantity];
-  if (scale?.length === 2) return scale;
-  if (quantity === 'alpha' || quantity === 'interface') return [0, 1];
-  if (quantity === 'omega_z') return [-20, 20];
-  if (quantity === 'swirl') return [-10, 10];
-  if (quantity === 'u' || quantity === 'v' || quantity === 'w') {
-    const speed = field.meta.velocity_scale_m_s * (quantity === 'u' ? 1 : .3);
-    return [-speed, speed];
-  }
-  if (quantity === 'speed') return [0, field.max || 1];
-  let min = Infinity, max = -Infinity;
-  for (let index = 0; index < field.mask.length; index++) {
-    if (field.mask[index]) continue;
-    const value = field.p[index];
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-  }
-  return Number.isFinite(min) && Number.isFinite(max) ? [min, max] : [0, 1];
 }
 
 // Interpolate the displayed field from its wet samples, including at the STL cut.
@@ -182,11 +126,21 @@ function sameMask(left, right) {
 
 export async function createFieldScene(canvas, navCube) {
   const scene = await createVolumeScene(canvas, {navCube});
+  scene.setBackground(0x0d1528);
   let mask, dimensions, spacing, edges, body = [], cloud, current, currentColor, showParticles = false;
   let surface, stlSlices, geometryVersion = 0;
   let tracerSubsteps;
   let lineField, lineDensity, lineData;
   let surfaceField, phaseMesh;
+
+  function resetView() {
+    if (current?.meta.planar) {
+      scene.focusSlice(2, .5);
+      return;
+    }
+    scene.fit();
+    scene.setViewDirection([0.32, -0.74, 1.12]);
+  }
 
   function draw(field, options) {
     const {dim, meta, mask: nextMask, u, p} = field;
@@ -237,7 +191,7 @@ export async function createFieldScene(canvas, navCube) {
       range = [-limit, limit];
     }
     const palette = options.quantity === 'speed' && !reference ? SPEED_COLORS : PRESSURE_COLORS;
-    const color = value => colorRamp(value, range, palette);
+    const color = value => 'rgb(' + colorRgb(value, range, palette).join(',') + ')';
     currentColor = index => color(read(index));
     const clip = isInterface ? null : stlSlices?.(axis, index);
     const cut = isInterface ? [] : sliceFaces(field, axis, index, color, read, edges, clip);
@@ -266,11 +220,7 @@ export async function createFieldScene(canvas, navCube) {
         },
       });
     }
-    if (geometryChanged) {
-      scene.fit();
-      if (meta.planar) scene.focusSlice(axis, index + .5);
-      else scene.setViewDirection([0.32, -0.74, 1.12]);
-    }
+    if (geometryChanged) resetView();
     if (options.lines && (lineField !== field || lineDensity !== density)) {
       lineData = volumeStreamlines(field, density);
       lineField = field;
@@ -300,10 +250,7 @@ export async function createFieldScene(canvas, navCube) {
 
   return {
     onFrame: scene.onFrame, captureCameraView: scene.captureCameraView, restoreCameraView: scene.restoreCameraView,
-    draw, advanceParticles, reset: () => {
-      if (current?.meta.planar) scene.focusSlice(2, .5);
-      else {scene.fit(); scene.setViewDirection([0.32, -0.74, 1.12]);}
-    },
+    draw, advanceParticles, reset: resetView,
     clear() {
       if (!current) return;
       scene.display({dim: dimensions, edges, body, cut: [], visible: {}});

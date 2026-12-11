@@ -46,6 +46,7 @@ class Case:
             self.near = torch.from_numpy(data["near"]).to(device) & self.valid
             self.wake = torch.from_numpy(data["wake"]).to(device) & self.valid
             self.speed = float(data["speed"])
+        self.underbody = self.underbody_points()
         self.warp = None
         if model is not None and model.warp_background:
             from latent_loop.warp_cases import bind_case
@@ -60,9 +61,27 @@ class Case:
     def observations(self):
         return self.static["wet"][:, None] * self.channel
 
-    def points(self, count):
+    def underbody_points(self):
+        if not any(source in self.name for source in ("-ahmedml-", "-windsorml-", "-flow360-windsor")):
+            return torch.zeros_like(self.near)
+        xyz, *_, wall = self.query
+        below = self.near & (wall[:, 3] > 0) & (wall[:, 6] < -.5)
+        if below.any():
+            # Keep the low, downward-facing sampled wall patches on vehicle cases.
+            wall_height = xyz[:, 2] + wall[:, 3]
+            below &= wall_height <= wall_height[below].median() + .03
+        return below
+
+    def points(self, count, sampling="legacy"):
         local = (self.near | self.wake)
         probability = (self.measure + 1e-8) * self.valid
+        if sampling != "legacy":
+            if sampling == "mixed":
+                regions = [(local, count // 3)]
+            else:
+                regions = [(self.underbody, count // 6), (self.near, count // 6), (self.wake, count // 6)]
+            indices = sample_query_points(probability, self.valid, count, regions)
+            return indices, tuple(q[indices] for q in self.query)
         global_ids = torch.multinomial(probability, min(count, int(self.valid.sum())), replacement=False)
         regional = local.nonzero().flatten()
         if len(regional):
@@ -71,6 +90,22 @@ class Case:
         else:
             indices = global_ids
         return indices, tuple(q[indices] for q in self.query)
+
+
+def sample_query_points(probability, valid, count, regions):
+    """Fill a fixed, unique point budget, returning unused regional quotas to the domain."""
+    available = valid.clone()
+    remaining = min(count, int(available.sum()))
+    selected = []
+    for mask, budget in (*regions, (valid, count)):
+        candidates = available & mask
+        take = min(budget, remaining, int(candidates.sum()))
+        if take:
+            points = torch.multinomial(probability * candidates, take, replacement=False)
+            selected.append(points)
+            available[points] = False
+            remaining -= take
+    return torch.cat(selected) if selected else torch.empty(0, dtype=torch.long, device=valid.device)
 
 
 def field_loss(prediction, target, channel):
@@ -304,7 +339,7 @@ def train(args):
                 use = False
             parameter.requires_grad_(use)
         parameters = [p for p in model.parameters() if p.requires_grad]
-        rates = {"codec": .0008, "predictor": .00045, "diffusion": .00035, "closed": .00012}
+        rates = {"codec": .0008, "predictor": args.predictor_lr, "diffusion": .00035, "closed": .00012}
         optimizer = torch.optim.AdamW(parameters, lr=rates[stage], fused=device.type == "cuda")
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=rates[stage] * .15)
         @lru_cache(maxsize=10)
@@ -326,7 +361,7 @@ def train(args):
             horizon = min(horizon, available - 1) if not case.steady else 1
             first = 0 if case.steady else rng.randrange(available - horizon)
             pair = None if case.steady else min(first + rng.randint(4, 9), available - 1)
-            ids, query = case.points(args.queries)
+            ids, query = case.points(args.queries, args.point_sampling)
             observations = case.observations()
             measure = case.measure[ids]
             near = case.near[ids]
@@ -713,6 +748,9 @@ def main():
     fit.add_argument("output", type=Path)
     fit.add_argument("--steps", nargs=4, type=int, default=(400, 425, 300, 225))
     fit.add_argument("--queries", type=int, default=768)
+    fit.add_argument("--point-sampling", choices=("legacy", "mixed", "stratified"), default="legacy",
+                     help="Fixed-budget mixed or separate near-wall, wake and underbody quotas")
+    fit.add_argument("--predictor-lr", type=float, default=.00045)
     fit.add_argument("--stages", action="store_true")
     fit.add_argument("--profile", choices=tuple(PROFILES), default="c")
     fit.add_argument("--init-checkpoint", type=Path)
@@ -750,6 +788,7 @@ def main():
     torch.set_num_threads(args.threads)
     if args.command == "train":
         if (min(args.steps) < 0 or not any(args.steps) or args.queries < 1
+                or not math.isfinite(args.predictor_lr) or args.predictor_lr <= 0
                 or args.rollout < 0 or not 0 <= args.transient_share <= 1
                 or args.one_step < 0 or args.rms_anchor < 0
                 or args.delta_anchor < 0 or args.state_anchor < 0

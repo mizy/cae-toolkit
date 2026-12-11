@@ -5,49 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="cfd-accuracy.css">
-  <link rel="stylesheet" href="planar-benchmark.css?v=2">
+  <link rel="stylesheet" href="planar-benchmark.css?v=4">
+  <link rel="stylesheet" href="planar-workbench.css?v=3">
   <title>二维 MAC · 平板 Poiseuille</title>
 </head>
-<body>
+<body data-planar-view>
 <main>
   <header class="page-header">
-    <div><a class="home-link" href="./">案例库</a><h1 id="title">二维 MAC 基准</h1></div>
-    <button id="export" type="button" disabled>查看报告 JSON</button>
+    <div><a class="home-link" href="./">项目库</a><h1 id="title">二维 MAC 基准</h1></div>
+    <button id="export" data-planar-export type="button" disabled>查看报告 JSON</button>
   </header>
   <p id="status" role="status">正在载入基准</p>
-  <div id="benchmark" hidden>
-    <nav class="mode-tabs" role="tablist" aria-label="求解模式">
-      <button id="startup" role="tab" aria-controls="case-panel" aria-selected="true" type="button">非稳态</button>
-      <button id="steady" role="tab" aria-controls="case-panel" aria-selected="false" type="button" tabindex="-1">稳态</button>
-    </nav>
-    <section id="case-panel" class="panel" role="tabpanel" aria-labelledby="startup">
-      <div class="controls">
-        <button id="run" class="primary" type="button">运行非稳态</button>
-        <div id="timeline" class="timeline" hidden>
-          <button id="play" type="button">播放</button>
-          <label>物理时间 <input id="slider" type="range" min="0" step="1"></label>
-        </div>
-        <output id="time"></output>
-      </div>
+  <div id="benchmark" data-planar-ready hidden>
+    <section id="case-panel" class="panel" data-planar-result aria-label="二维流场">
+      <div class="planar-commands"></div>
       <section class="fields" aria-labelledby="field-title">
         <div class="plot-toolbar">
           <h2 id="field-title">全场逐格对照</h2>
-          <label>场量 <select id="quantity"><option value="u">流向速度 U</option><option value="v">横向速度 V</option><option value="p">表压 p</option></select></label>
         </div>
         <div id="comparison-note" class="comparison-note" hidden>
           <p id="comparison-message"></p>
           <button id="matched-frame" type="button">查看同一时刻对照</button>
         </div>
-        <div class="field-panes">
-          <figure><figcaption id="computed-title">二维 MAC 求解</figcaption><canvas id="computed" aria-label="二维 MAC 求解场" role="img"></canvas></figure>
-          <figure><figcaption id="reference-title">解析参考</figcaption><canvas id="analytic" aria-label="参考场" role="img"></canvas></figure>
-          <figure><figcaption id="error-title">逐格误差 · 独立色标</figcaption><canvas id="error" aria-label="逐格有符号误差" role="img"></canvas></figure>
+        <div class="field-panes" data-planar-comparison>
+          <figure><figcaption id="computed-title">二维 MAC 求解</figcaption><canvas id="computed" aria-label="二维 MAC 求解场" role="img"></canvas><div class="field-colorbar" data-colorbar="computed"><span></span><i class="bar"></i><span></span></div></figure>
+          <figure><figcaption id="reference-title">解析参考</figcaption><canvas id="analytic" aria-label="参考场" role="img"></canvas><div class="field-colorbar" data-colorbar="analytic"><span></span><i class="bar"></i><span></span></div></figure>
+          <figure><figcaption id="error-title">逐格误差 · 独立色标</figcaption><canvas id="error" aria-label="逐格有符号误差" role="img"></canvas><div class="field-colorbar" data-colorbar="error"><span></span><i class="bar"></i><span></span></div></figure>
         </div>
         <div class="field-scales"><span id="common-scale"></span><span id="error-scale"></span></div>
         <p id="pressure-note" hidden></p>
         <p id="probe" aria-live="polite"></p>
+        <div id="field-tooltip" class="field-tooltip" hidden></div>
       </section>
-      <section class="scenario" aria-labelledby="scenario-title">
+      <section class="scenario" data-planar-setup aria-labelledby="scenario-title">
         <h2 id="scenario-title">场景与条件</h2>
         <div class="channel-diagram" aria-label="入口在左，出口在右">
           <div class="channel-port"><span id="inlet-label">入口表压</span><strong id="inlet"></strong></div>
@@ -62,7 +52,7 @@
         <p id="scenario-note">平板流的流向速度只随高度变化。<a href="./?case=planar-square">查看二维方柱绕流</a></p>
         <p id="mesh-tools" hidden><a href="planar.html">查看切割网格与编辑工况 JSON</a></p>
       </section>
-      <section class="details" aria-labelledby="metric-title">
+      <section class="details" data-planar-metrics aria-labelledby="metric-title">
         <h2 id="metric-title">精度与守恒</h2>
         <dl id="metrics"></dl>
         <p id="reference-source"></p>
@@ -75,6 +65,6 @@
   <textarea id="report-json" aria-label="报告 JSON" rows="10" readonly></textarea>
   <div class="actions"><button id="copy" type="button">复制 JSON</button><span id="copy-status" role="status"></span></div>
 </dialog>
-<script type="module" src="planar-benchmark.js?v=6"></script>
+<script type="module" src="planar-benchmark.js?v=14"></script>
 </body>
 </html>

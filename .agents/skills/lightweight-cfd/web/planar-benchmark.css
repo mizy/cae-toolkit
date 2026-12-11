@@ -1,6 +1,3 @@
-.mode-tabs button[aria-selected="true"] { background: #203d44; border-color: #76c6b4; font-weight: 650; }
-#run { margin-inline-start: 0; }
-#time { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: #b2c5cd; }
 .fields { margin: 14px 16px 0; border: 1px solid #2e4753; border-radius: 5px; background: #091820; }
 .comparison-note { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; margin: 0 12px 10px; padding: 7px 10px; background: #142530; border-left: 2px solid #e2b680; color: #eddbc5; font-size: .88rem; }
 .comparison-note p { flex: 1 1 19em; }
@@ -16,8 +13,36 @@ figcaption { font-weight: 650; margin-bottom: 4px; font-size: .88rem; }
 #error-scale[data-unpaired]::before { display: none; }
 .field-scales, #probe, #pressure-note, #reference-source { padding: 7px 12px; color: #b2c5cd; font-size: .88rem; }
 #probe { border-top: 1px solid #2e4753; color: #e3eef0; }
+#probe { display: none; }
+.field-tooltip {
+  position: fixed; z-index: 30; pointer-events: none; min-width: 180px; max-width: 260px;
+  padding: 8px 10px; border: 1px solid #496570; border-radius: 6px;
+  background: #102026; color: #e3eef0; font-size: .84rem; line-height: 1.35;
+  box-shadow: 0 4px 16px #00000055;
+}
+.field-tooltip strong { display: block; margin-bottom: 4px; color: #9fd7ff; }
+.field-tooltip div { display: flex; justify-content: space-between; gap: 10px; }
+.field-tooltip span { color: #b2c5cd; }
+.field-tooltip b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.field-colorbar { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center;
+  padding: 4px 12px 8px; font-size: .8rem; color: #b2c5cd; font-variant-numeric: tabular-nums; }
+.field-colorbar .bar { height: 8px; border-radius: 4px; border: 1px solid #496570; }
+.field-colorbar .mid { text-align: center; color: #7a9aa5; }
 #reference-source { padding-inline: 0; }
 @media(max-width:700px) {
   .field-panes { grid-template-columns: minmax(0,1fr); }
   .fields { margin-inline: 9px; }
+}
+/* Three side-by-side fields drop to roughly 210 px wide in the docked
+   workbench pane. Stack them below 1100 px so each field keeps its detail. */
+@media (max-width: 1100px) {
+  .field-panes { grid-template-columns: minmax(0,1fr); }
+  /* Stacked fields would push the shared colour scale three screens down,
+     so keep the legend with the title instead of below every panel. */
+  .fields { display: flex; flex-direction: column; }
+  .fields > .plot-toolbar { order: 0; }
+  .fields > .comparison-note { order: 1; }
+  .fields > .field-scales { order: 2; }
+  .fields > .field-panes { order: 3; }
+  .fields > #probe { order: 4; }
 }

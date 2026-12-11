@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="workbench-theme.css">
-  <link rel="stylesheet" href="workbench.css?v=4">
+  <link rel="stylesheet" href="workbench.css?v=7">
   <title>轻量 CFD 工作台</title>
 </head>
 <body>
@@ -15,7 +15,7 @@
       轻量 CFD<span class="brand-detail">工作台</span>
     </a>
     <div class="workbench-nav">
-      <a id="catalogue-link" class="catalogue-link" href="./" aria-controls="catalogue" aria-expanded="true" aria-current="page">案例库</a>
+      <a id="catalogue-link" class="catalogue-link" href="./" aria-controls="catalogue" aria-expanded="true" aria-current="page">项目库</a>
       <strong id="active-case" hidden></strong>
     </div>
     <div class="shell-actions">
@@ -26,19 +26,23 @@
   <main id="catalogue" class="catalogue" aria-labelledby="catalogue-heading">
     <div class="catalogue-inner">
       <div class="catalogue-top">
-        <h1 id="catalogue-heading" tabindex="-1">案例库</h1>
+        <h1 id="catalogue-heading" tabindex="-1">项目库</h1>
         <div class="catalogue-filters">
-          <input id="case-search" type="search" placeholder="搜索案例" aria-label="搜索案例" autocomplete="off">
+          <input id="case-search" type="search" placeholder="搜索内置案例" aria-label="搜索内置案例" autocomplete="off">
           <select id="case-category" aria-label="案例分类">
             <option value="">全部分类</option>
           </select>
         </div>
-        <button class="shell-button" type="button" id="import-local">导入文件</button>
+        <button class="shell-button" type="button" id="import-local">导入项目</button>
+      </div>
+      <div class="catalogue-switch" role="group" aria-label="项目类型">
+        <button type="button" data-library="project" aria-pressed="false">用户项目</button>
+        <button type="button" data-library="builtin" aria-pressed="true">内置案例</button>
       </div>
       <p id="library-notice" role="status" hidden></p>
       <div id="case-groups" aria-busy="true"></div>
-      <p id="no-cases" role="status" hidden>没有匹配的案例。</p>
-      <noscript>请启用 JavaScript 以打开轻量 CFD 案例。</noscript>
+      <p id="no-cases" role="status" hidden></p>
+      <noscript>请启用 JavaScript 以打开轻量 CFD 项目库。</noscript>
     </div>
   </main>
   <dialog id="import-options" aria-labelledby="import-heading">
@@ -46,10 +50,10 @@
       <h2 id="import-heading">导入文件</h2>
       <label for="import-target">结果归档位置</label>
       <select id="import-target" autofocus>
-        <option value="">新案例</option>
-        <option value="active">当前场景</option>
+        <option value="">新用户项目</option>
+        <option value="active">当前用户项目</option>
       </select>
-      <p>工况 JSON 和 STL 会创建新案例。</p>
+      <p>导入工况 JSON 或 STL 会创建用户项目。结果文件可以归档到当前用户项目。</p>
       <div class="import-actions">
         <button class="shell-button" value="cancel">取消</button>
         <button class="shell-button catalogue-primary" id="choose-local-file" type="button">选择文件</button>
@@ -60,6 +64,6 @@
   <main id="workspace" class="workspace" aria-label="CFD 工作区" hidden>
     <p id="pane-status" class="pane-status" role="status" hidden></p>
   </main>
-  <script type="module" src="workbench.js?v=7"></script>
+  <script type="module" src="workbench.js?v=16"></script>
 </body>
 </html>

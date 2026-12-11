@@ -10,6 +10,15 @@
 [data-cfd-pane="refinement"] label:has(#example) { display: flex !important; }
 [data-cfd-pane] [hidden] { display: none !important; }
 [data-cfd-pane] body.project { --workbench-chrome-height: 0px; }
+[data-cfd-pane] body.project > main > .topbar,
+[data-cfd-pane] body.project > main > .casebar { display: none !important; }
+[data-cfd-pane] body.project .vhead > .intro {
+  max-width: min(34vw, 420px);
+  flex: 0 1 auto;
+}
+[data-cfd-pane] body.project .vhead > .intro h1 {
+  font-size: 13px;
+}
 [data-cfd-pane] body > main {
   width: 100%; max-width: none; margin: 0;
   min-height: 100dvh; padding: var(--wb-content-top) clamp(10px, 2vw, 24px) 42px;
@@ -21,7 +30,7 @@
   color: var(--wb-text); background: var(--wb-input); border-color: var(--wb-line); accent-color: var(--wb-blue);
 }
 [data-cfd-pane] :is(button.primary, .pane-toolbar .pane-primary):not(:disabled) {
-  color: var(--wb-on-blue); background: var(--wb-blue); border-color: transparent;
+  color: var(--wb-on-blue); background: var(--wb-rose); border-color: transparent;
 }
 [data-cfd-pane] :is(button[aria-selected="true"], button[aria-pressed="true"], .pane-tool-item[aria-expanded="true"]) {
   color: var(--wb-rose); background: var(--wb-selection); border-color: var(--wb-line);
@@ -32,18 +41,44 @@
 [data-cfd-pane] :is(#status, .readout, .help, .metric, .metrics, .mesh-legend, .field-scales, .experiment-metrics) { color: var(--wb-muted); }
 [data-cfd-pane] :is(.pane-window-body, .pane-toolbar) :is(label, summary, small, h2, p, dt) { color: var(--wb-muted); }
 [data-cfd-pane] .pane-toolbar {
-  position: fixed; z-index: 18; top: 10px; right: 12px; left: auto;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px;
-  padding: 4px; width: max-content; max-width: calc(100% - var(--wb-shell-width, 345px) - 20px);
+  position: fixed; z-index: 18; inset: 6px 8px auto auto;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  width: max-content; max-width: calc(100% - var(--wb-shell-width, 65px) - 16px);
+  gap: 5px 8px; padding: 3px 5px;
+  color: var(--wb-text); background: var(--wb-glass);
+  border: 1px solid var(--wb-line); border-radius: 11px; box-shadow: var(--wb-shadow);
 }
+[data-cfd-pane] .pane-toolbar > :is(.pane-modes, .pane-result-controls, .pane-actions) {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  min-width: 0; max-width: 100%; gap: 5px;
+}
+[data-cfd-pane] .pane-toolbar > :is(.pane-modes, .pane-result-controls, .pane-actions):not(:has(> :not([hidden]))) { display: none; }
+[data-cfd-pane] .pane-modes > label { font-size: 0; }
+[data-cfd-pane] .pane-modes .mode-tabs {
+  flex-wrap: nowrap; gap: 2px; padding: 2px;
+  border: 1px solid var(--wb-line); border-radius: 10px; background: var(--wb-input);
+}
+[data-cfd-pane] .pane-modes #mode { max-width: 155px; }
 [data-cfd-pane] .pane-toolbar :is(button,select,a) {
-  font-size: 12px; padding: 4px 7px; min-height: 30px; border-radius: 7px;
+  font-size: 12px; padding: 4px 7px; min-height: 30px; border-radius: 7px; white-space: nowrap;
 }
 [data-cfd-pane] .pane-toolbar > label { font-size: 12px; }
 [data-cfd-pane] .pane-toolbar :is(.mode-tabs, #startup-controls, .actions) { margin: 0; gap: 3px; }
-[data-cfd-pane] .pane-toolbar .mode-tabs a { color: var(--wb-text); border-color: var(--wb-line); }
-[data-cfd-pane] .pane-toolbar .mode-tabs [aria-selected="true"] { color: var(--wb-rose); background: var(--wb-selection); }
+[data-cfd-pane] .pane-toolbar .mode-tabs :is(button,a) {
+  min-height: 26px; padding: 3px 14px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--wb-muted); font-weight: 550;
+}
+[data-cfd-pane] .pane-toolbar .mode-tabs :is(button,a):hover {
+  background: var(--wb-hover); color: var(--wb-text);
+}
+[data-cfd-pane] .pane-toolbar .mode-tabs [aria-selected="true"] {
+  color: var(--wb-on-blue); background: var(--wb-blue); font-weight: 650;
+  box-shadow: 0 1px 3px #0000001f;
+}
 [data-cfd-pane] .pane-toolbar .pane-tools-button[data-has-open="true"] { color: var(--wb-rose); background: var(--wb-selection); }
+[data-cfd-pane] .pane-result-controls label { display: flex; gap: 5px; align-items: center; color: var(--wb-muted); font-size: 12px; white-space: nowrap; }
+[data-cfd-pane] .pane-compare-switch { display: flex; gap: 3px; padding: 2px; border: 1px solid var(--wb-line); border-radius: 9px; }
+[data-cfd-pane] .pane-compare-switch button:not([aria-pressed="true"]) { background: transparent; border-color: transparent; }
 [data-cfd-pane] .pane-tool-menu {
   position: fixed; z-index: 66; min-width: 166px; max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--wb-tool-top, 65px) - 8px);
   overflow: auto; display: grid; gap: 2px; padding: 5px;
@@ -94,8 +129,12 @@
 [data-cfd-pane] [data-comparison-off] .field-panes { grid-template-columns: minmax(0, 1fr); }
 [data-cfd-pane] [data-comparison-off] .experiment-fields { grid-template-columns: minmax(0, 1fr); }
 [data-cfd-pane] [data-comparison-off] :is(.field-panes,.experiment-fields) > figure:not(:first-child),
+[data-cfd-pane] [data-comparison-off] .comparison-stack > .section-comparison,
 [data-cfd-pane] [data-comparison-off] #error-scale { display: none; }
 [data-cfd-pane] .pane-result-area { min-height: calc(100dvh - var(--wb-content-top) - 64px); display: grid; align-content: center; }
+[data-cfd-pane] .comparison-stack .planar-field-overview .plot-viewport {
+  max-height: clamp(175px, 39dvh, 355px);
+}
 [data-cfd-pane] :is(.field-panes,.experiment-fields) > figure { background: transparent; border-color: var(--wb-line); }
 [data-cfd-pane] [data-comparison-off] .field-panes canvas { object-fit: contain; max-height: max(210px, calc(100dvh - 186px)); }
 [data-cfd-pane] [data-comparison-off] .experiment-fields .plot-viewport { max-height: max(210px, calc(100dvh - 160px)); }
@@ -117,7 +156,6 @@
   --muted: var(--wb-muted); --accent: var(--wb-blue);
   color: var(--wb-text); background: var(--wb-viewport); color-scheme: inherit;
 }
-[data-cfd-pane] .project .vhead.pane-toolbar { inset: 10px 12px auto auto; pointer-events: auto; gap: 3px; padding: 4px; }
 [data-cfd-pane] .project .layout { height: 100dvh; border: 0; }
 [data-cfd-pane] .project .legend { background: var(--wb-glass); color: var(--wb-text); border-color: var(--wb-line); }
 [data-cfd-pane] .project .legend #step { margin: 0; }
@@ -132,13 +170,21 @@
 [data-cfd-pane][data-workbench-immersive] .project #view-navigation { visibility: hidden; }
 [data-cfd-pane] .project .pane-stat-window { display: flex; gap: 6px; align-items: center; }
 @media (max-width: 820px) {
-  [data-cfd-pane] { --wb-content-top: 112px; }
-  [data-cfd-pane] .pane-toolbar, [data-cfd-pane] .project .vhead.pane-toolbar {
-    top: 55px; left: 8px; right: auto; max-width: calc(100% - 16px); justify-content: flex-start;
-  }
   [data-cfd-pane] .pane-status-chip { bottom: 50px; max-width: 62vw; }
   [data-cfd-pane] .project .legend { max-width: 68vw; }
   [data-cfd-pane] .project #view-navigation { bottom: 90px; }
+}
+@media (max-width: 760px) {
+  [data-cfd-pane] .pane-toolbar .mode-tabs :is(button,a) { padding-inline: 9px; }
+}
+@media (max-width: 610px) {
+  [data-cfd-pane] .pane-toolbar { top: 50px; max-width: calc(100% - 16px); justify-content: space-between; }
+  [data-cfd-pane] .pane-actions { margin-inline-start: auto; }
+  [data-cfd-pane] .pane-modes #mode { max-width: 115px; text-overflow: ellipsis; }
+}
+@media (max-width: 420px) {
+  [data-cfd-pane] .pane-toolbar .mode-tabs :is(button,a) { padding-inline: 6px; }
+  [data-cfd-pane] .pane-result-controls #quantity-label { font-size: 0; gap: 0; }
 }
 @media (pointer: coarse) { [data-cfd-pane] :is(.pane-toolbar,.pane-window-head) button { min-height: 38px; } }
 /* Cells use their scientific color, independently of control accents. */

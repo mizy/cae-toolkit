@@ -10,12 +10,16 @@ use wgpu::BufferUsages as U;
 
 #[path = "local_pressure.rs"]
 mod gaussian;
+#[path = "local_steady.rs"]
+mod steady;
 
 const TILE: u32 = 64;
 const CELL_STATE_BYTES: u64 = 160;
 const FACE_STATE_BYTES: u64 = 32;
 const VECTOR_BYTES: u64 = 16;
 const PRESSURE_CHUNKS: [u32; 6] = [24, 48, 96, 144, 144, 144];
+const MAX_TIME_STEP_GROWTH: f32 = 1.2;
+const MAX_TIME_STEP_RETRIES: u32 = 8;
 
 #[derive(Clone, Copy)]
 #[repr(usize)]
@@ -210,6 +214,10 @@ pub struct LocalMac {
     cut_transport_edges: Option<u32>,
     buffer_bytes: u64,
     step: u32,
+    time_s: f64,
+    last_step_s: f32,
+    time_step_retries: u32,
+    peak_divergence_gate_ratio: f32,
     last: StepMetrics,
     peak: StepMetrics,
     projection_iterations_dispatched: u32,
@@ -313,7 +321,7 @@ impl LocalMac {
         );
         let params = buffer(
             "local MAC parameters",
-            3 * VECTOR_BYTES,
+            4 * VECTOR_BYTES,
             U::UNIFORM | U::COPY_DST,
         );
         let readback = buffer(
@@ -439,6 +447,7 @@ impl LocalMac {
         if let Some(e) = scope.pop().await {
             return Err(e.to_string());
         }
+        let initial_step_s = case.time_step_s;
         let result = Self {
             case,
             mesh,
@@ -457,23 +466,30 @@ impl LocalMac {
             cut_transport_edges,
             buffer_bytes,
             step: 0,
+            time_s: 0.,
+            last_step_s: initial_step_s,
+            time_step_retries: 0,
+            peak_divergence_gate_ratio: 0.,
             last: StepMetrics::default(),
             peak: StepMetrics::default(),
             projection_iterations_dispatched: 0,
             check_readbacks: 0,
             gaussian_enabled: gaussian.is_some(),
         };
-        result.write_parameters(0.);
+        result.write_parameters(0., initial_step_s);
         Ok(result)
     }
 
-    fn write_parameters(&self, inlet: f32) {
-        let dt = self.case.time_step_s;
+    fn divergence_tolerance(&self, dt: f32) -> f32 {
+        self.case.max_fractional_volume_imbalance_per_step / dt.max(self.case.time_step_s)
+    }
+
+    fn write_parameters(&self, inlet: f32, dt: f32) {
         let physical = [
             dt,
             self.case.kinematic_viscosity_m2_s,
             self.case.density_kg_m3 / dt,
-            self.case.max_fractional_volume_imbalance_per_step / dt,
+            self.divergence_tolerance(dt),
         ];
         let boundary = [inlet, self.case.outlet_pressure_pa, 0., 0.];
         let sizes = [
@@ -486,13 +502,16 @@ impl LocalMac {
                 0
             },
         ];
-        let mut words: [u32; 12] = std::array::from_fn(|i| match i {
+        let words: [u32; 16] = std::array::from_fn(|i| match i {
             0..=3 => sizes[i],
             4..=7 => physical[i - 4].to_bits(),
             10 => self.dual_edges,
-            _ => boundary[i - 8].to_bits(),
+            11 => u32::from(self.case.dual_reconstruction),
+            12 => (dt / self.case.time_step_s).to_bits(),
+            13 => (self.case.density_kg_m3 / self.case.time_step_s).to_bits(),
+            8..=9 => boundary[i - 8].to_bits(),
+            _ => 0,
         });
-        words[11] = u32::from(self.case.dual_reconstruction);
         self.queue
             .write_buffer(&self.params, 0, bytemuck::cast_slice(&words));
     }
@@ -513,19 +532,62 @@ impl LocalMac {
     /// @entry Advance one accepted physical step. Trial velocities and pressure
     /// stay separate until the real GPU divergence, CFL and finite checks pass.
     pub async fn advance(&mut self) -> Result<(), String> {
+        self.advance_with_limit(f32::MAX).await
+    }
+
+    /// @entry Advance to a physical output time independently of step count.
+    pub async fn advance_until(&mut self, time_s: f64) -> Result<(), String> {
+        let rounding_s = time_s.abs().max(f64::from(self.case.time_step_s)) * f64::from(f32::EPSILON);
+        if !time_s.is_finite() || time_s < self.time_s - rounding_s || time_s < 0. {
+            return Err("physical output time must be finite and at or after the accepted time".into());
+        }
+        while time_s - self.time_s > rounding_s {
+            self.advance_with_limit((time_s - self.time_s) as f32).await?;
+        }
+        Ok(())
+    }
+
+    async fn advance_with_limit(&mut self, end_step_limit_s: f32) -> Result<(), String> {
         let next = self
             .step
             .checked_add(1)
             .ok_or("local MAC step counter overflow")?;
-        let ramp = (self.step as f32 / self.case.inlet_ramp_steps.max(1) as f32).min(1.);
+        let adaptive = self.case.adaptive_time_step;
+        let base_dt = self.case.time_step_s;
+        let ramp_steps = (self.time_s / f64::from(base_dt)) as f32;
+        let ramp = (ramp_steps / self.case.inlet_ramp_steps.max(1) as f32).min(1.);
         let inlet = self.case.inlet_speed_m_s
             * if self.case.inlet_ramp_steps == 0 {
                 1.
             } else {
                 ramp
             };
-        let tolerance = self.case.max_fractional_volume_imbalance_per_step / self.case.time_step_s;
-        self.write_parameters(inlet);
+        let mut dt = base_dt;
+        if let Some(control) = adaptive.filter(|_| self.step > 0) {
+            let factor = (control.target_cfl / self.last.momentum_transport_number.max(1e-6))
+                .min(MAX_TIME_STEP_GROWTH);
+            dt = (self.last_step_s * factor).clamp(control.min_step_s, control.max_step_s);
+        }
+        // A final shortened step aligns frame times even below the controller's floor.
+        dt = dt.min(end_step_limit_s);
+        if !dt.is_normal() || !(self.case.density_kg_m3 / dt).is_finite() || !(dt / base_dt).is_normal() {
+            return Err("physical output interval is too small for a local MAC step".into());
+        }
+        for attempt in 0..=MAX_TIME_STEP_RETRIES {
+            let Some(cfl) = self.try_step(next, inlet, dt).await? else { return Ok(()); };
+            self.time_step_retries += u32::from(adaptive.is_some());
+            if let Some(control) = adaptive.filter(|c| attempt < MAX_TIME_STEP_RETRIES && dt > c.min_step_s) {
+                dt = (dt * (control.target_cfl / cfl)).max(control.min_step_s);
+            } else {
+                return Err(format!("local MAC step {next} rejected actual momentum CFL {cfl:.6} above 1"));
+            }
+        }
+        unreachable!("the final CFL attempt must return");
+    }
+
+    async fn try_step(&mut self, next: u32, inlet: f32, dt: f32) -> Result<Option<f32>, String> {
+        let tolerance = self.divergence_tolerance(dt);
+        self.write_parameters(inlet, dt);
         let mut divergence = 0.;
         for (batch, iterations) in PRESSURE_CHUNKS.into_iter().enumerate() {
             let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -596,12 +658,10 @@ impl LocalMac {
                 ));
             }
             divergence = div;
+            if cfl > 1. && div <= tolerance {
+                return Ok(Some(cfl));
+            }
             if div <= tolerance {
-                if cfl > 1. {
-                    return Err(format!(
-                        "local MAC step {next} rejected actual momentum CFL {cfl:.6} above 1"
-                    ));
-                }
                 if let Some(sound) = self.case.sound_speed_m_s {
                     let mach = f64::from(speed) / f64::from(sound);
                     if mach > MAX_INCOMPRESSIBLE_MACH {
@@ -621,16 +681,25 @@ impl LocalMac {
                     );
                 }
                 self.queue.submit([commit.finish()]);
+                let fixed_time = self.case.adaptive_time_step.is_none() && dt == self.case.time_step_s &&
+                    self.time_s == f64::from(dt) * f64::from(self.step);
                 self.step = next;
+                self.last_step_s = dt;
+                if fixed_time {
+                    self.time_s = f64::from(dt) * f64::from(next);
+                } else {
+                    self.time_s += f64::from(dt);
+                }
                 self.last = StepMetrics {
                     max_abs_divergence_s_inv: div,
                     momentum_transport_number: cfl,
                     maximum_normal_speed_m_s: speed,
                 };
                 self.peak.max_abs_divergence_s_inv = self.peak.max_abs_divergence_s_inv.max(div);
+                self.peak_divergence_gate_ratio = self.peak_divergence_gate_ratio.max(div / tolerance);
                 self.peak.momentum_transport_number = self.peak.momentum_transport_number.max(cfl);
                 self.peak.maximum_normal_speed_m_s = self.peak.maximum_normal_speed_m_s.max(speed);
-                return Ok(());
+                return Ok(None);
             }
             if result[3] == 0. {
                 break;
@@ -707,6 +776,10 @@ impl LocalMac {
 
     /// @entry Export accepted velocities and physical pressure on the actual leaves, plus port fluxes.
     pub async fn snapshot_json(&self) -> Result<String, String> {
+        self.snapshot_with_steady_json(None).await
+    }
+
+    async fn snapshot_with_steady_json(&self, steady: Option<serde_json::Value>) -> Result<String, String> {
         let values = self.read_cells_and_ports().await?;
         let (field, ports) = values.split_at(self.mesh.cells.len() * 4);
         #[derive(Serialize)]
@@ -721,6 +794,8 @@ impl LocalMac {
             cell_field: &'a [[f32; 4]],
             step: u32,
             time_s: f64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            adaptive_time_step: Option<serde_json::Value>,
             divergence_tolerance_s_inv: f32,
             last: StepMetrics,
             peak: StepMetrics,
@@ -733,6 +808,8 @@ impl LocalMac {
             check_readbacks: u32,
             gaussian_pressure_kernels: usize,
             #[serde(skip_serializing_if = "Option::is_none")]
+            steady: Option<serde_json::Value>,
+            #[serde(skip_serializing_if = "Option::is_none")]
             cut_transport_edges: Option<u32>,
         }
         serde_json::to_string(&Snapshot {
@@ -744,9 +821,13 @@ impl LocalMac {
             leaves: &self.mesh.leaves,
             cell_field: bytemuck::cast_slice(field),
             step: self.step,
-            time_s: f64::from(self.case.time_step_s) * f64::from(self.step),
-            divergence_tolerance_s_inv: self.case.max_fractional_volume_imbalance_per_step
-                / self.case.time_step_s,
+            steady,
+            time_s: self.time_s,
+            adaptive_time_step: self.case.adaptive_time_step.map(|_| serde_json::json!({
+                "last_step_s": self.last_step_s, "rejected_cfl_trials": self.time_step_retries,
+                "peak_divergence_gate_ratio": self.peak_divergence_gate_ratio,
+            })),
+            divergence_tolerance_s_inv: self.divergence_tolerance(self.last_step_s),
             last: self.last,
             peak: self.peak,
             inlet_flux_m3_s: ports[0],
@@ -785,4 +866,36 @@ pub async fn solve_local_mac_json(
         solver.advance().await.map_err(error)?;
     }
     solver.snapshot_json().await.map_err(error)
+}
+
+/// @entry Compute a transient snapshot at a physical time on the browser's GPU.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub async fn solve_local_mac_until_json(
+    stl: &[u8], case_json: &str, time_s: f64, gaussian_pressure: Option<bool>,
+) -> Result<String, wasm_bindgen::JsValue> {
+    let error = |s: String| wasm_bindgen::JsValue::from_str(&s);
+    let mut plan = LocalMacPlan::prepare(stl, case_json).map_err(error)?;
+    if gaussian_pressure.unwrap_or(false) {
+        plan = plan.with_gaussian_pressure().map_err(error)?;
+    }
+    let mut solver = plan.start().await.map_err(error)?;
+    solver.advance_until(time_s).await.map_err(error)?;
+    solver.snapshot_json().await.map_err(error)
+}
+
+/// @entry Start the local steady solve from the same JSON case on WebGPU.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub async fn solve_local_mac_steady_json(
+    stl: &[u8], case_json: &str, policy_json: &str, gaussian_pressure: Option<bool>,
+) -> Result<String, wasm_bindgen::JsValue> {
+    let error = |s: String| wasm_bindgen::JsValue::from_str(&s);
+    let start = steady::clock_s();
+    let mut plan = LocalMacPlan::prepare(stl, case_json).map_err(error)?;
+    if gaussian_pressure.unwrap_or(false) {
+        plan = plan.with_gaussian_pressure().map_err(error)?;
+    }
+    plan.start().await.map_err(error)?
+        .settle_json(policy_json, steady::clock_s()-start).await.map_err(error)
 }

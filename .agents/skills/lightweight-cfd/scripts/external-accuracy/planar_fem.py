@@ -5,8 +5,6 @@ import json
 from pathlib import Path
 import time
 
-import ngsolve as ng
-from netgen.geom2d import SplineGeometry
 import numpy as np
 
 # Native steps and the display sampling interval. The reference integrates at
@@ -16,6 +14,9 @@ RUNS = {"ramp": (3200, 80, 800, 32000, .001),
 
 
 def make_mesh(case, max_h):
+    import ngsolve as ng
+    from netgen.geom2d import SplineGeometry
+
     (x0, y0), (x1, y1) = case["geometry"]["bounds_m"]
     solid, = case["geometry"]["solids"]
     geo = SplineGeometry()
@@ -57,6 +58,8 @@ def comparison_support(grid):
 
 
 def solve(case, mesh, grid, dt, steps, stride):
+    import ngsolve as ng
+
     bc = case["boundary_conditions"]
     fluid = case["fluid"]
     nu, rho = fluid["kinematic_viscosity_m2_s"], fluid["density_kg_m3"]
@@ -167,6 +170,8 @@ def solve(case, mesh, grid, dt, steps, stride):
 
 
 def main():
+    import ngsolve as ng
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=RUNS)
     parser.add_argument("mac_field", type=Path, help="accepted native planar JSON or JSONL with grid")

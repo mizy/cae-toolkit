@@ -16,12 +16,27 @@ from latent_loop.train import (
     gate_calibration_loss,
     latent_direction_loss,
     load,
+    sample_query_points,
     save,
     velocity_regression_guard,
 )
 from latent_loop.warp import CaseWarp, CoordinateWarp, GeometryDistance, centers, fluid_mass
 from latent_loop.warp_cases import geometry_distance
 from latent_loop.warp_export import InverseGraph, tables
+
+
+def test_regional_query_sampling_respects_budget_validity_and_overlapping_regions():
+    valid = torch.tensor([True] * 12 + [False, False])
+    weights = valid.float()
+    underbody = torch.arange(len(valid)) < 2
+    near = torch.arange(len(valid)) < 5
+    wake = torch.arange(len(valid)) >= 12
+    regions = ((underbody, 2), (near, 2), (wake, 2))
+    chosen = sample_query_points(weights, valid, 9, regions)
+    assert len(chosen) == len(chosen.unique()) == 9
+    assert valid[chosen].all()
+    assert underbody[chosen[:2]].all() and near[chosen[2:4]].all()
+    assert sample_query_points(weights, valid, 20, regions).sort().values.tolist() == list(range(12))
 
 
 def test_candidate_feedback_is_independent_of_diffusion_readout():

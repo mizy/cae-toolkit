@@ -1,5 +1,5 @@
 import {loadLocalInput,saveWorkbenchConfig,saveWorkbenchRecord} from './workbench-records.js';
-import {bindViewportTheme} from './workbench-tools.js';
+import {bindViewportTheme} from './workbench-tools.js?v=8';
 // @entry Run accepted two-phase MAC states in the browser and display their fields.
 import init,{VofTank} from './pkg-vof/lightweight_cfd_vof.js';
 import {createVolumeScene} from './vendor/mz-3d-viewer/scene.js';

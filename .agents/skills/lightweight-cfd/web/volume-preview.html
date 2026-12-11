@@ -14,16 +14,16 @@
 .project label.grid-toggle{display:flex}.project [hidden]{display:none!important}.project .vhead,.project .vfoot{pointer-events:none}.project .vhead button{pointer-events:auto}
 .view-actions{display:flex;align-items:flex-start;gap:5px}.view-actions button{white-space:nowrap}.camera:disabled{opacity:.5}
 </style>
-<link rel="stylesheet" href="./volume-workbench.css?layout=3" data-workbench-style>
+<link rel="stylesheet" href="./volume-workbench.css?layout=4" data-workbench-style>
 <link rel="stylesheet" href="./viewer/nav-cube.css" data-workbench-style>
 </head><body><main>
-<div class="topbar"><span class="brand" aria-hidden="true"><i></i><i></i><i></i></span><b>轻量风洞</b><span class="sep">/</span><span>三维 CFD 工作台</span><a href="./" data-project data-workbench-home>案例库</a></div>
+<div class="topbar"><span class="brand" aria-hidden="true"><i></i><i></i><i></i></span><b>轻量风洞</b><span class="sep">/</span><span>三维 CFD 工作台</span><a href="./" data-project data-workbench-home>项目库</a></div>
 <div class="casebar"><header class="intro"><div><h1 id="case-title">锥形体绕流</h1><p id="case-subtitle">有限展向实体 · 三维不可压缩流 · 规则体网格</p></div><span class="state" role="status" id="status">读取 CFD 全场</span></header>
 <div id="case-actions-slot" data-project></div>
 <div id="solver-bar" class="solver-bar" data-project>
 <label>算例 <select id="example"><option value="ahmed">Ahmed 体 · 25°</option><option value="wind-tunnel">数值风洞 · Ahmed 25°</option><option value="ahmed-les">Ahmed 体 · Smagorinsky LES</option><option value="tapered">有限展向锥形体</option><option value="cylinder">圆柱涡街 · Re 100</option></select></label>
 <label id="tunnel-wall-label" hidden>试验段壁面 <select id="tunnel-walls"><option value="closed">固定壁面</option><option value="slip-ceiling">固定地板、侧壁 · 滑移顶壁</option><option value="ground-only">固定地板 · 滑移顶壁、侧壁</option></select></label>
-<label data-live-only>求解模式 <select id="mode"><option value="transient">非稳态 · 时间推进</option><option value="steady">稳态 · 收敛判定</option></select></label>
+<label data-live-only>求解模式 <select id="mode"><option value="transient">非稳态</option><option value="steady">稳态</option></select></label>
 <label data-live-only>求解网格 <select id="resolution" title="切换网格会重新载入该档工况"><option value="5">5 mm · 加密</option><option value="10">10 mm · 标准</option></select></label>
 <label id="budget-label" hidden>稳态步数上限 <input type="number" id="budget" min="1" max="1000000" step="1" value="8000"></label>
 <button id="steady-reset" class="restart" hidden>重设稳态工况</button>
@@ -98,4 +98,4 @@
 <div class="chart-panel" data-project><div><small>升力 Fy</small><strong id="lift">—</strong></div><svg viewBox="0 0 600 48" preserveAspectRatio="none" role="img" aria-label="总升力随时间变化"><path id="lift-line" fill="none" stroke="#98572b" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><small id="lift-bounds"></small></div>
 </div><div class="solver-bar results-footer" data-project data-live-only><time id="force-range"></time><a id="snapshot-spectrum" href="./acoustics.html#loading">分析原生快照的升阻力频谱</a></div>
 <details><summary>工况与数据来源</summary><p id="source"></p><p id="validation" hidden></p><p id="display-note">Ahmed 案例可切换显示原始三角面和固体体素掩码的表面。示踪粒子沿当前三维速度场播放。暂停求解后，粒子仍可独立播放。拖动位置滑块可固定切面，勾选「扫动切面」可沿法向往返观察。瞬时流线与粒子可独立显示。</p></details></div>
-</main><script type="module" src="./volume-preview.js"></script></body></html>
+</main><script type="module" src="./volume-preview.js?preset=1"></script></body></html>

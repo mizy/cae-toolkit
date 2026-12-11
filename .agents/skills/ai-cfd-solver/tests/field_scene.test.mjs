@@ -11,6 +11,7 @@ test('the 3D scene tracks physical grid, frame, and selected field', async () =>
     streamlines: (...args) => calls.lines.push(args),
     updateParticles: (...args) => calls.particles.push(args),
     fit: () => calls.fit++,
+    setBackground() {},
     setSurface: value => calls.surface.push(value),
     setViewDirection: value => calls.direction.push(value),
     setProjection() {},
@@ -39,6 +40,7 @@ test('the 3D scene tracks physical grid, frame, and selected field', async () =>
       'const {volumeMesh} = globalThis.__cfdSceneTest;')
     .replace("import {createStlSlices, exteriorSamplingWeights} from '/lightweight/volume-stl-slice.js';",
       'const {createStlSlices, exteriorSamplingWeights} = globalThis.__cfdSceneTest;');
+  source = source.replace("'./field_values.mjs'", JSON.stringify(new URL('./field_values.mjs', path).href));
   const {createFieldScene} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
   const scene = await createFieldScene({clientWidth: 800}, null);
   const field = {

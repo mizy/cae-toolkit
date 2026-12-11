@@ -7,29 +7,21 @@
   <link rel="stylesheet" href="cfd-accuracy.css">
   <link rel="stylesheet" href="planar-experiment.css?v=5">
   <link rel="stylesheet" href="planar-section-comparison.css?v=2">
+  <link rel="stylesheet" href="planar-workbench.css?v=3">
   <title>二维 CFD 实验对照</title>
 </head>
-<body>
+<body data-planar-view>
 <main>
   <header class="page-header">
-    <div><a class="home-link" href="./">案例库</a><h1 id="title">二维 CFD 实验对照</h1></div>
-    <a id="download" class="action" hidden download>下载对照数据</a>
+    <div><a class="home-link" href="./">项目库</a><h1 id="title">二维 CFD 实验对照</h1></div>
+    <a id="download" class="action" data-planar-export hidden download>下载对照数据</a>
   </header>
   <p id="status" role="status">正在读取实验数据</p>
-  <div id="experiment" hidden>
-    <nav id="tabs" aria-label="结果模式" class="mode-tabs" hidden></nav>
-    <section id="result-panel" class="panel" aria-label="结果对照">
-      <div class="controls experiment-controls">
-        <button id="run" class="primary" type="button" hidden>运行非稳态</button>
-        <button id="play" type="button" hidden aria-controls="interval">播放结果</button>
-        <div id="timeline" class="timeline" hidden>
-          <label><span id="interval-label"></span><input id="interval" type="range" min="0" value="0" step="1"></label>
-        </div>
-        <label id="quantity-label" hidden><span id="quantity-title">场量</span> <select id="quantity"></select></label>
-        <label id="station-label" hidden>截面 <select id="station"></select></label>
-        <output id="time"></output>
-      </div>
-      <section class="experiment-comparison" aria-labelledby="comparison-title">
+  <div id="experiment" data-planar-ready hidden>
+    <section id="result-panel" class="panel" data-planar-result aria-label="二维流场">
+      <div class="planar-commands"></div>
+      <label id="station-label" data-planar-option hidden>截面 <select id="station"></select></label>
+      <section class="experiment-comparison" data-planar-summary aria-labelledby="comparison-title">
         <div class="comparison-heading">
           <h2 id="comparison-title"></h2>
           <p id="comparison-legend"></p>
@@ -41,9 +33,9 @@
       <p id="field-note" class="readout" hidden></p>
       <p id="probe" class="readout" hidden aria-live="polite"></p>
       <div id="profiles" class="experiment-profiles" hidden></div>
-      <dl id="metrics" class="experiment-metrics"></dl>
+      <dl id="metrics" class="experiment-metrics" data-planar-metrics></dl>
     </section>
-    <section class="scenario experiment-scenario">
+    <section class="scenario experiment-scenario" data-planar-setup>
       <h2>工况和数据来源</h2>
       <p id="setup"></p>
       <p id="scope"></p>
@@ -51,6 +43,6 @@
     </section>
   </div>
 </main>
-<script type="module" src="planar-experiment.js?v=9"></script>
+<script type="module" src="planar-experiment.js?v=13"></script>
 </body>
 </html>

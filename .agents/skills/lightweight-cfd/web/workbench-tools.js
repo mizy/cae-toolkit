@@ -1,5 +1,5 @@
 // @entry Share pane controls and bounded floating windows across solver views.
-export function createPaneControls(host, scope, toolbar) {
+export function createPaneControls(host, scope, toolbar, actions) {
   const doc = host.ownerDocument;
   const win = doc.defaultView;
   const make = (tag, className, text) => {
@@ -13,7 +13,7 @@ export function createPaneControls(host, scope, toolbar) {
     node.type = 'button';
     return node;
   };
-  toolbar.classList.add('pane-toolbar', 'wb-glass');
+  toolbar.classList.add('pane-toolbar');
   const toolButton = button('工具 ▾', 'pane-tools-button');
   const menu = make('div', 'pane-tool-menu wb-glass');
   menu.id = 'pane-tool-menu';
@@ -21,7 +21,7 @@ export function createPaneControls(host, scope, toolbar) {
   toolButton.hidden = true;
   toolButton.setAttribute('aria-controls', menu.id);
   toolButton.setAttribute('aria-expanded', 'false');
-  toolbar.append(toolButton);
+  actions.append(toolButton);
   host.append(menu);
 
   const tools = new Map();
@@ -111,13 +111,16 @@ export function createPaneControls(host, scope, toolbar) {
       save(tool,place(panel,{x:rect.left + offset[0]*step, y:rect.top + offset[1]*step}));
     });
   }
+  function positionMenu() {
+    const rect = toolButton.getBoundingClientRect();
+    menu.style.left = Math.max(gap,Math.min(rect.right-menu.offsetWidth,win.innerWidth-menu.offsetWidth-gap)) + 'px';
+    menu.style.top = limitTop() + 'px';
+  }
   function showMenu(open) {
     menu.hidden = !open;
     toolButton.setAttribute('aria-expanded',String(open));
     if (!open) return;
-    const rect = toolButton.getBoundingClientRect();
-    menu.style.left = Math.max(gap,Math.min(rect.right-menu.offsetWidth,win.innerWidth-menu.offsetWidth-gap)) + 'px';
-    menu.style.top = limitTop() + 'px';
+    positionMenu();
     menu.querySelector('button')?.focus({preventScroll:true});
   }
   function syncOpen() {
@@ -210,7 +213,8 @@ export function createPaneControls(host, scope, toolbar) {
   function layout() {
     const top = limitTop();
     doc.documentElement.style.setProperty('--wb-tool-top', top + 'px');
-    if (top > 55) doc.documentElement.style.setProperty('--wb-content-top', (top + 5) + 'px');
+    doc.documentElement.style.setProperty('--wb-content-top', Math.max(62, top + 5) + 'px');
+    if (!menu.hidden) positionMenu();
     for (const tool of tools.values()) if (activeDrag?.tool !== tool) restore(tool);
   }
   toolButton.onclick = () => showMenu(menu.hidden);
@@ -226,6 +230,14 @@ export function createPaneControls(host, scope, toolbar) {
   const resize = new win.ResizeObserver(layout);
   resize.observe(toolbar);
   win.addEventListener('resize',layout);
+  if (win.frameElement?.hasAttribute('data-cfd-workbench-frame')) {
+    const theme = button('切换浅色／暗色');
+    const immersive = button('进入沉浸视图');
+    for (const [control,action] of [[theme,'theme'],[immersive,'immersive']]) {
+      control.onclick = () => doc.dispatchEvent(new CustomEvent('cfd:appearance',{detail:action}));
+    }
+    add('appearance','工作台显示',[theme,immersive]);
+  }
   layout();
   return {add,toggle,closeAll,movableDialog,toolButton};
 }

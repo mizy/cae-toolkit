@@ -58,9 +58,9 @@ export async function openLatentCase(ort, {step, query}, config, response, readS
           const source = 5 * i, target = 4 * (start + i);
           for (let axis = 0; axis < 3; axis++) {
             const {component, sign} = velocity[axis];
-            values[target + axis] = sign * data[source + component];
+            if (!meta.planar || axis < 2) values[target + axis] = sign * data[source + component];
           }
-          values[target + 3] = data[source + 3];
+          if (meta.pressure_available !== false) values[target + 3] = data[source + 3];
         }
       } finally {
         field.dispose();

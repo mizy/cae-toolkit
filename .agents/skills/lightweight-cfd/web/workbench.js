@@ -1,9 +1,10 @@
-import {catalogue, catalogueUrl, paneLink, paneUrl, routeAt} from './workbench-cases.js';
+import {catalogue, catalogueUrl, paneLink, paneUrl, routeAt} from './workbench-cases.js?v=3';
 import {renderCaseLibrary} from './case-library.js';
-import {mountEmbeddedPane} from './workbench-pane.js?v=2';
+import {mountEmbeddedPane} from './workbench-pane.js?v=7';
 import {importWorkbenchFile,readLocalCases,readWorkbenchRecords} from './workbench-records.js';
 
 const root = new URL('./', import.meta.url);
+const uiRevision = new URL(import.meta.url).searchParams.get('v');
 const element = id => document.getElementById(id);
 const groups = element('case-groups');
 const home = element('catalogue');
@@ -15,6 +16,8 @@ const activeCase = element('active-case');
 const themeButton = element('theme');
 const immersiveButton = element('immersive');
 const caseCategory = element('case-category');
+const search = element('case-search');
+const libraryButtons = [...home.querySelectorAll('[data-library]')];
 const importOptions = element('import-options');
 const themeKey = 'cfd.workbench.theme';
 let theme = 'dark';
@@ -23,6 +26,7 @@ try { if (localStorage.getItem(themeKey) === 'light') theme = 'light'; } catch {
 let cases;
 let builtins = [];
 let records = [];
+let library = 'builtin';
 let frame;
 let frameSelection;
 
@@ -73,18 +77,32 @@ function caseTarget(selection) {
   return request;
 }
 function renderCatalogue() {
-  const category = caseCategory.value;
-  const entries = cases.filter(entry => !category || entry.group === category).map(entry => {
+  const projects = library === 'project';
+  const category = projects ? '' : caseCategory.value;
+  const entries = cases.filter(entry => (entry.origin === 'project') === projects && (!category || entry.group === category)).map(entry => {
     const selection = preferred({entry, extras:new URLSearchParams(), hash:''});
     const history = caseRecords(selection);
     return {...entry,
       href:catalogueUrl(root,selection).href,
-      status:entry.configRevision && !history.some(record=>record.configRevision===entry.configRevision)
+      status:entry.query.local && entry.configRevision && !history.some(record=>record.configRevision===entry.configRevision)
         ? '待计算' : history.length ? (history[0].failed ? '最新运行未完成 · '+history.length+' 条记录' :
         history.length+' 条结果记录') : entry.status,
     };
   });
-  renderCaseLibrary(groups, element('no-cases'), entries, element('case-search').value);
+  const empty = element('no-cases');
+  empty.textContent = projects && !search.value.trim() ? '暂无用户项目。可导入工况 JSON、STL 或结果文件。' :
+    projects ? '没有匹配的用户项目。' : '没有匹配的内置案例。';
+  renderCaseLibrary(groups,empty,entries,search.value);
+}
+function selectLibrary(next) {
+  if(library !== next)search.value = '';
+  library = next;
+  const projects = next === 'project';
+  for(const button of libraryButtons) button.setAttribute('aria-pressed',String(button.dataset.library === next));
+  caseCategory.hidden = projects;
+  search.placeholder = projects ? '搜索用户项目' : '搜索内置案例';
+  search.setAttribute('aria-label',search.placeholder);
+  renderCatalogue();
 }
 function notify(message) {
   const node = element('library-notice');
@@ -101,7 +119,7 @@ async function refreshLibrary() {
       return item?.configRevision ? {...entry,configRevision:item.configRevision,query:{...entry.query,local:item.id}} : entry;
     });
     const own=local.filter(item=>item.id.startsWith('local-')).sort((a,b)=>b.created-a.created).map(item=>({
-      id:item.id,group:'我的案例',page:item.page,title:item.title,configRevision:item.configRevision,
+      id:item.id,origin:'project',group:'用户项目',page:item.page,title:item.title,configRevision:item.configRevision,
       description:item.kind === 'case' || item.kind === 'stl' ? '本地工况 · 可编辑' : '本地结果 · 存档',
       query:item.blob ? {local:item.id} : {},
     }));
@@ -111,7 +129,7 @@ async function refreshLibrary() {
     notify('本地存储不可用。仍可打开内置案例。');
   }
   const category = caseCategory.value;
-  const categories = new Set(cases.map(entry => entry.group));
+  const categories = new Set(builtins.map(entry => entry.group));
   caseCategory.replaceChildren(new Option('全部分类',''), ...Array.from(categories,name => new Option(name,name)));
   caseCategory.value = categories.has(category) ? category : '';
   renderCatalogue();
@@ -163,7 +181,6 @@ function syncShell() {
   const selection = workspace.hidden ? null : frameSelection;
   document.body.toggleAttribute('data-workbench-active', Boolean(selection));
   document.body.toggleAttribute('data-workbench-immersive', Boolean(selection) && immersive);
-  bar.classList.toggle('wb-glass',Boolean(selection));
   activeCase.hidden = immersive || !selection;
   if (selection) {
     activeCase.textContent = selection.entry.title;
@@ -187,6 +204,10 @@ function setTheme(next) {
   const inner = frame?.contentDocument?.documentElement;
   if (inner) inner.dataset.workbenchTheme = theme;
 }
+function toggleTheme() {
+  setTheme(theme === 'dark' ? 'light' : 'dark');
+  try { localStorage.setItem(themeKey,theme); } catch { /* Theme remains applied to this tab. */ }
+}
 function setImmersive(next) {
   immersive = next && !workspace.hidden;
   if (immersive) {
@@ -206,7 +227,7 @@ function updateCatalogueLink() {
   const catalogueOpen = !home.hidden;
   const resume = catalogueOpen ? frameSelection : null;
   catalogueLink.href = catalogueUrl(root,resume).href;
-  catalogueLink.textContent = resume ? '返回场景' : '案例库';
+  catalogueLink.textContent = resume ? '返回工作台' : '项目库';
   catalogueLink.hidden = catalogueOpen && !resume;
   catalogueLink.title = resume?.entry.title ?? '';
   catalogueLink.setAttribute('aria-expanded',String(catalogueOpen));
@@ -225,6 +246,10 @@ function bindPane(pane, selection) {
     page === 'vof.html' ? 'vof' : page === 'flow.html' ? 'flow' : 'default';
   doc.documentElement.dataset.workbenchTheme = theme;
   doc.addEventListener('keydown',onEscape);
+  doc.addEventListener('cfd:appearance',event => {
+    if(event.detail === 'theme')toggleTheme();
+    if(event.detail === 'immersive')setImmersive(true);
+  });
   doc.addEventListener('cfd:tools-ready',()=>historyTools(doc,frameSelection));
   doc.addEventListener('cfd:record-saved',async () => {
     await refreshLibrary();
@@ -275,7 +300,7 @@ function bindPane(pane, selection) {
   mountEmbeddedPane(doc,page);
   historyTools(doc,frameSelection);
   syncShell();
-  Promise.all(['workbench-theme.css','workbench-embed.css'].map(name => new Promise(resolve => {
+  Promise.all(['workbench-theme.css','workbench-embed.css?v=7'].map(name => new Promise(resolve => {
     const css = doc.createElement('link');
     css.rel = 'stylesheet';
     css.href = new URL(name,root).href;
@@ -299,6 +324,7 @@ function present(selection, focusCatalogue = false) {
     if (focusCatalogue) element('catalogue-heading').focus({preventScroll:true});
     return;
   }
+  selectLibrary(selection.entry.origin === 'project' ? 'project' : 'builtin');
   document.title = selection.entry.title + ' · 轻量 CFD';
   const target = caseTarget(selection).href;
   if (frameSelection && caseTarget(frameSelection).href === target) return;
@@ -329,7 +355,9 @@ function present(selection, focusCatalogue = false) {
   pane.dataset.caseMode = selection.extras.get('mode') ?? '';
   pane.setAttribute('aria-busy','true');
   pane.onload = () => bindPane(pane,selection);
-  pane.src = target;
+  const paneSource = new URL(target);
+  if (uiRevision) paneSource.searchParams.set('workbench-ui',uiRevision);
+  pane.src = paneSource.href;
   frame = pane;
   workspace.append(pane);
 }
@@ -337,10 +365,7 @@ function present(selection, focusCatalogue = false) {
 // @entry Load the case catalogue and render the current shareable workspace route.
 async function start() {
   setTheme(theme);
-  themeButton.onclick = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
-    try { localStorage.setItem(themeKey,theme); } catch { /* Theme remains applied to this tab. */ }
-  };
+  themeButton.onclick = toggleTheme;
   immersiveButton.onclick = () => setImmersive(!immersive);
   window.addEventListener('keydown',onEscape);
   new ResizeObserver(syncShell).observe(bar);
@@ -361,7 +386,7 @@ async function start() {
   const current = preferred(routeAt(url,cases));
   if (current) history.replaceState(null,'',catalogueUrl(root,current));
   if (!current && url.searchParams.get('case')?.startsWith('local-'))
-    notify('找不到这个本地案例。请在原浏览器打开，或重新导入文件。');
+    notify('找不到这个用户项目。请在原浏览器打开，或重新导入文件。');
   present(current);
   const localFile = element('local-file');
   const importButton = element('import-local');
@@ -369,7 +394,7 @@ async function start() {
   let importCaseId;
   importButton.onclick = () => {
     importCaseId = undefined;
-    if (!frameSelection) {
+    if (frameSelection?.entry.origin !== 'project') {
       localFile.click();
       return;
     }
@@ -404,7 +429,8 @@ async function start() {
       importButton.disabled = false;
     }
   };
-  element('case-search').oninput = renderCatalogue;
+  search.oninput = renderCatalogue;
+  for (const button of libraryButtons) button.onclick = () => selectLibrary(button.dataset.library);
   caseCategory.onchange = renderCatalogue;
   groups.onclick = event => {
     const card = event.target.closest('a.case-card');

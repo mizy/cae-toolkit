@@ -1,28 +1,23 @@
-import {createPaneControls} from './workbench-tools.js';
+import {createPaneControls} from './workbench-tools.js?v=9';
+
+const planarView = {
+  ready:'[data-planar-ready]', status:'#status', visual:'[data-planar-result]',
+  modes:['#planar-modes'], toolbar:['#run'], resultControls:['#quantity-label','[data-planar-option]'],
+  primary:['#run'], transport:['#play','#timeline','#time'], compare:'[data-planar-comparison], #fields.experiment-fields',
+  tools:[
+    ['setup','工况',['[data-planar-setup]']],
+    ['layers','网格',['[data-planar-layer]']],
+    ['results','结果',['[data-planar-summary]','[data-planar-metrics]','[data-planar-export]']],
+  ],
+};
 
 // The view owner keeps its original controls and solvers. Each entry here only
 // declares where those same nodes appear in the shared workbench.
 const views = {
-  'planar-benchmark.html': {
-    ready:'#benchmark', main:'#case-panel', status:'#status',
-    toolbar:['.mode-tabs','#run','label:has(> #quantity)'], primary:['#run'], transport:['#timeline','#time'],
-    visual:'.fields', compare:'.field-panes',
-    tools:[
-      ['setup','工况',['.scenario']], ['results','精度与守恒',['.details','#export']],
-    ],
-  },
-  'planar-experiment.html': {
-    ready:'#experiment', main:'#result-panel', status:'#status',
-    toolbar:['#tabs','#quantity-label','#station-label','#run','#play'], primary:['#run'], transport:['#timeline','#time'],
-    visual:'#result-panel',
-    tools:[
-      ['setup','工况与数据来源',['.experiment-scenario','#download']],
-      ['results','对照指标',['.experiment-comparison','#metrics']],
-    ],
-  },
   'cfd-accuracy.html': {
     ready:'#suite', status:'#status',
-    toolbar:['#poiseuille-modes','#reference-choice','#startup-controls'], primary:['#rerun'], transport:['#timeline','#startup-time'],
+    modes:['#poiseuille-modes'], toolbar:['#startup-controls'], resultControls:['#reference-choice'],
+    primary:['#rerun'], transport:['#play','#timeline','#startup-time'],
     visual:'#result',
     tools:[
       ['setup','工况',['#scenario','#condition']],
@@ -47,11 +42,6 @@ const views = {
       ['results','结果记录',['aside dl','#single','#reset','#save','#save-field','.history']],
     ],
     prepare(doc) { doc.querySelector('.work').classList.add('pane-vof'); },
-  },
-  'planar.html': {
-    toolbar:['label:has(> #field)','#run'], primary:['#run'], status:'#status', visual:'.viewport',
-    tools:[['setup','工况',['.config','label:has(> #steps)']],['layers','网格',['label:has(> #grid)']],
-      ['results','结果',['.metrics']]],
   },
   'steady.html': {
     toolbar:['#solve','#cancel'], primary:['#solve'], status:'#status', visual:'#output',
@@ -102,10 +92,24 @@ function move(target, nodes) {
 function elements(doc, selectors = []) {
   return selectors.map(selector => doc.querySelector(selector)).filter(Boolean);
 }
-function createToolbar(doc) {
-  const toolbar = doc.createElement('div');
-  toolbar.setAttribute('aria-label','工作台命令');
-  return toolbar;
+function toolbarGroups(toolbar) {
+  const doc = toolbar.ownerDocument;
+  const modes = doc.createElement('div');
+  const actions = doc.createElement('div');
+  modes.className = 'pane-modes';
+  actions.className = 'pane-actions';
+  toolbar.setAttribute('role','group');
+  toolbar.setAttribute('aria-label','工作台工具栏');
+  toolbar.append(modes,actions);
+  return {modes,actions};
+}
+function toolShortcut(actions, label) {
+  const button = actions.ownerDocument.createElement('button');
+  button.type = 'button';
+  button.className = 'pane-tool-shortcut';
+  button.textContent = label;
+  actions.prepend(button);
+  return button;
 }
 function setStatus(doc, selector) {
   const status = doc.querySelector(selector);
@@ -113,23 +117,38 @@ function setStatus(doc, selector) {
   status.classList.add('pane-status-chip','wb-glass');
   doc.body.append(status);
 }
-function addColumns(doc, view, toolbar) {
-  if (!view.compare) return;
-  const target = doc.querySelector(view.compare);
-  const area = target?.parentElement;
+function resultControls(doc, view, actions) {
+  const target = view.compare && doc.querySelector(view.compare);
+  const area = view.visual && doc.querySelector(view.visual);
   if (!area) return;
-  const button = doc.createElement('button');
-  button.type = 'button';
-  button.textContent = '对照';
-  button.setAttribute('aria-pressed','false');
-  area.setAttribute('data-comparison-off','');
-  button.onclick = () => {
-    const open = area.toggleAttribute('data-comparison-off');
-    button.setAttribute('aria-pressed',String(!open));
-    doc.dispatchEvent(new Event('cfd:comparison-changed'));
+  const nodes = elements(doc,view.resultControls);
+  if (!target && !nodes.length) return;
+  const bar = doc.createElement('div');
+  bar.className = 'pane-result-controls';
+  actions.before(bar);
+  move(bar,nodes);
+  if (!target) return;
+  const views = doc.createElement('div');
+  views.className = 'pane-compare-switch';
+  views.setAttribute('role','group');
+  views.setAttribute('aria-label','结果视图');
+  for (const [label,compare] of [['对比',true],['单场',false]]) {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.setAttribute('aria-pressed',String(compare));
+    button.onclick = () => {
+      area.toggleAttribute('data-comparison-off',!compare);
+      for(const item of views.children) item.setAttribute('aria-pressed',String(item === button));
+      doc.dispatchEvent(new Event('cfd:comparison-changed'));
+    };
+    views.append(button);
+  }
+  bar.append(views);
+  const sync = () => {
+    const paired = target.querySelector('.section-comparison, .comparison-stack > :nth-child(2)') || target.children.length > 1;
+    views.hidden = !paired || target.hidden;
   };
-  toolbar.append(button);
-  const sync = () => { button.hidden = target.children.length < 2 || target.hidden; };
   new doc.defaultView.MutationObserver(sync).observe(target,{childList:true,attributeFilter:['hidden']});
   sync();
 }
@@ -141,17 +160,23 @@ function exposeHistory(doc, controls) {
 
 // @entry Adapt an embedded case through a single set of pane controls and tools.
 export function mountEmbeddedPane(doc, page) {
-  const view = views[page];
+  const view = doc.body.hasAttribute('data-planar-view') ? planarView : views[page];
   if (!view || doc.body.dataset.workbenchMounted) return;
   doc.body.dataset.workbenchMounted = 'true';
   doc.body.classList.add('pane-unframed');
   view.prepare?.(doc);
   const host = doc.body;
-  const toolbar = createToolbar(doc);
+  const toolbar = doc.createElement('div');
+  const {modes,actions} = toolbarGroups(toolbar);
   host.append(toolbar);
-  move(toolbar,elements(doc,view.toolbar));
-  for (const primary of elements(doc,view.primary)) primary.classList.add('pane-primary');
-  const controls = createPaneControls(host,page,toolbar);
+  move(modes,elements(doc,view.modes));
+  move(actions,elements(doc,view.toolbar));
+  const controls = createPaneControls(host,page,toolbar,actions);
+  for (const primary of elements(doc,view.primary)) {
+    primary.classList.add('pane-primary');
+    const group = primary.closest('.pane-actions > *');
+    if (group) actions.append(group);
+  }
   const ready = doc.querySelector(view.ready ?? '[data-pane-always-ready]');
   if (ready) {
     const update = () => { toolbar.hidden = ready.hidden; };
@@ -171,12 +196,12 @@ export function mountEmbeddedPane(doc, page) {
     const content = doc.createElement('div');
     content.className = 'pane-tool-content';
     move(content,nodes);
-    if (nodes.length) controls.add(id,label,[content]);
+    if (nodes.length) controls.add(id,label,[content],id === 'setup' ? toolShortcut(actions,'工况') : undefined);
   }
   for (const dialog of doc.querySelectorAll('dialog[id]')) controls.movableDialog(dialog,dialog.id);
   if (view.status) setStatus(doc,view.status);
   if (view.visual)doc.querySelector(view.visual)?.classList.add('pane-result-area');
-  addColumns(doc,view,toolbar);
+  resultControls(doc,view,actions);
   doc.addEventListener('cfd:immersive',() => controls.closeAll());
   exposeHistory(doc,controls);
   doc.addEventListener('cfd:open-tool',event=>controls.toggle(event.detail));
@@ -198,22 +223,27 @@ export function mountVolumePane(stage, workspace, dockButtons, panels) {
   const live = get('live');
   const refinement = get('case-actions-slot').querySelector('label:has(#example)');
   const cut = get('view-inspector');
-  cut.textContent = '切面';
+  cut.classList.add('pane-tool-shortcut');
   const mode = get('mode').closest('label');
   const options = get('view-options');
   const fullscreen = get('view-fullscreen');
-  move(toolbar,[mode,field,refinement,cut,options,live].filter(Boolean));
+  const commands = doc.createElement('div');
+  const {modes,actions} = toolbarGroups(commands);
+  host.append(commands);
+  move(modes,[mode]);
+  move(actions,[cut,options].filter(Boolean));
   for (const block of toolbar.querySelectorAll('.view-title,.field-tools,.view-actions,#case-actions-slot')) {
     block.classList.add('pane-hidden-chrome');
   }
-  const controls = createPaneControls(host,'volume',toolbar);
+  const controls = createPaneControls(host,'volume',commands,actions);
+  move(actions,[live]);
   const tools = [
-    ['case','工况',[get('case-details')]], ['bc','边界条件',[get('bc-fields')]],
-    ['solve','求解方式',[get('solve-fields'),get('help')]], ['cut','切面',[get('slice-panel')]],
+    ['case','工况与边界',[get('case-details'),get('bc-fields')]],
+    ['solve','求解方式',[refinement,get('solve-fields'),get('help')]], ['cut','后处理',[field,get('slice-panel')]],
     ['layers','图层',[get('layers-panel')]], ['results','结果记录',[get('results-dock')]],
   ];
   for (const [id,label,nodes] of tools) {
-    const trigger = dockButtons.find(button=>button.dataset.dock === (id === 'cut' ? 'post' : id));
+    const trigger = id === 'case' ? toolShortcut(actions,'工况') : dockButtons.find(button=>button.dataset.dock === (id === 'cut' ? 'post' : id));
     controls.add(id,label,nodes,trigger);
   }
   // Use the same status node the numerical controller updates.

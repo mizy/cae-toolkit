@@ -134,6 +134,7 @@ impl PlanarCase {
         }
         Ok(LocalMacCase {
             max_cells: (x.len() - 1) * (y.len() - 1),
+            narrow_wake_refinement: false,
             cell_edges_m: [x, y, vec![0., 1.]],
             wind_tunnel: WindTunnel {
                 floor: bc.bottom,
@@ -147,6 +148,7 @@ impl PlanarCase {
             sound_speed_m_s: self.fluid.sound_speed_m_s,
             kinematic_viscosity_m2_s: self.fluid.kinematic_viscosity_m2_s,
             time_step_s: self.time_step_s,
+            adaptive_time_step: None,
             max_fractional_volume_imbalance_per_step: self.max_fractional_volume_imbalance_per_step,
             inlet_ramp_steps: bc.inlet_ramp_steps,
             dual_momentum: true,

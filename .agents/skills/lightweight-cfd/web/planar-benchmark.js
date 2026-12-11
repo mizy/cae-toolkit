@@ -1,10 +1,13 @@
 import {readWorkbenchRecord,saveWorkbenchRecord} from './workbench-records.js';
 import {obstacleComparison} from './planar-obstacle-comparison.js';
+import {mountPlanarControls} from './planar-workbench.js?v=4';
 
 const obstacleNames = {ramp:'35° 折角扩张', square:'方柱绕流'};
 const example = new URLSearchParams(location.search).get('example');
 const obstacle = Object.hasOwn(obstacleNames, example) ? example : null;
 const ui = id => document.getElementById(id);
+const controls = mountPlanarControls(document.querySelector('.planar-commands'),ui('case-panel'));
+const {setStatus,pause} = controls;
 const format = new Intl.NumberFormat('zh-CN', {maximumSignificantDigits: 5});
 const fields = {
   u: {index:0, unit:'m/s', title:'流向速度 U'},
@@ -14,13 +17,11 @@ const fields = {
 const palette = [[23,52,81],[37,133,153],[242,211,125]];
 const signed = [[90,159,232],[21,41,54],[251,151,106]];
 const panes = ['computed','analytic','error'].map(ui);
-const modes = ['startup','steady'].map(ui);
 let worker;
 let setup, policy, reference, grid, current, inspection;
 let mode = 'startup';
 let selectedCell;
 let pending;
-let timer;
 let nextRequest = 0;
 const runs = {};
 
@@ -29,15 +30,10 @@ const number = value => !Number.isFinite(value) ? '—' :
 const quantity = (value, unit) => Number.isFinite(value) ? `${number(value)} ${unit}` : '—';
 
 function fetchJson(path) {
-  return fetch(new URL(path, import.meta.url)).then(response => {
+  return fetch(new URL(path, import.meta.url), {cache:'no-cache'}).then(response => {
     if (!response.ok) throw new Error(`工况或参考加载失败 · HTTP ${response.status}`);
     return response.json();
   });
-}
-
-function setStatus(text, error = false) {
-  ui('status').textContent = text;
-  ui('status').toggleAttribute('data-error', error);
 }
 
 function decodeBytes(encoded) {
@@ -173,6 +169,22 @@ function draw() {
   }
   const diverging = key === 'v' || Boolean(obstacle);
   const ramp = diverging ? signed : palette;
+  const setColorbar = (name, min, mid, max, divergingBar, hidden = false) => {
+    const bar = document.querySelector(`[data-colorbar="${name}"]`);
+    if (!bar) return;
+    bar.hidden = hidden;
+    const [lowLabel, , highLabel] = bar.children;
+    lowLabel.textContent = number(min);
+    highLabel.textContent = Number.isFinite(max) ? quantity(max, field.unit) : '—';
+    bar.querySelector('.bar').style.setProperty('background', divergingBar
+      ? 'linear-gradient(90deg,#5a9fe8,#152936,#fb976a)'
+      : 'linear-gradient(90deg,#173451,#258599,#f2d37d)');
+    bar.title = Number.isFinite(mid) ? `中点 ${quantity(mid, field.unit)}` : '';
+  };
+  const middle = diverging ? 0 : (low + high) / 2;
+  setColorbar('computed', low, middle, high, diverging);
+  setColorbar('analytic', low, middle, high, diverging);
+  setColorbar('error', -maxError, 0, maxError, true, !paired);
   panes.forEach((canvas, panel) => {
     const box = canvas.getBoundingClientRect();
     if (!box.width || !box.height) return;
@@ -221,6 +233,7 @@ function draw() {
   });
   const scale = obstacle ? `${number(low)} / 0 / ${quantity(high, field.unit)}` :
     `${number(low)}–${quantity(high, field.unit)}`;
+  document.querySelector('.field-scales').hidden = true;
   ui('common-scale').textContent = `${obstacle && key === 'p' ? '当前帧' : ''}求解与参考共用 ${scale}`;
   ui('common-scale').toggleAttribute('data-diverging', diverging);
   ui('error-scale').toggleAttribute('data-unpaired', !paired);
@@ -256,7 +269,7 @@ function showFrame() {
   current = run.frames[run.index];
   inspection = inspect(current);
   const source = run.source === 'native' ? '原生存档' : followLatest() ? 'WebGPU 实时' : 'WebGPU';
-  ui('time').textContent = `${source} · ${current.time_s.toFixed(2)} s · 第 ${current.step} 步`;
+  controls.setTime(`${source} · ${current.time_s.toFixed(2)} s · 第 ${current.step} 步`);
   if (obstacle) {
     const steady = mode === 'steady';
     const unpaired = steady && current.steady?.status !== 'settled';
@@ -273,8 +286,6 @@ function showFrame() {
       if (matched) ui('matched-frame').textContent = `查看 ${matched.time_s.toFixed(2)} s 同时刻对照`;
     }
   }
-  ui('slider').value = run.index;
-  ui('slider').setAttribute('aria-valuetext', ui('time').textContent);
   const m = inspection.metrics;
   const info = obstacle ? obstacleMetrics(m) : [
     ['全场 U 相对 L₂', quantity(m.u_relative_l2_pct, '%')],
@@ -325,10 +336,17 @@ function obstacleMetrics(m) {
 }
 
 function syncTimeline() {
-  const count = runs[mode].frames.length;
-  ui('timeline').hidden = mode === 'steady' || count < 2;
-  ui('slider').max = count - 1;
-  ui('slider').disabled = ui('play').disabled = followLatest();
+  const run = runs[mode];
+  controls.setPlayback({
+    frameCount:mode === 'startup' ? run.frames.length : 0,
+    index:run.index,
+    disabled:followLatest(),
+    delay:Math.max(120, 1000 * setup.time_step_s * reference.stride),
+    onSeek:index => {
+      run.index = index;
+      showFrame();
+    },
+  });
 }
 
 function switchMode(next) {
@@ -336,12 +354,8 @@ function switchMode(next) {
   const run = runs[mode];
   const steady = mode === 'steady';
   pause();
-  modes.forEach(tab => {
-    tab.tabIndex = tab.id === mode ? 0 : -1;
-    tab.setAttribute('aria-selected', String(tab.id === mode));
-  });
-  ui('case-panel').setAttribute('aria-labelledby', mode);
-  ui('run').textContent = steady ? '运行稳态' : '运行非稳态';
+  controls.selectMode(mode);
+  ui('run').textContent = '运行';
   ui('run').disabled = Boolean(pending);
   syncTimeline();
   const link = document.createElement('a');
@@ -355,24 +369,6 @@ function switchMode(next) {
     `${run.deviceLabel} · ${number(run.wall_s)} s 墙钟 · `, link, note);
   setStatus(run.message ?? '', run.failed);
   showFrame();
-}
-
-function pause() {
-  clearInterval(timer);
-  timer = undefined;
-  ui('play').textContent = '播放';
-}
-
-function play() {
-  const run = runs[mode];
-  if (run.index === run.frames.length - 1) run.index = 0;
-  showFrame();
-  ui('play').textContent = '暂停';
-  timer = setInterval(() => {
-    run.index++;
-    showFrame();
-    if (run.index === run.frames.length - 1) pause();
-  }, Math.max(120, 1000 * setup.time_step_s * reference.stride));
 }
 
 function start() {
@@ -470,17 +466,30 @@ function workerFailed(reason) {
   setStatus(message, true);
 }
 
-modes.forEach(tab => {
-  tab.onclick = () => switchMode(tab.id);
-  tab.onkeydown = event => {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-    event.preventDefault();
-    const next = event.key === 'Home' ? modes[0] : event.key === 'End' ? modes[1]
-      : modes.find(button => button !== tab);
-    switchMode(next.id);
-    next.focus();
-  };
-});
+controls.setModes([['startup','非稳态'],['steady','稳态']],switchMode);
+panes.forEach((canvas, panel) => canvas.addEventListener('pointermove', event => {
+  if (!current || !inspection) return;
+  const b = canvas.getBoundingClientRect();
+  const i = Math.max(0, Math.min(grid.nx - 1, Math.floor((event.clientX - b.left) / b.width * grid.nx)));
+  const j = Math.max(0, Math.min(grid.ny - 1, grid.ny - 1 - Math.floor((event.clientY - b.top) / b.height * grid.ny)));
+  const cell = j * grid.nx + i;
+  const index = grid.layout ? grid.layout[cell] : cell;
+  const k = index === null ? -3 : 3 * index + fields[ui('quantity').value].index;
+  const actual = current.field[k];
+  const expected = inspection.exact?.[k];
+  const tooltip = ui('field-tooltip');
+  const title = ['computed-title','reference-title','error-title'].map(id=>ui(id).textContent)[panel];
+  const pos = `x ${number((grid.x[i]+grid.x[i+1])/2)} m · y ${number((grid.y[j]+grid.y[j+1])/2)} m`;
+  tooltip.innerHTML = `<strong>${title}</strong><div><span>坐标</span><b>${pos}</b></div>` +
+    `<div><span>MAC</span><b>${quantity(actual, fields[ui('quantity').value].unit)}</b></div>` +
+    (Number.isFinite(expected) ? `<div><span>参考</span><b>${quantity(expected, fields[ui('quantity').value].unit)}</b></div>` +
+      `<div><span>差值</span><b>${quantity(actual-expected, fields[ui('quantity').value].unit)}</b></div>` : '') +
+    (index === null ? '<div><span>状态</span><b>实体或封闭格</b></div>' : '');
+  tooltip.hidden = false;
+  tooltip.style.setProperty('left', `${Math.min(event.clientX + 14, window.innerWidth - 270)}px`);
+  tooltip.style.setProperty('top', `${Math.min(event.clientY + 14, window.innerHeight - 120)}px`);
+}));
+panes.forEach(canvas => canvas.addEventListener('pointerleave', () => { ui('field-tooltip').hidden = true; }));
 panes.forEach(canvas => canvas.addEventListener('click', event => {
   const b = canvas.getBoundingClientRect();
   const i = Math.max(0, Math.min(grid.nx - 1, Math.floor((event.clientX - b.left) / b.width * grid.nx)));
@@ -488,20 +497,14 @@ panes.forEach(canvas => canvas.addEventListener('click', event => {
   selectedCell = j * grid.nx + i;
   draw();
 }));
-ui('quantity').onchange = draw;
-ui('run').onclick = start;
+controls.setQuantities(Object.entries(fields).map(([key,field])=>[key,field.title]),draw);
+controls.setRun('运行',start);
 ui('matched-frame').onclick = () => {
   const index = latestPairedStartup();
   if (index < 0) return;
   runs.startup.index = index;
   switchMode('startup');
-  ui('startup').focus();
-};
-ui('play').onclick = () => timer ? pause() : play();
-ui('slider').oninput = event => {
-  pause();
-  runs[mode].index = Number(event.currentTarget.value);
-  showFrame();
+  ui('mode-startup').focus();
 };
 ui('export').onclick = () => {
   const {field, layout, ...record} = current;
@@ -648,7 +651,6 @@ async function loadObstacle() {
   reference.colorLimits = colorLimits;
   const bc = input.boundary_conditions;
   ui('title').textContent = `二维 MAC · ${obstacleNames[obstacle]}`;
-  if (obstacle === 'square') ui('steady').textContent = '稳态诊断';
   ui('reference-title').textContent = '独立 FEM 参考';
   ui('inlet-label').textContent = '入口目标速度';
   ui('inlet').textContent = quantity(bc.inlet_speed_m_s,'m/s');
@@ -658,7 +660,8 @@ async function loadObstacle() {
   ui('bottom-wall').textContent = `下壁 · ${wall(bc.bottom)}`;
   ui('dimensions').textContent = `${number(x1-x0)} × ${number(y1-y0)} m · ${nx} × ${ny} 格`;
   panes.forEach(canvas => canvas.style.setProperty('--field-ratio', (x1 - x0) / (y1 - y0)));
-  ui('setup').textContent = `初始全域静止、表压为零。入口在 ${number(bc.inlet_ramp_steps * input.time_step_s)} s 内升到目标速度，实体无滑移。ρ ${input.fluid.density_kg_m3} kg/m³ · ν ${input.fluid.kinematic_viscosity_m2_s} m²/s · 步长 ${input.time_step_s*1000} ms。`;
+  const tolerance = input.max_fractional_volume_imbalance_per_step / input.time_step_s;
+  ui('setup').textContent = `初始全域静止、表压为零。入口在 ${number(bc.inlet_ramp_steps * input.time_step_s)} s 内升到目标速度，实体无滑移。ρ ${input.fluid.density_kg_m3} kg/m³ · ν ${input.fluid.kinematic_viscosity_m2_s} m²/s · 步长 ${input.time_step_s*1000} ms · 每步散度门槛 ${quantity(tolerance,'s⁻¹')}。`;
   ui('scenario-note').textContent = `回流在 x ≥ ${quantity(reference.backflowStart,'m')} 按 U < ${quantity(grid.threshold,'m/s')} 统计。U、V 的 RMSE 以入口目标速度归一化，p 以入口动压归一化。参考和误差只显示完整流体格。`;
   ui('mesh-tools').querySelector('a').href = `planar.html?example=${obstacle}`;
   ui('mesh-tools').hidden = false;
@@ -672,8 +675,14 @@ try {
     const saved=await readWorkbenchRecord(savedId);
     if (saved?.kind !== 'planar-benchmark') throw Error('此浏览器找不到该二维结果');
     const record=JSON.parse(await saved.blob.text());
-    runs[record.mode]=record.run;
-    mode=record.mode;
+    const expected=runs[record.mode]?.frames[0]?.field.length;
+    const frames=record.run?.frames;
+    if (expected && frames?.length && frames.every(frame => frame.field?.length === expected)) {
+      runs[record.mode]=record.run;
+      mode=record.mode;
+    } else {
+      setStatus('本地存档与当前网格不匹配，已载入内置参考；可点击运行重新计算。', true);
+    }
   }
   document.title = ui('title').textContent;
   ui('benchmark').hidden = false;

@@ -1,10 +1,33 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
+import {gunzipSync} from 'node:zlib';
 import {catalogue,catalogueUrl,paneLink,paneUrl,routeAt} from '../web/workbench-cases.js';
+import {localPreset} from '../web/volume-local-settings.js';
 
 const root = new URL('http://127.0.0.1:8741/cfd/');
 const manifests = {local:'./_local-mac/manifest.json',cut:'./_cut-preview/manifest.json'};
 const entries = catalogue(manifests);
+
+test('the cut MAC workbench keeps the fine baseline and derives the quick grid independently', () => {
+  const sample = name => JSON.parse(readFileSync(new URL('../web/samples/'+name,import.meta.url),'utf8'));
+  const route = routeAt(new URL('?case=ahmed-cut-mac',root),catalogue());
+  const pane = paneUrl(root,route);
+  assert.equal(paneLink(root,pane,catalogue()).entry.id,'ahmed-cut-mac');
+  const [entry] = sample('ahmed-local-mac-manifest.json').cases;
+  const baseline = sample(entry.caseInput);
+  const mesh = sample(entry.quickGrid);
+  assert.deepEqual(localPreset(baseline,'fine',mesh),baseline);
+  const quick = localPreset(baseline,'quick',mesh);
+  assert.ok(quick.max_cells < baseline.max_cells);
+  assert.deepEqual(quick.cell_edges_m,mesh.cell_edges_m);
+  assert.equal(quick.narrow_wake_refinement,true);
+  assert.equal(quick.adaptive_time_step.target_cfl,0.8);
+  assert.equal(quick.momentum_scheme,baseline.momentum_scheme);
+  assert.equal(quick.inlet_speed_m_s,baseline.inlet_speed_m_s);
+  quick.cell_edges_m[0][0] = -1;
+  assert.equal(mesh.cell_edges_m[0][0],0);
+});
 
 test('the bundled library keeps usable cases independently of checkout-local snapshots', () => {
   const builtin = catalogue();
@@ -52,6 +75,24 @@ test('the three XY cases share a comparison workbench and keep their catalogue r
     assert.equal(pane.pathname, '/cfd/planar-benchmark.html');
     assert.equal(pane.searchParams.get('example'),example);
     assert.equal(catalogueUrl(root,paneLink(root,pane,entries)).href,launch.href);
+  }
+});
+
+test('the square preset and bundled replay use the tighter divergence limit', () => {
+  const sample = name => JSON.parse(readFileSync(new URL('../web/samples/' + name,import.meta.url),'utf8'));
+  const setup = sample('planar-square.json');
+  const archive = sample('planar-square-results.json');
+  const limit = setup.max_fractional_volume_imbalance_per_step / setup.time_step_s;
+  assert.equal(limit,.002);
+  assert.equal(entries.find(entry=>entry.id==='planar-square').configRevision,'square-projection-002');
+  assert.ok(Math.abs(archive.case.max_fractional_volume_imbalance_per_step / archive.case.time_step_s - limit) < 1e-9);
+  const startup = JSON.parse(gunzipSync(Buffer.from(archive.startup_replay.gzip_base64,'base64')).toString());
+  startup.push(archive.frames.startup);
+  assert.deepEqual(startup.map(frame=>frame.step),Array.from({length:41},(_,i)=>40*i));
+  for (const frame of [...startup,archive.frames.steady]) {
+    assert.ok(Math.abs(frame.divergence_tolerance_s_inv - limit) < 1e-9);
+    assert.ok(frame.peak.max_abs_divergence_s_inv <= frame.divergence_tolerance_s_inv);
+    assert.ok(frame.peak.momentum_transport_number <= 1);
   }
 });
 

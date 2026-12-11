@@ -1,9 +1,18 @@
-import {catalogue} from '/lightweight/workbench-cases.js';
+import {catalogue, paneUrl} from '/lightweight/workbench-cases.js';
 import {caseCard, renderCaseLibrary} from '/lightweight/case-library.js';
 import {buildSceneCases} from './result_catalog.mjs';
 
-const presets = catalogue().map(({id, group, title, description}) => ({
-  id, group, title, description, status: '待接入 AI', href: '/?preset=' + encodeURIComponent(id),
+const referenceLabels = new Map([
+  ['mit-square-piv', 'MIT 实测 · nekRS DNS · 24 相位'],
+  ['armaly-step', '实验剖面 · 轻量 CFD'],
+  ['driver-seegmiller', '风洞实测 · NASA CFL3D'],
+  ['dfg-benchmark', 'DFG 基准数据'],
+  ['planar-duct-benchmark', '风道解析参考'],
+  ['marin-benchmark', 'MARIN 实测 · 轻量 CFD'],
+]);
+const presets = catalogue().map(entry => ({
+  ...entry, status: referenceLabels.get(entry.id) ?? (entry.group === '分析与验证' ? '轻量 CFD 工具' : '轻量 CFD 工况'),
+  href: '/?preset=' + encodeURIComponent(entry.id),
 }));
 const relatedScenes = new Map([
   ['cylinder', ['comsol-001', 'comsol-003', 'result-comsol-001', 'result-comsol-003']],
@@ -15,26 +24,20 @@ const relatedScenes = new Map([
 const matchedScenes = new Map([
   ['planar-ramp', 'result-planar-ramp'], ['planar-square', 'result-planar-square'],
   ['planar-channel', 'result-planar-channel'], ['poiseuille-1d', 'result-poiseuille-1d'],
+  ['mit-square-piv', 'result-mit-square-piv'],
 ]);
 
-export function missingCaseReason(entry) {
-  if (['planar-channel', 'poiseuille-1d', 'pressure-splitter', 'compare-pressure'].includes(entry.id)) {
-    return '当前 AI 的工况输入缺少此案例所需的压差或通道驱动条件。';
-  }
-  if (entry.group === '传热' || ['compare-heat', 'compare-phase'].includes(entry.id)) {
-    return '当前模型缺少温度、热边界和材料相变输出。';
-  }
-  if (entry.group === '多相与颗粒' || entry.id === 'marin-benchmark') {
-    return '当前工作台发布的模型未绑定气液工况或颗粒轨迹。';
-  }
-  if (entry.group === '分析与验证') return '这是对照或验证工具，需要绑定具体工况和可比较的量。';
-  return '尚未找到与此预设几何、计算域及边界条件一致的 AI 和参考场。';
+export function companionReference(sceneId) {
+  return sceneId === matchedScenes.get('mit-square-piv') ? '/?preset=mit-square-piv' : undefined;
 }
 
 function availableCases(raw) {
   const scenes = buildSceneCases(raw);
   const cases = new Map();
-  for (const scene of [...scenes.steady, ...scenes.transient]) {
+  const modes = [...scenes.steady, ...scenes.transient];
+  modes.sort((a, b) => Number(Boolean(a.descriptor.latent && a.descriptor.sceneId)) -
+    Number(Boolean(b.descriptor.latent && b.descriptor.sceneId)));
+  for (const scene of modes) {
     const {descriptor, id, name, runtime, type} = scene;
     const status = runtime === 'result' ? (descriptor.referenceOnly ? (descriptor.variants[0]?.name ?? '参考场') :
       descriptor.view?.comparison ? '当前 AI · 参考对照' : 'AI 归档') :
@@ -67,7 +70,8 @@ export async function libraryEntries() {
   return [...available.filter(entry => !matchedIds.has(entry.id)),
     ...presets.map(preset => {
       const match = byId.get(matchedScenes.get(preset.id));
-      return match ? {...preset, href: match.href, status: match.status} : preset;
+      return match ? {...preset, href: match.href,
+        status: referenceLabels.has(preset.id) ? `${match.status} · ${preset.status}` : match.status} : preset;
     })];
 }
 
@@ -94,40 +98,57 @@ export function mountCatalogue({groups, empty, search, status, category}) {
   });
 }
 
-// @entry Explain a shared preset that has no published AI field yet.
-export async function mountPresetDetail(id, root) {
+// @entry Open the source case or benchmark from inside the shared catalogue.
+export async function mountPreset(id, root) {
   const preset = presets.find(entry => entry.id === id);
   if (!preset) return false;
   document.title = preset.title + ' · AI CFD';
-  const header = document.createElement('div');
-  header.className = 'case-detail';
-  const category = document.createElement('p');
-  category.className = 'case-detail-category';
-  category.textContent = preset.group;
+  const header = document.createElement('header');
+  header.className = 'preset-bar';
+  const summary = document.createElement('div');
   const title = document.createElement('h1');
   title.textContent = preset.title;
-  const description = document.createElement('p');
-  description.textContent = preset.description;
   const availability = document.createElement('p');
-  availability.className = 'case-detail-note';
-  availability.textContent = missingCaseReason(preset);
-  const back = document.createElement('a');
-  back.className = 'catalogue-link';
-  back.href = '/';
-  back.textContent = '返回案例库';
-  header.append(category, title, description, availability, back);
+  availability.textContent = preset.status;
+  summary.append(title, availability);
+  const links = document.createElement('nav');
+  links.setAttribute('aria-label', '对照入口');
+  header.append(summary, links);
+  const pane = document.createElement('iframe');
+  pane.title = preset.title;
+  const sourceRoot = new URL('/lightweight/', location.href);
+  pane.src = paneUrl(sourceRoot, {entry: preset, extras: new URLSearchParams(), hash: ''}).href;
+  pane.addEventListener('load', () => {
+    const page = pane.contentDocument;
+    for (const link of page?.querySelectorAll('a[href="./"]') ?? []) link.hidden = true;
+    const heading = page?.querySelector('h1');
+    if (heading?.textContent.trim() === preset.title) heading.hidden = true;
+  });
+  root.replaceChildren(header, pane);
 
-  const available = await loadAvailable().catch(() => []);
-  const ids = relatedScenes.get(preset.id) ?? [];
-  const related = available.filter(entry => ids.includes(entry.id));
-  const section = document.createElement('section');
-  section.className = 'case-group';
-  const heading = document.createElement('h2');
-  heading.textContent = '相关案例 · 各自工况';
-  const grid = document.createElement('div');
-  grid.className = 'case-grid';
-  grid.append(...related.map(caseCard));
-  section.append(heading, grid);
-  root.replaceChildren(header, ...(related.length ? [section] : []));
+  const matchedId = matchedScenes.get(id);
+  const related = relatedScenes.get(id);
+  if (matchedId || related?.length) {
+    const available = await loadAvailable().catch(() => []);
+    const match = available.find(entry => entry.id === matchedId);
+    if (match) {
+      const link = document.createElement('a');
+      link.className = 'catalogue-link';
+      link.href = match.href;
+      link.textContent = id === 'mit-square-piv' ? 'AI 与 PIV 平均尾迹对照' : '查看工作台结果';
+      links.append(link);
+    } else if (related?.length) {
+      const group = document.createElement('details');
+      const label = document.createElement('summary');
+      label.textContent = '其他工况';
+      const grid = document.createElement('div');
+      grid.className = 'case-grid';
+      grid.append(...available.filter(entry => related.includes(entry.id)).map(caseCard));
+      if (grid.childElementCount) {
+        group.append(label, grid);
+        links.append(group);
+      }
+    }
+  }
   return true;
 }

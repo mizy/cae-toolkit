@@ -3,7 +3,7 @@
 <head>
   <meta charset='utf-8'>
   <meta name='viewport' content='width=device-width,initial-scale=1'>
-  <title>AI CFD 三维流场</title>
+  <title>AI CFD 工作台</title>
   <link rel='icon' href='data:,'>
   <link rel='stylesheet' href='/lightweight/viewer/nav-cube.css'>
   <link rel='stylesheet' href='/workbench/volume_workbench.css'>
@@ -15,13 +15,16 @@
     <span class='brand-mark' aria-hidden='true'><i></i><i></i><i></i></span>
     <span class='brand-name'>AI CFD</span><span class='brand-detail'>工作台</span>
   </a>
-  <div class='shell-nav'>
-    <a id='catalogue-link' class='catalogue-link' href='/' aria-current='page'>案例库</a>
-    <strong id='active-case' hidden></strong>
+  <div id='active-case' class='shell-case' hidden>
+    <h1 id='case-name'>正在加载案例</h1>
+    <span id='case-dimension'></span>
+    <span id='case-subtitle'></span>
   </div>
   <div class='shell-actions'>
     <button id='theme' class='shell-button' type='button' aria-label='切换浅色主题'>浅色</button>
     <button id='immersive' class='shell-button' type='button' aria-pressed='false' hidden>沉浸</button>
+    <a id='catalogue-link' class='catalogue-link' href='/' aria-current='page'>案例库</a>
+    <button id='predict' class='solver-primary' type='button' disabled>运行</button>
   </div>
 </header>
 
@@ -29,7 +32,7 @@
   <div class='catalogue-inner'>
     <section class='catalogue-hero'>
       <div class='catalogue-copy'>
-        <p class='eyebrow'>AI CFD · 三维场预测</p>
+        <p class='eyebrow'>AI CFD · 流场预测</p>
         <h1 id='catalogue-heading' tabindex='-1'>案例库</h1>
         <p class='catalogue-lede'>选择案例进入预测工作区，对照标准场查看速度、压力、切面、流线与示踪粒子。</p>
       </div>
@@ -46,23 +49,12 @@
   </div>
 </main>
 
+<main id='preset-page' class='preset-page' hidden></main>
+
 <main id='workspace-page' hidden>
-  <section class='workspace' id='workspace' aria-label='三维流场工作台'>
+  <section class='workspace' id='workspace' aria-labelledby='case-name'>
     <header class='casebar'>
-      <div class='casebar-title'>
-        <p class='case-kicker' id='case-kicker'>AI CFD · 稳态预测</p>
-        <h1 id='case-name'>正在加载案例</h1>
-        <div class='case-meta'>
-          <output id='status' role='status' data-state='pending'>正在初始化</output>
-          <span id='case-subtitle'></span>
-          <output id='metric'></output>
-        </div>
-      </div>
-      <div class='solver-bar' aria-label='预测设置'>
-        <label class='solver-field' id='case-picker'>
-          <span>算例</span>
-          <select id='case-select' aria-label='当前算例'></select>
-        </label>
+      <div class='solver-bar' aria-label='工作台命令'>
         <fieldset id='mode' aria-label='分析类型'>
           <div class='segments'>
             <button type='button' data-value='steady' aria-pressed='false'>稳态</button>
@@ -81,60 +73,83 @@
           <span>预测版本</span>
           <select id='variant' disabled></select>
         </label>
-        <button id='predict' class='solver-primary' type='button' disabled>重算</button>
+        <span id='reference-only' class='reference-choice' hidden>标准参考</span>
+        <label class='solver-field quantity-select'>
+          <select id='field-quantity' aria-label='显示场量'></select>
+        </label>
+        <div class='field-tools' role='group' aria-label='工作台面板'>
+          <a id='reference-benchmark' class='catalogue-link' hidden>实验 · DNS · 相位</a>
+          <button type='button' data-dock='bc' aria-controls='dock-bc' aria-expanded='false'>工况</button>
+          <button id='inspector-toggle' type='button' data-dock='post' aria-controls='inspector' aria-expanded='false'>后处理</button>
+          <button type='button' data-dock='results' aria-controls='dock-results' aria-expanded='false'>结果</button>
+          <button id='fit' type='button'>适配视图</button>
+          <button id='exit-immersive' type='button' hidden>退出沉浸</button>
+        </div>
+        <span id='live-transport' hidden></span>
       </div>
     </header>
 
-    <section class='viewport' aria-label='三维流场视口'>
+    <section class='viewport' aria-label='流场视口'>
       <div class='stage' id='stage'>
-        <div class='flow-panes' id='flow-panes'>
-          <section class='flow-pane' aria-labelledby='primary-title'>
-            <h2 id='primary-title'>AI 预测</h2>
-            <canvas id='scene' tabindex='0' aria-label='可旋转的三维流场'></canvas>
-            <p class='pane-empty' id='primary-empty' hidden></p>
-          </section>
-          <section class='flow-pane' id='reference-pane' aria-labelledby='reference-title' hidden>
-            <h2 id='reference-title'>标准参考</h2>
-            <canvas id='reference-scene' aria-label='同步视角的参考流场' role='img'></canvas>
-            <p class='pane-empty' id='reference-empty' hidden></p>
-          </section>
-        </div>
+        <div class='stage-scene'>
+          <div class='flow-panes' id='flow-panes'>
+            <section class='flow-pane' aria-labelledby='primary-title'>
+              <h2 id='primary-title'>AI 预测</h2>
+              <canvas id='scene' tabindex='0' aria-label='可旋转的三维流场'></canvas>
+              <p class='pane-empty' id='primary-empty' hidden></p>
+            </section>
+            <section class='flow-pane' id='reference-pane' aria-labelledby='reference-title' hidden>
+              <h2 id='reference-title'>标准参考</h2>
+              <canvas id='reference-scene' aria-label='同步视角的参考流场' role='img'></canvas>
+              <p class='pane-empty' id='reference-empty' hidden></p>
+            </section>
+          </div>
 
-        <div class='vhead'>
-          <div class='view-title'>
-            <strong id='field-title'>三维流场</strong>
-            <small id='grid-info'>等待预测</small>
-          </div>
-          <div class='field-tools' role='group' aria-label='工作台面板'>
-            <button type='button' data-dock='case' aria-controls='dock-case' aria-expanded='false'>案例</button>
-            <button type='button' data-dock='bc' aria-controls='dock-bc' aria-expanded='false'>边界条件</button>
-            <button type='button' data-dock='solve' aria-controls='dock-solve' aria-expanded='false'>求解方式</button>
-            <button id='inspector-toggle' type='button' data-dock='post' aria-controls='inspector' aria-expanded='false'>后处理</button>
-            <button type='button' data-dock='results' aria-controls='dock-results' aria-expanded='false'>结果</button>
-          </div>
+          <section id='section-view' aria-label='剖面或平面流场' hidden>
+            <div class='section-head'>
+              <div><h2 id='section-title'></h2><p id='section-caption'></p></div>
+              <button id='section-probe-toggle' class='shell-button' type='button'
+                  aria-controls='section-probe' aria-expanded='true' hidden>探针</button>
+            </div>
+            <div class='section-layout'>
+              <div class='section-plot'>
+                <canvas id='section-canvas' tabindex='0' aria-label='流场图，方向键移动探针'></canvas>
+              </div>
+              <aside id='section-probe' aria-labelledby='section-probe-title'>
+                <header><h3 id='section-probe-title'>探针</h3>
+                  <button id='section-probe-close' type='button' class='shell-button'>关闭</button>
+                </header>
+                <p id='section-probe-position'></p>
+                <canvas id='section-probe-chart' aria-label='探针横向速度时序' role='img'></canvas>
+                <dl id='section-probe-values' class='facts'></dl>
+              </aside>
+            </div>
+          </section>
+
+          <output id='status' class='viewport-status' role='status' data-state='pending'>正在初始化</output>
           <div class='view-actions' role='group' aria-label='视口操作'>
-            <button id='fit' type='button'>适配</button>
+            <button id='camera-link' type='button' aria-pressed='true'>联动视角</button>
             <button id='normal' type='button'>正视切面</button>
             <button id='fullscreen' type='button' aria-label='切换全屏' aria-pressed='false'>全屏</button>
           </div>
-        </div>
 
-        <div class='navcube' id='navcube' tabindex='0' role='group' aria-label='导航立方体，切换或旋转视角'>
-          <div class='cube'></div>
-          <svg class='axis-overlay' aria-hidden='true' focusable='false'>
-            <line class='axis-edge axis-x'/><line class='axis-edge axis-y'/><line class='axis-edge axis-z'/>
-            <circle class='axis-dot axis-x' r='2.6'/><circle class='axis-dot axis-y' r='2.6'/><circle class='axis-dot axis-z' r='2.6'/>
-            <text class='axis-label axis-x'>X</text><text class='axis-label axis-y'>Y</text><text class='axis-label axis-z'>Z</text>
-          </svg>
-        </div>
+          <div class='navcube' id='navcube' tabindex='0' role='group' aria-label='导航立方体，切换或旋转视角'>
+            <div class='cube'></div>
+            <svg class='axis-overlay' aria-hidden='true' focusable='false'>
+              <line class='axis-edge axis-x'/><line class='axis-edge axis-y'/><line class='axis-edge axis-z'/>
+              <circle class='axis-dot axis-x' r='2.6'/><circle class='axis-dot axis-y' r='2.6'/><circle class='axis-dot axis-z' r='2.6'/>
+              <text class='axis-label axis-x'>X</text><text class='axis-label axis-y'>Y</text><text class='axis-label axis-z'>Z</text>
+            </svg>
+          </div>
 
-        <div class='vfoot'>
-          <span>拖动旋转 · 滚轮缩放</span>
-          <span id='field-description'></span>
+          <div class='vfoot'>
+            <span id='view-hint'>拖动旋转 · 滚轮缩放</span>
+            <span id='field-description'></span>
+          </div>
         </div>
 
         <aside id='dock-case' class='dock-panel' data-dock-panel='case' aria-label='案例信息' hidden>
-          <header class='dock-head'><strong>案例</strong><button type='button' data-dock-close>关闭</button></header>
+          <header class='dock-head'><strong>案例信息</strong><button type='button' data-dock-close>关闭</button></header>
           <div class='dock-body'>
             <dl class='facts'>
               <div><dt>名称</dt><dd id='dock-case-name'>—</dd></div>
@@ -146,7 +161,7 @@
         </aside>
 
         <aside id='dock-bc' class='dock-panel' data-dock-panel='bc' aria-label='边界条件' hidden>
-          <header class='dock-head'><strong>边界条件</strong><button type='button' data-dock-close>关闭</button></header>
+          <header class='dock-head'><strong>工况</strong><button type='button' data-dock-close>关闭</button></header>
           <div class='dock-body'>
             <dl class='facts'>
               <div><dt>来流速度</dt><dd id='bc-inlet'>—</dd></div>
@@ -154,7 +169,10 @@
               <div><dt>实体表面</dt><dd>壁面 · 由几何掩码判定</dd></div>
               <div><dt>计算域</dt><dd id='bc-domain'>—</dd></div>
             </dl>
-            <p class='dock-note'>外边界与实体边界由案例条件编码进入共享场网络，预测场只在流体单元内给出。</p>
+            <div class='field-tools'>
+              <button type='button' data-dock='case' aria-controls='dock-case' aria-expanded='false'>案例信息</button>
+              <button type='button' data-dock='solve' aria-controls='dock-solve' aria-expanded='false'>求解方式</button>
+            </div>
           </div>
         </aside>
 
@@ -176,27 +194,7 @@
         <aside id='inspector' class='dock-panel' data-dock-panel='post' aria-label='流场后处理' hidden>
           <header class='dock-head'><strong>后处理</strong><button type='button' data-dock-close>关闭</button></header>
           <div class='dock-body'>
-            <div class='case-context'>
-              <span id='source-name'></span>
-              <output id='inlet'></output>
-            </div>
-            <details class='sec' open>
-              <summary>场量</summary>
-              <fieldset id='quantity' aria-label='显示物理量'>
-                <div class='segments quantities'>
-                  <button type='button' data-value='speed' aria-pressed='true'>速度</button>
-                  <button type='button' data-value='u' aria-pressed='false'>轴向 u</button>
-                  <button type='button' data-value='v' aria-pressed='false'>横向 v</button>
-                  <button type='button' data-value='w' aria-pressed='false'>展向 w</button>
-                  <button type='button' data-value='omega_z' aria-pressed='false'>涡量 ωz</button>
-                  <button type='button' data-value='swirl' aria-pressed='false'>涡核旋转强度</button>
-                  <button type='button' data-value='cp' aria-pressed='false'>压力 Cp</button>
-                  <button type='button' data-value='alpha' aria-pressed='false' hidden>水体积分数 α</button>
-                  <button type='button' data-value='interface' aria-pressed='false' hidden>三维气液界面</button>
-                </div>
-              </fieldset>
-            </details>
-            <details class='sec' open>
+            <details id='slice-controls' class='sec' open>
               <summary>切面</summary>
               <fieldset id='axis' aria-label='流场切面'>
                 <div class='segments'>
@@ -211,7 +209,7 @@
                 <output id='plane'>—</output>
               </fieldset>
             </details>
-            <details class='sec' open>
+            <details id='layer-controls' class='sec' open>
               <summary>图层</summary>
               <div class='toggles'>
                 <label><input id='slice' type='checkbox' checked> 切面</label>
@@ -268,6 +266,7 @@
               <div><dt>流体点 / 帧</dt><dd id='dock-result-points'>—</dd></div>
               <div><dt>已预测帧</dt><dd id='dock-result-frames'>—</dd></div>
               <div><dt>物理时间</dt><dd id='dock-result-time'>—</dd></div>
+              <div><dt>切面位置</dt><dd id='dock-result-slice'>—</dd></div>
             </dl>
             <button id='dock-result-latest' class='dock-primary' type='button' hidden>回到最新帧</button>
           </div>
@@ -276,13 +275,16 @@
 
       <div class='legend' id='legend' hidden>
         <span id='legend-title'>速度 · m/s</span>
-        <div class='color-ramp' id='color-ramp'></div>
-        <div class='scale'><output id='low'>—</output><output id='high'>—</output></div>
+        <div class='legend-scale'>
+          <div class='color-ramp' id='color-ramp'></div>
+          <output id='low'>—</output>
+          <output id='high'>—</output>
+        </div>
       </div>
     </section>
 
     <div class='timeline' id='timeline' aria-label='流场时间回溯' hidden>
-      <button id='play' type='button' disabled>播放</button>
+      <span id='archive-transport'><button id='play' type='button' disabled>播放历史</button></span>
       <button id='replay' type='button' hidden disabled>回放历史</button>
       <button id='previous-frame' type='button' aria-label='上一帧' hidden disabled>上一帧</button>
       <button id='single-step' type='button' disabled>单步</button>
@@ -293,14 +295,6 @@
       <button id='latest' type='button' hidden>回到最新</button>
     </div>
 
-    <section class='results-dock' aria-label='流场数据'>
-      <div class='stats'>
-        <div><small>物理时间</small><strong class='mono' id='stat-time'>—</strong><em>s</em></div>
-        <div><small>最大中心速度</small><strong class='mono' id='stat-max-speed'>—</strong><em>m/s</em></div>
-        <div><small>切面位置</small><strong class='mono' id='stat-slice'>—</strong><em>mm</em></div>
-        <div><small>单帧推理</small><strong class='mono' id='stat-latency'>—</strong><em id='stat-latency-unit'>ms</em></div>
-      </div>
-    </section>
   </section>
 </main>
 <script type='module' src='/workbench/volume_workbench.mjs'></script>

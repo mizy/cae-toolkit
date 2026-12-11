@@ -2,6 +2,7 @@
 
 import argparse
 from base64 import b64decode
+import gzip
 import json
 from pathlib import Path
 import sys
@@ -129,6 +130,62 @@ def publish(output, key, title, view, indices, field, truth, source, millisecond
     return stats
 
 
+def mit_square_comparison(args, model, sessions):
+    source = LIGHTWEIGHT / "web/samples/planar-experiments/mit-square.json"
+    data = read(source)
+    speed, side = data["inlet_m_s"], data["diameter_mm"] / 1000
+    x, y = np.asarray(data["x"]) * side, np.asarray(data["y"])[::-1] * side
+    nx, ny = len(x), len(y)
+    dx, dy = x[1] - x[0], y[1] - y[0]
+    np.testing.assert_allclose(np.diff(x), dx)
+    np.testing.assert_allclose(np.diff(y), dy)
+    fields = [np.frombuffer(b64decode(channel), "<f4").reshape(ny, nx)[::-1].ravel()
+              for channel in json.loads(gzip.decompress(b64decode(data["fields"])))]
+    xy = np.stack(np.meshgrid(x, y), axis=-1).reshape(-1, 2)
+    observed = np.isfinite(fields[0]) & np.isfinite(fields[1])
+    observed &= (abs(xy) > side / 2).any(axis=1)
+    indices = np.flatnonzero(observed)
+
+    # Use the published square 0° DNS box, then query only the measured plane.
+    domain_low = side * np.array([-12., -20.])
+    span = side * np.array([42., 40., 1.5 * np.pi])
+    vertices = side * np.array([[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]])
+    evaluate = polygon_geometry((vertices - domain_low) / span[:2])
+    points = np.column_stack(((xy[indices] - domain_low) / span[:2], np.full(len(indices), .5)))
+    features = geometry_data(evaluate, local_geometry(evaluate), points, model.grid)
+    count = len(indices)
+    features.update(condition=condition(speed, span, True, [1, 2, 4, 4, 4, 4], 10000),
+                    source=np.zeros((1, count, 5), "f4"), qsource=np.arange(count),
+                    sample_ids=np.zeros((np.prod(model.grid), 1), "i8"),
+                    sample_weights=np.ones((np.prod(model.grid), 1), "f4"), measure=np.ones(count, "f4"),
+                    channels=np.array([1, 1, 0, 0, 0], "f4"), probe=-1, near=np.zeros(count, bool),
+                    wake=np.zeros(count, bool), dt=0., seconds=0., speed=speed, steady=True)
+    file = args.report.parent / "mit-square-piv.npz"
+    np.savez_compressed(file, **features)
+    ai, milliseconds = predict(model, sessions, file)
+    reference = np.column_stack((fields[0][indices], fields[1][indices], np.zeros((count, 2)))).astype("f4")
+    ai[:, 2:] = 0  # The PIV comparison exposes only the two measured velocity components.
+    error = ai[:, :2] - reference[:, :2]
+    wake = (xy[indices, 0] > side / 2) & (xy[indices, 0] <= 3 * side) & (abs(xy[indices, 1]) <= side)
+    def rmse(delta):
+        return float(np.sqrt(np.mean(np.square(delta).sum(1))))
+
+    scope = "MIT PIV 平均速度 · Re 10,000 · AI 外推，展向周期和出口缓冲层使用通用编码"
+    stats = {"velocity_rmse_over_u": rmse(error), "wake_velocity_rmse_over_u": rmse(error[wake]),
+             "u_rmse_over_u": float(np.sqrt(np.mean(error[:, 0] ** 2))),
+             "v_rmse_over_u": float(np.sqrt(np.mean(error[:, 1] ** 2))),
+             "cpu_ms": round(milliseconds, 2), "scope": scope, "points": count,
+             "source_md5": data["source_md5"], "source": "https://doi.org/10.7910/DVN/4POHU5"}
+    view = {"dims": [nx, ny, 1], "origin_m": [x[0] - dx / 2, y[0] - dy / 2, -.0005],
+            "spacing_m": [dx, dy, .001], "times_s": [0.], "planar": True,
+            "velocity_scale_m_s": speed, "pressure_available": False, "comparison": stats,
+            "section_outline_m": vertices.tolist()}
+    write_result(args.output / "catalogue-mit-square-piv", "MIT 水槽实验 · 方柱绕流", view, indices,
+                 [("current", "AI 平均尾迹预测", ai[None]), ("piv", "MIT PIV 平均速度", reference[None])],
+                 reference="piv", detail=scope)
+    return stats
+
+
 def poiseuille_reference(output, samples):
     sys.path.insert(0, str(LIGHTWEIGHT / "scripts/external-accuracy"))
     from poiseuille import analytic_strip_average
@@ -223,6 +280,7 @@ def main():
         parser.add_argument(key, type=Path)
     parser.add_argument("--windsor", nargs=2, type=Path, metavar=("PREPARED", "REFERENCE"))
     parser.add_argument("--ahmed-case", type=Path)
+    parser.add_argument("--mit-square-only", action="store_true", help="Evaluate only the MIT square PIV benchmark")
     args = parser.parse_args()
     torch.set_num_threads(2)
     bundle = read(args.bundle / "bundle.json")
@@ -239,6 +297,13 @@ def main():
     model = load(args.checkpoint, "cpu")
     samples = LIGHTWEIGHT / "web/samples"
     args.report.parent.mkdir(parents=True, exist_ok=True)
+    if args.mit_square_only:
+        stats = mit_square_comparison(args, model, sessions)
+        hashes = {key: bundle[key] for key in ("checkpoint_sha256", "step_sha256", "query_sha256")}
+        args.report.write_text(json.dumps({**hashes, "backend": "ONNX Runtime CPU", "cases": {"mit-square-piv": stats}},
+                                          ensure_ascii=False, indent=2) + "\n")
+        print(stats, flush=True)
+        return
     score = {}
     poiseuille_reference(args.output, samples)
     for short, title in [("ramp", "二维 35° 折角"), ("square", "二维方柱绕流")]:

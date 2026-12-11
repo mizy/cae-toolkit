@@ -1,6 +1,11 @@
 import {readWorkbenchRecord,saveWorkbenchRecord} from './workbench-records.js';
+import {bindCasePlayback} from './case-playback.js';
 
 const ui = id => document.getElementById(id);
+const playback = bindCasePlayback({
+  button:ui('play'),timeline:ui('timeline'),slider:ui('time-slider'),time:ui('startup-time'),
+});
+const {pause:pausePlayback,play:playTimeline} = playback;
 const sample = path => new URL(`samples/cfd-benchmarks/${path}`, import.meta.url);
 const stateName = {
   completed: '完成指定物理时间',
@@ -20,7 +25,6 @@ const palette = [[51, 72, 147], [33, 161, 164], [247, 207, 130]];
 let bundledReport;
 let report;
 let frameView;
-let playback;
 let startupFrameIndex;
 let stripMesh;
 let stripIndex;
@@ -39,6 +43,10 @@ function quantity(value, unit) {
 function status(value, failed = false) {
   ui('status').textContent = value;
   ui('status').toggleAttribute('data-error', failed);
+  const banner = ui('run-error-banner');
+  if (!banner) return;
+  banner.hidden = !(failed && value);
+  if (failed && value) ui('run-error-text').textContent = value;
 }
 
 function reportCase() {
@@ -362,12 +370,10 @@ function showCase({reference, series} = {}) {
   const selectRef = !item.error && item.references.length > 1;
   ui('controls').hidden = !canRun && !selectRef;
   ui('startup-controls').hidden = !canRun;
-  ui('rerun').textContent = item.id === 'poiseuille-steady' ? '运行稳态' : '运行非稳态';
+  ui('rerun').textContent = '运行';
   ui('reference-choice').hidden = !selectRef;
-  ui('timeline').hidden = !item.startup_replay;
-  ui('startup-time').textContent = canRun && item.run
-    ? (steady ? `${stateName[item.run.state]} · t = ${item.run.time_s.toFixed(2)} s` : `t = ${item.run.time_s.toFixed(2)} s`) : '';
-  if (item.startup_replay) ui('time-slider').setAttribute('aria-valuetext', ui('startup-time').textContent);
+  playback.setTime(canRun && item.run
+    ? (steady ? `${stateName[item.run.state]} · t = ${item.run.time_s.toFixed(2)} s` : `t = ${item.run.time_s.toFixed(2)} s`) : '');
   ui('run-error').hidden = !item.error;
   ui('run-error').textContent = item.error || '';
   ui('result').hidden = ui('run-details').hidden = Boolean(item.error);
@@ -411,7 +417,7 @@ function install(data) {
     throw new Error('请选择轻量 CFD 精度基准的 JSON 报告');
   }
   if (!data.cases.some(isSceneItem)) {
-    throw new Error('报告里没有当前算例。请从案例库打开报告对应的算例。');
+    throw new Error('报告里没有当前算例。请从项目库打开报告对应的算例。');
   }
   const previous = report;
   const previousFrame = frameView;
@@ -460,7 +466,10 @@ async function read(url) {
 function resetTimeline() {
   const item = reportCase();
   const replay = item?.startup_replay;
-  if (!replay) return;
+  if (!replay) {
+    playback.setPlayback({frameCount:0,index:0});
+    return;
+  }
   const {frames, dy_m: dy, divergence_limit_s_inv: limit, speed_bounds_m_s: bounds} = replay;
   const samples = item.references?.[0]?.startup?.samples;
   const count = item.series?.[0]?.points.length;
@@ -476,9 +485,8 @@ function resetTimeline() {
         [...frame.u_m_s, ...samples[i].u_m_s].some(u => u < bounds[0] || u > bounds[1]))) {
     throw new Error('非稳态报告的速度、时间或解析帧不匹配');
   }
-  const slider = ui('time-slider');
-  slider.max = frames.length - 1;
-  slider.value = slider.max;
+  playback.setPlayback({frameCount:frames.length,index:frames.length-1,
+    delay:(frames[1].time_s-frames[0].time_s)*1000,disabled:busy,onSeek:showTime});
 }
 
 function withPoiseuilleField(item, frame, exact, dy, divergenceLimit) {
@@ -609,24 +617,6 @@ function selectPoiseuilleMode(mode) {
   else showCase();
 }
 
-function pausePlayback() {
-  clearInterval(playback);
-  playback = undefined;
-  ui('play').textContent = '播放';
-}
-
-function playTimeline() {
-  const slider = ui('time-slider');
-  if (slider.value === slider.max) showTime(0);
-  ui('play').textContent = '暂停';
-  const sampleTime = reportCase().startup_replay.frames;
-  playback = setInterval(() => {
-    const next = Number(slider.value) + 1;
-    showTime(next);
-    if (next === Number(slider.max)) pausePlayback();
-  }, (sampleTime[1].time_s - sampleTime[0].time_s) * 1000);
-}
-
 // @entry Run the frozen Poiseuille setup with the same production MAC API as the viewer.
 async function rerun() {
   let solver;
@@ -745,15 +735,11 @@ ui('mesh-next').addEventListener('click', () => inspectStrip(stripIndex + 1));
 ui('reference').addEventListener('change', () => showReference(selectedCase()));
 ui('series').addEventListener('change', () => showSeries(selectedCase()));
 ui('rerun').addEventListener('click', rerun);
-ui('play').addEventListener('click', () => playback ? pausePlayback() : playTimeline());
-ui('time-slider').addEventListener('input', event => {
-  pausePlayback();
-  showTime(Number(event.currentTarget.value));
-});
 ui('export').addEventListener('click', () => {
   prepareDownload();
   ui('export-dialog').showModal();
 });
+ui('run-error-close').addEventListener('click', () => { ui('run-error-banner').hidden = true; });
 ui('copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(ui('report-json').value);

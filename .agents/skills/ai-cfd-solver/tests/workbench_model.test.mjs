@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
 
 const serverScript = new URL(
@@ -8,8 +11,10 @@ const serverScript = new URL(
   import.meta.url,
 ).pathname;
 
-test('the workbench serves only the shared latent model and archived results', async t => {
-  const child = spawn(process.execPath, [serverScript, '--port', '0'], {
+test('the workbench serves one shared model and replaces a completed prediction per mode', async t => {
+  const predictions = await mkdtemp(join(tmpdir(), 'cfd-predictions-'));
+  t.after(() => rm(predictions, {recursive: true, force: true}));
+  const child = spawn(process.execPath, [serverScript, '--port', '0', '--predictions', predictions], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(() => child.kill());
@@ -54,6 +59,21 @@ test('the workbench serves only the shared latent model and archived results', a
   ]) {
     assert.equal((await fetch(address + path)).status, 404, path);
   }
+  const steady = descriptor.cases.steady.find(entry => entry.id === 'planar-square');
+  const transient = descriptor.cases.transient.find(entry => entry.id === 'planar-square-transient');
+  const steadyUrl = address + steady.predictionUrl;
+  const transientUrl = address + transient.predictionUrl;
+  const post = (url, body) => fetch(url, {method: 'POST', body, headers: {'content-type': 'application/octet-stream'}});
+  const field = new Float32Array(steady.latent.points * 4);
+  assert.equal((await fetch(steadyUrl)).status, 204);
+  assert.equal((await post(steadyUrl, field)).status, 204);
+  field[0] = 3;
+  assert.equal((await post(steadyUrl, field)).status, 204);
+  field[0] = NaN;
+  assert.equal((await post(steadyUrl, field)).status, 400);
+  assert.equal((await post(steadyUrl, field.slice(0, 4))).status, 400);
+  assert.equal(new Float32Array(await (await fetch(steadyUrl)).arrayBuffer())[0], 3);
+  assert.equal((await fetch(transientUrl)).status, 204);
   child.kill();
   await once(child, 'exit');
 });

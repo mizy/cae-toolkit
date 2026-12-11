@@ -35,6 +35,18 @@ test('steady and startup archives can share one case while keeping independent d
   assert.equal(scenes.transient[0].descriptor, startup);
 });
 
+test('paired live modes share one catalogue entry and retain the published steady comparison', () => {
+  const steady = {id: 'square-steady', referenceId: 'result-square'};
+  const transient = {id: 'square-transient', sceneId: 'result-square'};
+  const archive = {id: 'result-square', liveCase: steady, view: {times_s: [0]}};
+  const scenes = buildSceneCases({result: [archive], steady: [steady], transient: [transient]});
+  assert.deepEqual(scenes.steady.map(scene => scene.id), ['result-square']);
+  assert.deepEqual(scenes.transient.map(scene => scene.id), ['result-square']);
+  assert.equal(scenes.steady[0].descriptor, archive);
+  assert.equal(scenes.transient[0].descriptor, transient);
+  assert.ok(scenes.transient[0].aliases.includes(steady.id));
+});
+
 test('result variants share the original time axis and are cached independently', async () => {
   const config = {
     view: {times_s: [0, .2, .5]},
@@ -99,4 +111,18 @@ test('a planar live comparison requires a bound archive, matching frames and the
     response, readSurface), /轮廓/);
   const reference = await loadLiveReference(config, live, response, readSurface);
   assert.deepEqual([...reference.read(1)], [5, 6, 0, 8]);
+});
+
+test('a steady prediction can explicitly use the time-weighted mean from the matched transient archive', async () => {
+  const meta = {dims: [1, 1, 1], origin_m: [0, 0, 0], spacing_m: [1, 1, 1],
+    times_s: [1, 2, 4], velocity_scale_m_s: 1, pressure_label: 'Cp'};
+  const config = {id: 'result-cylinder', view: meta, points: 1, reference: 'cfd', root: '/result/cylinder/',
+    variants: [{id: 'cfd'}]};
+  const response = async path => ({arrayBuffer: async () => path.endsWith('u32') ? Uint32Array.of(0).buffer :
+    Float32Array.of(0, 0, 0, 0, 2, 0, 0, 1, 6, 0, 0, 4).buffer});
+  const live = {referenceId: config.id, meta: {...meta, times_s: [0]}, indices: Uint32Array.of(0)};
+  await assert.rejects(loadLiveReference(config, live, response), /采样/);
+  const mean = await loadLiveReference(config, {...live, referenceAverage: true}, response);
+  assert.deepEqual(mean.meta.times_s, [0]);
+  assert.deepEqual([...mean.read(0)], [3, 0, 0, Math.fround(5.5 / 3)]);
 });

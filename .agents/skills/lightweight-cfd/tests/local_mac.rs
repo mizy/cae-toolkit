@@ -1,12 +1,49 @@
 use lightweight_cfd::{
-    local_grid_preview_json, LocalMacCase, LocalMacPlan, LocalMomentumScheme, TunnelWall, WindTunnel,
+    local_grid_preview_json, LocalAdaptiveTimeStep, LocalMacCase, LocalMacPlan, LocalMomentumScheme,
+    TunnelWall, WindTunnel,
 };
 use serde_json::Value;
 use std::fmt::Write;
 
 fn fixture() -> (Vec<u8>, LocalMacCase) {
-    let lo = [0.265625, 0.0, 0.390625];
-    let hi = [0.359375, 0.1875, 0.484375];
+    box_fixture([0.265625, 0.0, 0.390625], [0.359375, 0.1875, 0.484375])
+}
+
+#[test]
+fn adaptive_transient_tracks_accepted_physical_time() {
+    let (stl, mut case) = fixture();
+    case.dual_momentum = true;
+    case.adaptive_time_step = Some(LocalAdaptiveTimeStep {
+        target_cfl: 0.8,
+        min_step_s: 0.00025,
+        max_step_s: 0.003,
+    });
+    let input = serde_json::to_string(&case).unwrap();
+    pollster::block_on(async {
+        let mut solver = LocalMacPlan::prepare(&stl, &input).unwrap()
+            .with_gaussian_pressure().unwrap().start().await.unwrap();
+        assert!(solver.settle_json("{}", 0.).await.unwrap_err().contains("steady pseudo-time"));
+        let mut previous_time = 0.;
+        for _ in 0..12 {
+            solver.advance().await.unwrap();
+            let result: Value = serde_json::from_str(&solver.snapshot_json().await.unwrap()).unwrap();
+            let time = result["time_s"].as_f64().unwrap();
+            let dt = result["adaptive_time_step"]["last_step_s"].as_f64().unwrap();
+            assert!((time - previous_time - dt).abs() < 1e-9);
+            assert!(result["adaptive_time_step"]["peak_divergence_gate_ratio"].as_f64().unwrap() <= 1.);
+            assert!(result["peak"]["momentum_transport_number"].as_f64().unwrap() <= 1.);
+            previous_time = time;
+        }
+        assert!(previous_time > 12. * f64::from(case.time_step_s));
+        let output_time = previous_time + 0.0001;
+        solver.advance_until(output_time).await.unwrap();
+        let result: Value = serde_json::from_str(&solver.snapshot_json().await.unwrap()).unwrap();
+        assert!((result["time_s"].as_f64().unwrap() - output_time).abs() < 1e-8);
+        assert_eq!(result["step"], 13);
+    });
+}
+
+fn box_fixture(lo: [f32; 3], hi: [f32; 3]) -> (Vec<u8>, LocalMacCase) {
     let vertices = [
         [lo[0], lo[1], lo[2]],
         [hi[0], lo[1], lo[2]],
@@ -39,6 +76,7 @@ fn fixture() -> (Vec<u8>, LocalMacCase) {
     let case = LocalMacCase {
         cell_edges_m: std::array::from_fn(|_| (0..=8).map(|i| i as f32 / 8.).collect()),
         max_cells: 1_500,
+        narrow_wake_refinement: false,
         wind_tunnel: WindTunnel {
             floor: TunnelWall::NoSlip,
             ceiling: TunnelWall::Slip,
@@ -51,6 +89,7 @@ fn fixture() -> (Vec<u8>, LocalMacCase) {
         sound_speed_m_s: None,
         kinematic_viscosity_m2_s: 2e-4,
         time_step_s: 0.001,
+        adaptive_time_step: None,
         max_fractional_volume_imbalance_per_step: 2e-5,
         inlet_ramp_steps: 15,
         dual_momentum: false,
@@ -65,6 +104,55 @@ fn fixture() -> (Vec<u8>, LocalMacCase) {
         scale_to_m: 1.,
     };
     (stl.into_bytes(), case)
+}
+
+#[test]
+fn local_steady_distinguishes_confirmation_from_exhausted_budgets() {
+    let (stl, mut case) = fixture();
+    case.inlet_speed_m_s = 0.;
+    case.inlet_ramp_steps = 0;
+    let case = serde_json::to_string(&case).unwrap();
+    pollster::block_on(async {
+        for (max_steps, setup_s, expected, steps) in [
+            (100, 0., "settled", 8),
+            (7, 0., "budget_exhausted", 7),
+            (100, 60., "wall_budget_exhausted", 0),
+        ] {
+            let mut solver = LocalMacPlan::prepare(&stl, &case).unwrap().start().await.unwrap();
+            let policy = serde_json::json!({"max_steps":max_steps, "window_s":0.004,
+                                           "consecutive_windows":2});
+            let result: Value = serde_json::from_str(&solver.settle_json(&policy.to_string(), setup_s)
+                .await.unwrap()).unwrap();
+            assert_eq!(result["step"], steps);
+            assert_eq!(result["steady"]["status"], expected);
+        }
+    });
+}
+
+#[test]
+fn narrow_wake_stays_in_budget_and_keeps_cut_leaves() {
+    let (stl, mut case) = box_fixture([0.125, 0., 0.4], [0.6875, 0.1875, 0.48]);
+    case.cell_edges_m[0] = (0..=12).map(|i| i as f32 * 0.125).collect();
+    case.max_cells = 2200;
+    case.dual_momentum = true;
+    let base: Value = serde_json::from_str(&local_grid_preview_json(
+        &stl, &serde_json::to_string(&case).unwrap(), true).unwrap()).unwrap();
+    case.narrow_wake_refinement = true;
+    let config = serde_json::to_string(&case).unwrap();
+    let narrow: Value = serde_json::from_str(&local_grid_preview_json(&stl, &config, true).unwrap()).unwrap();
+    assert!(narrow["mesh"]["wake_box_m"].is_array());
+    assert!(narrow["mesh"]["leaf_cells"].as_u64().unwrap() <= case.max_cells as u64);
+    let tail = narrow["mesh"]["fine_box_m"][1][0].as_f64().unwrap();
+    let near = |grid: &Value| grid["leaves"].as_array().unwrap().iter()
+        .filter(|leaf| leaf["bounds_m"][1][0].as_f64().unwrap() <= tail)
+        .map(|leaf| (&leaf["bounds_m"], &leaf["fluid_fraction"]))
+        .map(|(bounds, fraction)| (bounds.clone(), fraction.clone())).collect::<Vec<_>>();
+    assert_eq!(near(&base), near(&narrow));
+    pollster::block_on(async {
+        let mut solver = LocalMacPlan::prepare(&stl, &config).unwrap().start().await.unwrap();
+        for _ in 0..12 { solver.advance().await.unwrap(); }
+        assert_eq!(solver.accepted_steps(), 12);
+    });
 }
 
 #[test]

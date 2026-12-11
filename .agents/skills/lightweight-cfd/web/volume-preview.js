@@ -1,6 +1,7 @@
 // @entry Inspect a full accepted 3-D CFD field, then optionally continue with the shared WebGPU solver.
 import {readWorkbenchRecord} from './workbench-records.js';
 import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './volume-tracers.js';
+import {mountLocalSettings} from './volume-local-settings.js';
 
 (() => {
   'use strict';
@@ -542,6 +543,49 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
     el('help').textContent=navigator.gpu?'首帧来自原生求解，可由浏览器 WebGPU 继续推进。':'已显示原生三维场。实时推进需要支持 WebGPU 的浏览器，扫动可用于查看这一时刻的不同位置。';
     if(navigator.gpu && !reducedMotion)void start();
   }
+  function bindLocalPresets(){
+    const settings=mountLocalSettings(el('solve-fields'),inspection);
+    const button=el('live');
+    button.hidden=false;
+    button.disabled=!navigator.gpu;
+    button.textContent='运行';
+    el('help').textContent=navigator.gpu?'在求解方式中选择预设。两套预设共用工况和输出时刻。':
+      '预设可查看和调整，运行需要 WebGPU。';
+    button.onclick=async()=>{
+      const input=settings.read();
+      if(!input)return;
+      const runLabel={fine:'精细',quick:'快速',custom:'自定义'}[input.preset];
+      button.disabled=true;
+      settings.setBusy(true);
+      el('status').textContent='WebGPU 计算中';
+      el('help').textContent='正在计算 '+input.timeS+' s 的流场。';
+      const started=performance.now();
+      try{
+        const calculated=await inspection.run(input);
+        const edges=calculated.meta.cell_edges_m[2];
+        inspection.plane.index=Math.max(0,edges.findIndex(z=>z>inspection.sliceZ)-1);
+        for(const quantity of ['speed','pressure']){
+          el('quantity').querySelector(`[data-value="${quantity}"]`).hidden=false;
+        }
+        document.querySelector('.stats').hidden=false;
+        el('slice-layer-name').textContent='流场切面';
+        canvas.setAttribute('aria-label','三维切割 MAC 流场，拖动旋转，滚轮缩放');
+        reframe(calculated,true);
+        selectView(2,'speed');
+        el('status').textContent='场已更新';
+        el('source').textContent='Rust/wgpu '+calculated.meta.solver_revision+' · '+calculated.meta.device;
+        el('validation').textContent=calculated.localMesh.leaf_cells.toLocaleString()+' 格 · '+
+          calculated.localMesh.refined_parents.toLocaleString()+' 个加密父格';
+        el('help').textContent=runLabel+' · '+calculated.meta.step.toLocaleString()+' 步 · '+
+          calculated.meta.time_s.toPrecision(4)+' s 物理时间 · '+((performance.now()-started)/1000).toFixed(2)+' s 耗时';
+      }catch(error){
+        el('status').textContent='运行未完成';
+        const message=String(error?.message??error);
+        const budget=message.match(/require at least (\d+) leaves; budget (\d+)/);
+        el('help').textContent=budget ? `当前几何和近壁区至少需要 ${Number(budget[1]).toLocaleString()} 格，网格上限为 ${Number(budget[2]).toLocaleString()}。` : message;
+      }finally{settings.setBusy(false);button.disabled=false;}
+    };
+  }
   function showInspection(){
     const {title, subtitle, examples, plane, field:next, diagnostics}=inspection;
     const geometryOnly=next.geometryOnly;
@@ -600,7 +644,8 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
     selectView(plane.axis,geometryOnly?'fraction':'speed');
     reframe(next,true);
     el('status').textContent=geometryOnly?'几何预检':'原生场快照';
-    if(inspection.solve && navigator.gpu){
+    if(inspection.run)bindLocalPresets();
+    else if(inspection.solve && navigator.gpu){
       const button=el('live');
       const pressure=document.createElement('select');
       pressure.id='local-pressure-guess';
@@ -646,10 +691,10 @@ import { createVolumeTracers, volumeStreamlines, physicalCoordinate } from './vo
     }
     Promise.all([
       import('./vendor/mz-3d-viewer/scene.js?viewer=529afd2-workbench-theme'),
-      localCheck ? import('./volume-local-preview.js').then(module=>module.loadLocalPreview(query))
+      localCheck ? import('./volume-local-preview.js?preset=1').then(module=>module.loadLocalPreview(query))
         : cutCheck ? import('./volume-cut-preview.js').then(module=>module.loadCutPreview(query,readVti))
         : import('./volume-workbench.js'),
-      import('./volume-viewport-controls.js?layout=5'),
+      import('./volume-viewport-controls.js?layout=6'),
       surfaceCase && import('./volume-stl-slice.js?wall=2'),
     ])
       .then(async ([viewer,page,controls,wallGeometry])=>{

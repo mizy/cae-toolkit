@@ -1,4 +1,5 @@
 import {loadLocalInput,readWorkbenchRecord,saveWorkbenchConfig,saveWorkbenchRecord} from './workbench-records.js';
+import {mountPlanarControls} from './planar-workbench.js?v=4';
 
 const presets = {
   channel: {title: '平直风道', steps: 300},
@@ -15,9 +16,10 @@ const quantity = {
 const unsigned = ['#173451', '#236a94', '#31a599', '#f2d47d'];
 const signed = ['#4f96dc', '#162e3c', '#f8aa73'];
 const get = id => document.getElementById(id);
+const workbench = mountPlanarControls(document.querySelector('.planar-commands'),get('editor-result'));
+const {setStatus:statusText} = workbench;
 const canvas = get('flow-field');
 const ctx = canvas.getContext('2d');
-const status = get('status');
 const json = get('case-json');
 const steps = get('steps');
 const run = get('run');
@@ -34,11 +36,6 @@ let changedGrid = false;
 steps.value = initialSteps;
 get('case-title').textContent = title;
 document.title = title + ' · 二维 MAC';
-
-function statusText(message, error = false) {
-  status.textContent = message;
-  status.toggleAttribute('data-error', error);
-}
 
 function controls(next) {
   busy = next;
@@ -82,7 +79,7 @@ function loadPacket(data) {
   }
   accepted = submitted;
   get('mesh-summary').textContent = data.grid.fluid_cells + ' / ' + data.grid.cut_cells;
-  get('time').textContent = result ? result.time_s.toFixed(3) + ' s' : '—';
+  workbench.setTime(result ? `${result.time_s.toFixed(3)} s · 第 ${result.step} 步` : '');
   get('flow-rate').textContent = result ? result.inlet_flux_m2_s.toFixed(4) + ' / ' + result.outlet_flux_m2_s.toFixed(4) + ' m²/s' : '—';
   get('divergence').textContent = result ? result.peak.max_abs_divergence_s_inv.toPrecision(3) + ' s⁻¹' : '—';
   draw();
@@ -145,7 +142,7 @@ function draw() {
   const bottom = (height + extent[1] * scale) / 2;
   const x = p => left + (p - lo[0]) * scale;
   const y = p => bottom - (p - lo[1]) * scale;
-  const selected = get('field').value;
+  const selected = get('quantity').value;
   const [unit, inspect] = quantity[selected];
   let values, low = 0, high = 1, palette = unsigned;
   if (result) {
@@ -198,7 +195,8 @@ worker.addEventListener('error', event => {
   statusText(event.message || '求解器加载失败', true);
   controls(false);
 });
-run.onclick = () => start('run');
+workbench.setRun('运行',() => start('run'));
+run.disabled = true;
 apply.onclick = () => start('mesh');
 restore.onclick = () => { json.value = presetJson; start('mesh'); };
 download.onclick = () => {
@@ -213,7 +211,9 @@ download.onclick = () => {
 json.addEventListener('input', () => {
   if (!busy && json.value !== accepted) statusText('JSON 已修改，更新网格或计算后应用');
 });
-get('field').onchange = draw;
+workbench.setQuantities([
+  ['speed','速度大小'], ['u','流向速度 U'], ['v','横向速度 V'], ['pressure','表压 p'], ['divergence','散度'],
+],draw);
 get('grid').onchange = draw;
 new ResizeObserver(draw).observe(canvas);
 try {

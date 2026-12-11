@@ -17,7 +17,7 @@ mod wake_pulse;
 mod warm;
 pub use immersed_boundary::ImmersedWall;
 pub use local_mac::{LocalMac, LocalMacPlan};
-pub use local_mesh::{local_grid_preview_json, LocalMacCase, LocalMomentumScheme};
+pub use local_mesh::{local_grid_preview_json, LocalAdaptiveTimeStep, LocalMacCase, LocalMomentumScheme};
 pub use particles::dispersed_run_json;
 pub use planar_mac::{planar_mac_grid_json, PlanarMac, PlanarMacPlan};
 pub use steady::SteadyRun;
